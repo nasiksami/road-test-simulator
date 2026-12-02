@@ -1,11 +1,12 @@
 # Assets
 
-Every third-party asset (model, texture, sound, font, map extract) must be listed here before it is committed.
-CC0 or permissively licensed only.
+Every third-party asset (model, texture, HDRI, sound, font, map extract) must be listed here before it is committed.
+CC0 or CC BY only; the full rules are in `CLAUDE.md` under "Assets and legal".
+Check the licence on the asset's own page. CC BY assets also need a line in the in-game credits.
 
-| Asset | Used for | Source URL | Licence | Added |
-|---|---|---|---|---|
-| (none yet) | | | | |
+| Asset | Author | Used for | Source URL | Licence | Original file in `assets-src/` | Output in `public/assets/` | Changes made | Added |
+|---|---|---|---|---|---|---|---|---|
+| (none yet) | | | | | | | | |
 
 ## Notes
 - M0 ships no asset files. Cars, houses and trees are boxes and spheres built in code; sign faces are drawn on a canvas at

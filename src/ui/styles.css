@@ -72,6 +72,31 @@ button:focus-visible, #view:focus-visible { outline: 3px solid var(--paint); out
 .keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px 18px; margin: 0 0 18px; padding: 14px 0; border-top: 1px dashed var(--line); border-bottom: 1px dashed var(--line); }
 .keys div { display: flex; justify-content: space-between; gap: 10px; font-size: 0.92rem; }
 kbd { font-family: var(--mono); font-size: 0.8rem; background: rgba(255, 255, 255, 0.1); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; white-space: nowrap; }
+.devices { margin: -8px 0 14px; font-size: 0.85rem; color: var(--muted); }
+.option { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 18px; font-size: 0.92rem; }
+.option select { flex: 1 1 260px; }
+select { font: inherit; color: var(--ink); background: #20252b; border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+
+/* ---- debug panel (F1) */
+.debug { position: absolute; top: 0; right: 0; bottom: 0; width: min(400px, 100%); overflow-y: auto; z-index: 5; background: rgba(14, 17, 21, 0.93); border-left: 1px solid var(--line); padding: 12px 14px 24px; font-size: 0.8rem; }
+.debugHead { position: sticky; top: -12px; background: rgba(14, 17, 21, 0.98); margin: -12px -14px 8px; padding: 12px 14px 10px; border-bottom: 1px solid var(--line); z-index: 1; }
+.debugFps { margin: 4px 0 6px; color: var(--muted); }
+.debugFps strong { font-family: var(--mono); font-size: 1.5rem; color: var(--ink); }
+.debugTelemetry { margin: 0 0 6px; font-family: var(--mono); font-size: 0.72rem; line-height: 1.5; color: var(--ink); white-space: pre-wrap; }
+.debugTiming { margin: 0 0 8px; color: var(--paint); }
+.debugButtons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.debugButtons button { background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; }
+.debugButtons button:hover { border-color: var(--ink); }
+.debugStatus { color: var(--go); }
+.debugSection { border-bottom: 1px solid var(--line); padding: 6px 0; }
+.debugSection summary { cursor: pointer; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; font-size: 0.72rem; color: var(--muted); padding: 4px 0; }
+.debugRow { display: grid; grid-template-columns: 1fr 110px 84px; align-items: center; gap: 8px; padding: 3px 0; }
+.debugRow select { grid-column: 2 / 4; padding: 2px 6px; }
+.debugRow input[type="range"] { width: 100%; accent-color: var(--paint); }
+.debugValue { font-family: var(--mono); font-size: 0.72rem; text-align: right; white-space: nowrap; }
+.debugRow.changed .debugLabel, .debugRow.changed .debugValue { color: var(--paint); }
+.debugCopy { width: 100%; height: 160px; margin-top: 8px; font-family: var(--mono); font-size: 0.7rem; background: #101317; color: var(--ink); border: 1px solid var(--line); }
+
 .cta { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
 .go { background: var(--paint); color: #1b1b1b; border: 0; border-radius: 8px; padding: 11px 22px; font-weight: 800; font-size: 1.05rem; }
 .go:hover { filter: brightness(1.08); }

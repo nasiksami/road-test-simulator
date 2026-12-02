@@ -1,0 +1,142 @@
+/* Every tunable number in the game lives in this file.
+   Each entry carries its starting value plus the range, step and unit the F1 debug panel uses.
+   Pure data: no DOM, safe to import from the simulation.
+
+   To keep values found in the debug panel: press "Copy values" there and paste the numbers in below. */
+
+export interface ParamSpec {
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  unit: string;
+  label: string;
+  /** If set, the value is an index into this list and the panel shows a drop-down. */
+  options?: readonly string[];
+}
+
+const p = (value: number, min: number, max: number, step: number, unit: string, label: string): ParamSpec =>
+  ({ value, min, max, step, unit, label });
+const choice = (value: number, label: string, options: readonly string[]): ParamSpec =>
+  ({ value, min: 0, max: options.length - 1, step: 1, unit: '', label, options });
+
+export const MOUSE_MODES = ['Mouse look', 'Mouse steer'] as const;
+export const MOUSE_LOOK = 0;
+export const MOUSE_STEER = 1;
+
+export const TUNING_SPEC = {
+  vehicle: {
+    // --- body
+    mass: p(1300, 800, 2500, 10, 'kg', 'Mass'),
+    cgToFront: p(1.1, 0.8, 1.8, 0.01, 'm', 'CG to front axle'),
+    cgToRear: p(1.5, 0.8, 1.8, 0.01, 'm', 'CG to rear axle'),
+    yawInertia: p(2000, 800, 4000, 50, 'kg·m²', 'Yaw inertia'),
+    // --- tyres
+    corneringFront: p(70000, 30000, 150000, 1000, 'N/rad', 'Front cornering stiffness'),
+    corneringRear: p(80000, 30000, 150000, 1000, 'N/rad', 'Rear cornering stiffness'),
+    grip: p(0.9, 0.3, 1.3, 0.01, 'μ', 'Tyre grip'),
+    gripUnderBraking: p(0.5, 0, 1, 0.05, '', 'Share of cornering grip kept at full brake or throttle'),
+    // --- steering
+    maxSteerDeg: p(35, 20, 45, 0.5, '°', 'Max road-wheel angle'),
+    latAccelCmd: p(5.5, 2, 9, 0.1, 'm/s²', 'Cornering at full steering input'),
+    steerRateDeg: p(40, 10, 200, 1, '°/s', 'Steer rate (road wheel)'),
+    selfCentreBaseDeg: p(15, 0, 100, 1, '°/s', 'Extra return rate at standstill'),
+    selfCentrePerSpeedDeg: p(2, 0, 10, 0.1, '°/s per m/s', 'Extra return rate with speed'),
+    blendStart: p(3, 1, 6, 0.1, 'm/s', 'Tyre model starts blending in'),
+    blendEnd: p(6, 3, 12, 0.1, 'm/s', 'Tyre model fully in'),
+    // --- engine and gearbox
+    peakTorque: p(150, 80, 400, 5, 'N·m', 'Peak engine torque'),
+    peakTorqueRpm: p(4000, 2000, 6000, 100, 'rpm', 'Peak torque rpm'),
+    torqueFalloff: p(0.35, 0, 0.8, 0.01, '', 'Torque falloff away from the peak'),
+    idleRpm: p(800, 500, 1200, 10, 'rpm', 'Idle'),
+    stallRpm: p(2400, 1200, 3500, 50, 'rpm', 'Converter stall rpm at full throttle'),
+    redlineRpm: p(6200, 4500, 8000, 100, 'rpm', 'Redline'),
+    gear1: p(3.5, 2, 5, 0.05, '', 'Gear 1 ratio'),
+    gear2: p(2.0, 1.2, 3, 0.05, '', 'Gear 2 ratio'),
+    gear3: p(1.4, 0.9, 2, 0.05, '', 'Gear 3 ratio'),
+    gear4: p(1.0, 0.6, 1.4, 0.05, '', 'Gear 4 ratio'),
+    reverseRatio: p(3.2, 2, 5, 0.05, '', 'Reverse ratio'),
+    finalDrive: p(4.1, 2.5, 5.5, 0.05, '', 'Final drive'),
+    efficiency: p(0.9, 0.6, 1, 0.01, '', 'Driveline efficiency'),
+    wheelRadius: p(0.31, 0.25, 0.4, 0.005, 'm', 'Wheel radius'),
+    upshiftRpmLight: p(2400, 1500, 4000, 50, 'rpm', 'Upshift at light throttle'),
+    upshiftRpmFull: p(5600, 3500, 7500, 50, 'rpm', 'Upshift at full throttle'),
+    downshiftRpmLight: p(1100, 800, 2000, 50, 'rpm', 'Downshift at light throttle'),
+    downshiftRpmFull: p(2800, 1500, 4500, 50, 'rpm', 'Downshift at full throttle'),
+    shiftTime: p(0.3, 0, 1, 0.01, 's', 'Torque cut during a shift'),
+    throttleLag: p(0.12, 0.01, 0.6, 0.01, 's', 'Throttle response lag'),
+    creepSpeedKmh: p(7, 0, 15, 0.5, 'km/h', 'Creep speed with no pedals'),
+    creepForce: p(900, 200, 2500, 50, 'N', 'Creep force at standstill'),
+    // --- brakes and resistance
+    maxBrakeDecel: p(9.0, 4, 12, 0.1, 'm/s²', 'Brake at full pedal (capped by grip)'),
+    brakeExponent: p(1.6, 1, 3, 0.05, '', 'Brake pedal curve (1 = linear)'),
+    dragArea: p(0.65, 0.3, 1.2, 0.01, 'm²', 'Drag area CdA'),
+    rollingResistance: p(0.013, 0.005, 0.03, 0.001, '', 'Rolling resistance'),
+  },
+  input: {
+    // --- keyboard easing
+    kbSteerRampTime: p(0.6, 0.05, 2, 0.05, 's', 'Keys: centre to full steer'),
+    kbSteerReturnTime: p(0.3, 0.05, 2, 0.05, 's', 'Keys: full steer back to centre'),
+    kbSteerSlowKmh: p(40, 10, 100, 5, 'km/h', 'Keys: steering ramp slows above'),
+    kbSteerSlowFactor: p(0.5, 0.1, 1, 0.05, '', 'Keys: ramp speed at twice that speed'),
+    kbThrottleRampTime: p(0.8, 0.05, 2, 0.05, 's', 'Keys: gas 0 to 100%'),
+    kbThrottleReleaseTime: p(0.2, 0.05, 1, 0.05, 's', 'Keys: gas release'),
+    kbBrakeRampTime: p(0.6, 0.05, 2, 0.05, 's', 'Keys: brake 0 to 100% (S)'),
+    kbHardBrakeRampTime: p(0.15, 0.05, 1, 0.05, 's', 'Keys: hard brake 0 to 100% (Space)'),
+    kbBrakeReleaseTime: p(0.15, 0.05, 1, 0.05, 's', 'Keys: brake release'),
+    // --- gamepad and wheel
+    padDeadzone: p(0.08, 0, 0.3, 0.01, '', 'Gamepad: stick deadzone'),
+    padSteerExponent: p(1.8, 1, 3, 0.05, '', 'Gamepad: steering curve (1 = linear)'),
+    padSteerAxis: p(0, 0, 9, 1, '', 'Gamepad/wheel: steering axis number'),
+    padThrottleAxis: p(-1, -1, 9, 1, '', 'Wheel: throttle axis (-1 = right trigger)'),
+    padBrakeAxis: p(-1, -1, 9, 1, '', 'Wheel: brake axis (-1 = left trigger)'),
+    padPedalInvert: choice(0, 'Wheel: pedal axis direction', ['Pressed = +1', 'Pressed = -1']),
+    // --- mouse
+    mouseMode: choice(MOUSE_LOOK, 'Mouse mode', MOUSE_MODES),
+    mouseSteerRangePx: p(400, 100, 1500, 10, 'px', 'Mouse steer: travel from centre to full lock'),
+    mouseSteerCentreRate: p(0, 0, 5, 0.1, '1/s', 'Mouse steer: auto-centre rate'),
+  },
+} as const satisfies Record<string, Record<string, ParamSpec>>;
+
+export type TuningSection = keyof typeof TUNING_SPEC;
+type Values<S> = { -readonly [K in keyof S]: number };
+
+export type VehicleTuning = Values<typeof TUNING_SPEC.vehicle>;
+export type InputTuning = Values<typeof TUNING_SPEC.input>;
+export interface Tuning {
+  vehicle: VehicleTuning;
+  input: InputTuning;
+}
+
+export const TUNING_SECTIONS: { key: TuningSection; title: string }[] = [
+  { key: 'vehicle', title: 'Vehicle' },
+  { key: 'input', title: 'Input' },
+];
+
+/** A fresh, independent copy of the starting values. */
+export function defaultTuning(): Tuning {
+  const out: Record<string, Record<string, number>> = {};
+  for (const [section, params] of Object.entries(TUNING_SPEC)) {
+    const values: Record<string, number> = {};
+    for (const [key, spec] of Object.entries(params)) values[key] = spec.value;
+    out[section] = values;
+  }
+  return out as unknown as Tuning;
+}
+
+/** Copy known numeric values from `saved` over `target`, ignoring anything unknown or out of range. */
+export function applyTuning(target: Tuning, saved: unknown): void {
+  if (typeof saved !== 'object' || saved === null) return;
+  const specs = TUNING_SPEC as Record<string, Record<string, ParamSpec>>;
+  const dest = target as unknown as Record<string, Record<string, number>>;
+  for (const [section, params] of Object.entries(specs)) {
+    const from = (saved as Record<string, unknown>)[section];
+    if (typeof from !== 'object' || from === null) continue;
+    for (const [key, spec] of Object.entries(params)) {
+      const value = (from as Record<string, unknown>)[key];
+      if (typeof value === 'number' && Number.isFinite(value) && value >= spec.min && value <= spec.max) {
+        (dest[section] as Record<string, number>)[key] = value;
+      }
+    }
+  }
+}

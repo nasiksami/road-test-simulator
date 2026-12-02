@@ -50,7 +50,7 @@
   </div>
 
   <section class="card" id="startCard" aria-labelledby="startTitle">
-    <span class="eyebrow">M0 scaffold &middot; Route 1</span>
+    <span class="eyebrow">M1 driving feel &middot; Route 1</span>
     <h1 id="startTitle">One stop sign, one school zone, one examiner</h1>
     <p class="lede">Drive the route the way you would on a road test. Every error is marked, and you see the score sheet at the end.</p>
     <p id="loadError" hidden></p>
@@ -68,8 +68,17 @@
       <div><span>Drive / reverse</span><span><kbd>X</kbd></span></div>
       <div><span>Camera</span><span><kbd>V</kbd></span></div>
       <div><span>Restart</span><span><kbd>R</kbd></span></div>
-      <div><span>Arrow keys also drive</span><span><kbd>Space</kbd> brakes</span></div>
+      <div><span>Arrow keys also drive</span><span><kbd>Space</kbd> hard brake</span></div>
+      <div><span>Tuning panel</span><span><kbd>F1</kbd></span></div>
     </div>
+    <p class="devices">Gamepad: left stick steers, right trigger gas, left trigger brake, LB / RB signals, X gear, Y camera.</p>
+    <label class="option" for="mouseMode">
+      <span>Mouse</span>
+      <select id="mouseMode">
+        <option value="0">Mouse look: keys steer, mouse looks around</option>
+        <option value="1">Mouse steer: click the view, then move the mouse to steer</option>
+      </select>
+    </label>
     <div class="cta">
       <button type="button" class="go" id="startBtn">Start the test</button>
       <p class="fine">Point values are placeholders until checked against a real SGI score sheet. Independent project, not affiliated with SGI.</p>

@@ -1,3 +1,4 @@
+import type { Tuning } from '../config/tuning';
 import type { RuleDef, RuleDetail, RuleId, RulePack } from '../rules/types';
 import type { World } from '../world/types';
 import type { Rng } from './rng';
@@ -23,12 +24,32 @@ export interface Car {
   z: number;
   /** Heading in radians: 0 = north, positive = clockwise. */
   h: number;
-  /** Signed speed in m/s (negative in reverse). */
+  /** Signed forward speed in m/s (negative in reverse). */
   v: number;
-  /** Smoothed steering position, -1 to 1. */
+  /** Sideways speed in m/s, positive to the car's right. */
+  vy: number;
+  /** Yaw rate in rad/s, positive clockwise (turning right). */
+  r: number;
+  /** Steering position as a fraction of full lock, -1 to 1. */
   steer: number;
+  /** Road-wheel angle in radians, positive right. */
+  steerAngle: number;
   /** 1 = drive, -1 = reverse */
   gear: Direction;
+  /** Current forward gear, 1 to 4. */
+  gearNum: number;
+  rpm: number;
+  /** Throttle after engine response lag, 0 to 1. */
+  throttle: number;
+  /** Slow-moving throttle the gearbox uses to pick shift points. */
+  shiftThrottle: number;
+  /** Seconds of torque cut left in the current gear change. */
+  shiftCut: number;
+  /** Seconds until the gearbox may change gear again. */
+  shiftLock: number;
+  /** Longitudinal and lateral acceleration in m/s^2 (for body motion, sound and the debug panel). */
+  ax: number;
+  ay: number;
 }
 
 export interface AiCar {
@@ -81,6 +102,8 @@ export interface RuleBook {
 export interface SimState {
   readonly world: World;
   readonly rules: RuleBook;
+  /** Live tuning values. The debug panel may change them between ticks. */
+  readonly tuning: Tuning;
   readonly seed: number;
   rng: Rng;
   /** Sim time in seconds. */

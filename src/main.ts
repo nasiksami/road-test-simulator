@@ -1,7 +1,9 @@
 import './ui/styles.css';
+import { MOUSE_STEER } from './config/tuning';
 import { View } from './render/view';
 import { saskatchewan } from './rules/packs/saskatchewan';
-import { FIXED_DT, createSim, endSim, setSignal, startSim, step, toggleGear, type SimState } from './sim';
+import { FIXED_DT, MS_TO_KMH, createSim, endSim, setSignal, startSim, step, toggleGear, type SimState } from './sim';
+import { DebugPanel, loadTuning } from './ui/debugPanel';
 import { byId } from './ui/dom';
 import { Hud } from './ui/hud';
 import { InputReader, type Action } from './ui/input';
@@ -50,20 +52,43 @@ function boot(): void {
     return;
   }
 
-  let sim = createSim({ seed: 1, world, rules });
+  // One tuning object for the whole session: the sim reads it every tick, the debug panel edits it.
+  const tuning = loadTuning();
+  let sim = createSim({ seed: 1, world, rules, tuning });
   let chase = false;
   const hud = new Hud();
   const touchUI = window.matchMedia('(pointer: coarse)').matches;
   const touchPad = byId('touch');
 
+  const releaseMouse = (): void => {
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+  };
+
+  // The mouse mode can be changed from the menu or from the debug panel; keep the two in step.
+  const mouseMode = byId<HTMLSelectElement>('mouseMode');
+  const syncMouseMode = (): void => {
+    mouseMode.value = String(tuning.input.mouseMode);
+    if (tuning.input.mouseMode !== MOUSE_STEER) releaseMouse();
+  };
+  const debug = new DebugPanel(stage, tuning, syncMouseMode);
+  mouseMode.addEventListener('change', () => {
+    tuning.input.mouseMode = Number(mouseMode.value);
+    debug.refresh();
+    debug.save();
+  });
+  syncMouseMode();
+
   const input = new InputReader({
+    canvas,
     touchPad,
+    tuning: tuning.input,
     isDriving: () => sim.phase === 'driving',
     onAction: (action: Action) => {
       if (action === 'signalLeft') setSignal(sim, -1);
       else if (action === 'signalRight') setSignal(sim, 1);
       else if (action === 'toggleGear') toggleGear(sim);
       else if (action === 'toggleCamera') chase = !chase;
+      else if (action === 'toggleDebug') debug.toggle();
       else if (action === 'restart' && sim.phase !== 'ready') begin();
     },
   });
@@ -71,7 +96,7 @@ function boot(): void {
   function begin(): void {
     input.clear();
     view.reset();
-    sim = createSim({ seed: pickSeed(), world, rules });
+    sim = createSim({ seed: pickSeed(), world, rules, tuning });
     startSim(sim);
     byId('startCard').hidden = true;
     hideScoreSheet();
@@ -83,6 +108,7 @@ function boot(): void {
   function finish(): void {
     hud.hide();
     touchPad.hidden = true;
+    releaseMouse();
     showScoreSheet(sim);
   }
 
@@ -104,13 +130,14 @@ function boot(): void {
   let acc = 0;
   let last = performance.now();
   function frame(now: number): void {
-    const dt = Math.min(0.1, (now - last) / 1000);
+    const frameMs = now - last;
+    const dt = Math.min(0.1, frameMs / 1000);
     last = now;
     if (sim.phase === 'driving') {
       acc += dt;
       let n = 0;
       while (acc >= FIXED_DT && n < MAX_STEPS_PER_FRAME) {
-        step(sim, input.read(), FIXED_DT);
+        step(sim, input.read(Math.abs(sim.car.v) * MS_TO_KMH, FIXED_DT), FIXED_DT);
         acc -= FIXED_DT;
         n++;
       }
@@ -119,6 +146,7 @@ function boot(): void {
     }
     hud.update(sim, dt);
     view.draw(sim, { chase }, dt);
+    debug.frame(now, frameMs, sim, input.telemetry);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

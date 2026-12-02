@@ -15,6 +15,7 @@ Planning lives in `docs/`. Read `docs/SPEC.md` and `docs/STATUS.md` before start
 - `npm run e2e` - Playwright: boots the game, runs a scripted drive, saves screenshots to `artifacts/`
 - `npm run check` - typecheck + lint + test
 - `npm run build` - production build
+- `npm run assets` - optimise `assets-src/` into `public/assets/` (added in R1)
 
 ## Architecture rules
 1. `src/sim/` is pure TypeScript: no Three.js, no DOM, no `Math.random`, no wall-clock time. Fixed 60 Hz step, seeded RNG. It must run in Node so every rule is unit-testable and every drive is replayable from (seed + input log).
@@ -27,16 +28,60 @@ Planning lives in `docs/`. Read `docs/SPEC.md` and `docs/STATUS.md` before start
 ## How to verify your own work
 - Logic change: add or update a Vitest case first, including a scripted drive that should pass and one that should fail.
 - Visual change: run `npm run e2e`, then OPEN AND LOOK AT the screenshots in `artifacts/` before saying it is done. Describe what you see. If it looks wrong, fix it.
+- Every visual change ends with before/after screenshots in `docs/shots/` (see "Screenshots" below) that you have opened, looked at and critiqued against the quality bar in `docs/SPEC.md`. Say plainly what still falls short. "It renders" is not a critique.
 - Feel change (steering, braking, camera): you cannot judge this. State what you changed and the numbers, and ask the user to drive it.
-- Performance budget: 60 fps on a mid-range laptop integrated GPU, first load under 15 MB.
+- Sound: you cannot judge this either. State what plays when, and tell the user what to listen for.
+- Performance: measure, do not estimate. Headless Chromium frame rates mean nothing; the user reads the real numbers from the F1 panel on the reference machine.
+
+## Screenshots
+- Five fixed camera bookmarks, defined in one place in code and used by `npm run e2e`.
+- Before starting a visual change, save the current state as `docs/shots/<milestone>/<bookmark>-before.png`. When done, save `<bookmark>-after.png` from the same bookmark, seed and preset.
+- `docs/shots/` is committed. `artifacts/` is scratch output and stays git-ignored.
+
+## Performance budget
+Reference machine: Windows laptop, 16 GB RAM, NVIDIA RTX 3050 Ti (4 GB). It must also run on integrated graphics at the low preset.
+
+| Preset | Target hardware | Target | Features |
+| --- | --- | --- | --- |
+| High | RTX 3050 Ti, 1080p | 60 fps | cascaded shadows, ambient occlusion, bloom, 3 mirrors, 2K textures, full traffic |
+| Medium | older dedicated GPU | 60 fps | 2 shadow cascades, 1K textures, mirrors at half rate |
+| Low | integrated graphics | 30 fps+ | single shadow map or blob shadows, no post-processing, rear-view mirror only, 512 px textures |
+
+- First load under 60 MB on High, under 25 MB on Low.
+- Draw calls under 300 on High: instance repeated objects and merge static geometry.
+- Every expensive feature (shadows, each post-processing pass, mirrors) must be switchable and tied to the preset.
+- All renderer code stays behind `src/render/`, so a later move to WebGPURenderer is contained.
+- Every tunable number goes in `src/config/tuning.ts` so it appears in the F1 panel.
 
 ## Assets and legal
-- CC0 or permissively licensed assets only. Record every asset in `ASSETS.md` with source URL and licence.
+- CC0 or CC BY assets only. Never NonCommercial, NoDerivatives, "editorial use" or unclear licences. Check the licence on the asset's own page, not the site's general terms.
+- Record every asset in `ASSETS.md` before it is committed: name, author, source URL, licence, what it is used for, and what was changed. CC BY assets also need a credit line in the in-game credits.
+- Free sources, in order of preference:
+  - Poly Haven (CC0): HDRI skies, PBR textures, some props and plants.
+  - ambientCG (CC0): PBR materials for asphalt, concrete, siding, roofing, grass.
+  - Kenney and Quaternius (CC0): low-poly props, people, traffic cars. Stylised, so background detail only.
+  - Sketchfab downloadable models: CC0 or CC BY only.
+  - Freesound: CC0 only.
+- No real car brands, badges or logos. Generic or debadged models only.
+- The user downloads anything that needs a login. Give them the exact page, the file and resolution to pick, and the folder to put it in.
+
+### Asset pipeline
+- `assets-src/` holds original downloads exactly as they came. It is git-ignored and never shipped; `ASSETS.md` records where each file came from so it can be fetched again.
+- `npm run assets` optimises everything in `assets-src/` into `public/assets/`: models to glTF binary with Draco or Meshopt compression, textures to KTX2 at the sizes each quality preset needs, HDRIs to a compact HDR format.
+- `public/assets/` is committed and is the only place the game loads assets from. Never hand-edit files there; change the source or the script and re-run.
+- Loading goes through one loader module in `src/render/` with a progress screen. No asset is fetched from a third-party server at run time.
+
+### Paid-asset rule
+1. Try at least three free options and record why each failed in `docs/BLOCKERS.md`, with screenshots where relevant.
+2. Propose the single cheapest purchase that removes the blocker, with price, licence and link.
+3. Do nothing further on it until the user approves. Never buy, and never build on the assumption of a purchase.
 - Map data comes from OpenStreetMap (credit "Map data from OpenStreetMap" in the menu and credits). Never trace or copy from Google Maps or Street View.
 - Do not copy text, diagrams or questions from the SGI handbook or other prep sites. Do not use SGI logos. The app must state it is independent and not affiliated with SGI.
 
 ## Working agreement
 - One milestone at a time (see `docs/SPEC.md`). Do not build ahead.
 - Branch per milestone, small commits, update `docs/STATUS.md` at the end of each session: what was done, what is broken, what the user needs to test.
+- Each milestone ends with before/after screenshots in `docs/shots/`, the frame rate the user measured on High, and a list for the user to judge.
+- Anything that stops progress and needs a decision or a purchase goes in `docs/BLOCKERS.md`.
 - When the user gives playtest feedback, restate it as a concrete change with numbers before editing.
 - `reference/` is the throwaway Phase 0 prototype. Port its rule logic and test drives; do not reuse its rendering.

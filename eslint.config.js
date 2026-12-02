@@ -12,7 +12,7 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
   {
     // Architecture rule 1: the simulation (and the rules it calls) is pure and deterministic.
-    files: ['src/sim/**/*.ts', 'src/rules/**/*.ts'],
+    files: ['src/sim/**/*.ts', 'src/rules/**/*.ts', 'src/config/**/*.ts'],
     rules: {
       'no-restricted-imports': ['error', {
         patterns: [
