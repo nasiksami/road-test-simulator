@@ -1,6 +1,7 @@
 import { TUNING_SECTIONS, TUNING_SPEC, applyTuning, defaultTuning, type ParamSpec, type Tuning } from '../config/tuning';
 import { MS_TO_KMH } from '../sim/math';
 import type { SimState } from '../sim/types';
+import { gearLabel } from '../sim/vehicle';
 import { el } from './dom';
 import type { InputTelemetry } from './input';
 import { keyboardSteeringTiming } from './steeringTiming';
@@ -84,7 +85,7 @@ export class DebugPanel {
     const c = sim.car;
     const deg = (c.steerAngle * 180) / Math.PI;
     this.telemetry.textContent = [
-      `speed   ${(c.v * MS_TO_KMH).toFixed(1)} km/h    gear ${c.gear === 1 ? `D${c.gearNum}` : 'R'}    rpm ${c.rpm.toFixed(0)}`,
+      `speed   ${(c.v * MS_TO_KMH).toFixed(1)} km/h    gear ${gearLabel(c)}    rpm ${c.rpm.toFixed(0)}`,
       `wheels  ${deg.toFixed(1)}°  (${(c.steer * 100).toFixed(0)}% of lock)`,
       `accel   ${c.ax.toFixed(2)} long    ${c.ay.toFixed(2)} lat   m/s²`,
       `steer in  keys ${input.keyboardSteer.toFixed(2)}  pad ${input.padSteer.toFixed(2)}  mouse ${input.mouseSteer.toFixed(2)}`,

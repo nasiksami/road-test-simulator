@@ -35,7 +35,9 @@ export function createSim({ seed, world, rules, tuning = defaultTuning() }: SimO
     points: 0,
     events: [],
     limit: world.speedLimitKmh,
-    car: newCar(world.start.x, world.start.z, world.start.heading),
+    // The test starts parked at the curb with the engine running.
+    car: { ...newCar(world.start.x, world.start.z, world.start.heading), park: true },
+    brake: 0,
     signal: 0,
     sigHeading: 0,
     sigOdo: 0,
@@ -83,11 +85,22 @@ export function setSignal(s: SimState, dir: -1 | 1): void {
   s.sigOdo = s.odo;
 }
 
-/** Switch between drive and reverse. Only works when nearly stopped. */
-export function toggleGear(s: SimState): void {
-  if (s.phase !== 'driving') return;
-  if (Math.abs(s.car.v) < 0.3) {
-    s.car.gear = s.car.gear === 1 ? -1 : 1;
-    s.car.gearNum = 1;
+const SELECTOR_MAX_SPEED = 0.3;   // m/s, the selector only moves when nearly stopped
+const PARK_BRAKE_MIN = 0.1;       // brake pedal needed to leave Park
+
+/** The gear key: Park to Drive (brake must be held), then back and forth between Drive and Reverse.
+    Returns false if the selector did not move. */
+export function toggleGear(s: SimState): boolean {
+  if (s.phase !== 'driving') return false;
+  const c = s.car;
+  if (Math.abs(c.v) >= SELECTOR_MAX_SPEED) return false;
+  if (c.park) {
+    if (s.brake < PARK_BRAKE_MIN) return false;
+    c.park = false;
+    c.gear = 1;
+  } else {
+    c.gear = c.gear === 1 ? -1 : 1;
   }
+  c.gearNum = 1;
+  return true;
 }

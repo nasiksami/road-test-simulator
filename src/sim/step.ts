@@ -43,6 +43,7 @@ export function step(s: SimState, inp: Input, dt: number = FIXED_DT): void {
   const c = s.car;
 
   updateHeadChecks(s, inp, dt);
+  s.brake = Math.max(0, Math.min(1, inp.brake || 0));
   s.odo += stepVehicle(c, inp, s.tuning.vehicle, dt);
 
   const fX = Math.sin(c.h), fZ = -Math.cos(c.h);

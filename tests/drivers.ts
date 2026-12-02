@@ -1,6 +1,6 @@
 import { pedRelevant } from '../src/rules/detectors/pedestrian';
 import { saskatchewan } from '../src/rules/packs/saskatchewan';
-import { createSim, setSignal, startSim, step, FIXED_DT, type Input, type SimState } from '../src/sim';
+import { createSim, setSignal, startSim, step, toggleGear, FIXED_DT, type Input, type SimState } from '../src/sim';
 import { phase0World } from '../src/world';
 
 /* The three scripted drivers from reference/sim.test-drives.js.
@@ -16,6 +16,14 @@ const clampSteer = (v: number): number => Math.max(-1, Math.min(1, v));
 export interface DriveResult {
   sim: SimState;
   inputs: Input[];
+  /** Tick numbers at which the gear key was pressed (before that tick's step). */
+  gearPresses: number[];
+}
+
+/** Leave Park the way a player does: hold the brake for a tick, then press the gear key. */
+export function selectDrive(s: SimState): void {
+  step(s, { throttle: 0, brake: 1, steer: 0, lookL: false, lookR: false }, FIXED_DT);
+  if (!toggleGear(s)) throw new Error('could not leave Park');
 }
 
 export function runDrive(seed: number, mode: DriverMode): DriveResult {
@@ -23,6 +31,7 @@ export function runDrive(seed: number, mode: DriverMode): DriveResult {
   const W = s.world;
   startSim(s);
   const inputs: Input[] = [];
+  const gearPresses: number[] = [];
   let waited = 0;
   let go = false;
 
@@ -32,7 +41,16 @@ export function runDrive(seed: number, mode: DriverMode): DriveResult {
     const fz = c.z - 2.2 * Math.cos(c.h);
     const inp: Input = { throttle: 0, brake: 0, steer: 0, lookL: false, lookR: false };
 
-    if (mode === 'flatOut') {
+    // Every driver starts in Park: hold the brake, then press the gear key once the pedal is down.
+    if (c.park && s.brake > 0 && toggleGear(s)) gearPresses.push(i);
+
+    if (c.park) {
+      inp.brake = 1;
+      if (mode === 'careful') {
+        if (s.signal !== -1) setSignal(s, -1);
+        inp.lookL = true;
+      }
+    } else if (mode === 'flatOut') {
       inp.throttle = 1;
     } else if (mode === 'rolling') {
       // Slows to about 6 km/h at the line, never stops, never signals or checks.
@@ -90,5 +108,5 @@ export function runDrive(seed: number, mode: DriverMode): DriveResult {
     inputs.push(inp);
     step(s, inp, FIXED_DT);
   }
-  return { sim: s, inputs };
+  return { sim: s, inputs, gearPresses };
 }

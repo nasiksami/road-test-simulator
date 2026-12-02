@@ -26,7 +26,7 @@ export function newCar(x: number, z: number, heading: number): Car {
   return {
     x, z, h: heading, v: 0, vy: 0, r: 0,
     steer: 0, steerAngle: 0,
-    gear: 1, gearNum: 1, rpm: 0, throttle: 0, shiftThrottle: 0, shiftCut: 0, shiftLock: 0,
+    gear: 1, park: false, gearNum: 1, rpm: 0, throttle: 0, shiftThrottle: 0, shiftCut: 0, shiftLock: 0,
     ax: 0, ay: 0,
   };
 }
@@ -161,11 +161,33 @@ function substep(c: Car, th: number, br: number, st: number, t: VehicleTuning, h
   return Math.hypot(c.v, c.vy) * h;
 }
 
+/** What the gear display shows: P, R, or D with the current forward gear. */
+export function gearLabel(c: Car): string {
+  if (c.park) return 'P';
+  return c.gear === 1 ? `D${c.gearNum}` : 'R';
+}
+
+/** In Park the car is held still. The engine still answers the throttle and the wheels still steer. */
+function stepParked(c: Car, th: number, st: number, t: VehicleTuning, dt: number): void {
+  const rate = t.steerRateDeg * DEG * dt;
+  c.steerAngle += clamp(st * t.maxSteerDeg * DEG - c.steerAngle, -rate, rate);
+  c.steer = c.steerAngle / (t.maxSteerDeg * DEG);
+  c.throttle += (th - c.throttle) * Math.min(1, dt / Math.max(t.throttleLag, 1e-3));
+  c.shiftThrottle = 0;
+  c.rpm = t.idleRpm + c.throttle * (t.redlineRpm - t.idleRpm) * 0.6;
+  c.v = 0; c.vy = 0; c.r = 0; c.ax = 0; c.ay = 0;
+  c.gearNum = 1;
+}
+
 /** Advance the car by one tick. Returns the distance travelled. */
 export function stepVehicle(c: Car, inp: Input, t: VehicleTuning, dt: number): number {
   const th = clamp(inp.throttle || 0, 0, 1);
   const br = clamp(inp.brake || 0, 0, 1);
   const st = clamp(inp.steer || 0, -1, 1);
+  if (c.park) {
+    stepParked(c, th, st, t, dt);
+    return 0;
+  }
   const before = c.v;
   const h = dt / SUBSTEPS;
   let distance = 0;

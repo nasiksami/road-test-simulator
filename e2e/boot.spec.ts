@@ -53,17 +53,32 @@ test('boots, drives a scripted route start, and shows the score sheet', async ({
   await page.waitForTimeout(500);
   await shot(page, '01-menu');
 
-  // Pull out properly: left signal, hold a left shoulder check, then accelerate.
-  // The car creeps forward as soon as the test starts, so signal and look before anything else.
   await page.locator('#startBtn').click();
-  await page.keyboard.down('KeyQ');
-  await page.keyboard.press('KeyZ');
   await expect(page.locator('#hud')).toBeVisible();
   await expect(page.locator('#startCard')).toBeHidden();
   expect((await probe(page)).phase).toBe('driving');
+
+  // The car starts in Park and stays put, even with the gas pressed.
+  await expect(page.locator('#gear')).toHaveText('P');
+  await expect(page.locator('#hint')).toContainText('Hold the brake');
+  await page.keyboard.down('KeyW');
+  await simWait(page, 1);
+  await page.keyboard.up('KeyW');
+  expect((await probe(page)).z).toBe(120);
+  await page.keyboard.press('KeyX');               // refused: the brake is not held
+  await expect(page.locator('#gear')).toHaveText('P');
+
+  // Hold the brake, select Drive, then pull out properly: left signal and a held left shoulder check.
+  await page.keyboard.down('KeyS');
+  await simWait(page, 0.5);
+  await page.keyboard.press('KeyX');
+  await expect(page.locator('#gear')).toHaveText('D1');
+  await page.keyboard.press('KeyZ');
+  await page.keyboard.down('KeyQ');
   await simWait(page, 0.7);
   await shot(page, '02-shoulder-check-left');
   await page.keyboard.up('KeyQ');
+  await page.keyboard.up('KeyS');
   await page.keyboard.down('KeyW');
   await simWait(page, 3.5);
   await page.keyboard.up('KeyW');
