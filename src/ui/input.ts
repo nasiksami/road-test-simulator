@@ -1,9 +1,11 @@
+import { MOUSE_STEER, type InputTuning } from '../config/tuning';
 import type { Input } from '../sim/types';
+import { KeyboardEasing, MouseSteer, pedalFromAxis, shapeStick, strongest } from './inputMapping';
 
-/* Keyboard and touch input, as in the Phase 0 prototype: digital keys, no easing.
-   M1 replaces this with eased keyboard, mouse, gamepad and wheel input. */
+/* Reads the keyboard, touch buttons, mouse and gamepad (or wheel) and produces one Input per sim tick.
+   Shaping lives in inputMapping.ts; this file only talks to the browser. */
 
-export type Action = 'signalLeft' | 'signalRight' | 'toggleGear' | 'toggleCamera' | 'restart';
+export type Action = 'signalLeft' | 'signalRight' | 'toggleGear' | 'toggleCamera' | 'restart' | 'toggleDebug';
 
 const HELD = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
 const ACTIONS: Record<string, Action> = {
@@ -12,43 +14,85 @@ const ACTIONS: Record<string, Action> = {
   KeyX: 'toggleGear',
   KeyV: 'toggleCamera',
   KeyR: 'restart',
+  F1: 'toggleDebug',
 };
 
+/** Standard-mapping gamepad buttons. */
+const PAD = { x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, start: 9 } as const;
+const PAD_ACTIONS: [number, Action][] = [
+  [PAD.lb, 'signalLeft'],
+  [PAD.rb, 'signalRight'],
+  [PAD.x, 'toggleGear'],
+  [PAD.y, 'toggleCamera'],
+  [PAD.start, 'restart'],
+];
+
 export interface InputOptions {
+  canvas: HTMLCanvasElement;
   touchPad: HTMLElement;
+  tuning: InputTuning;
   onAction: (action: Action) => void;
-  /** While true, held keys do not scroll the page. */
+  /** While true, held keys do not scroll the page and the mouse may be captured. */
   isDriving: () => boolean;
+}
+
+/** What each device is contributing right now, for the debug panel. */
+export interface InputTelemetry {
+  keyboardSteer: number;
+  padSteer: number;
+  mouseSteer: number;
+  gamepad: string;
 }
 
 export class InputReader {
   private keys = new Set<string>();
+  private readonly keyboard = new KeyboardEasing();
+  private readonly mouse = new MouseSteer();
+  private padButtons: boolean[] = [];
+  readonly telemetry: InputTelemetry = { keyboardSteer: 0, padSteer: 0, mouseSteer: 0, gamepad: 'none' };
 
   constructor(private readonly options: InputOptions) {
     window.addEventListener('keydown', (e) => {
       const target = e.target;
-      if (target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+      if (target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) && e.code !== 'F1') return;
       if (HELD.includes(e.code)) {
         if (options.isDriving()) e.preventDefault();
         this.keys.add(e.code);
-      } else if (!e.repeat) {
-        this.fire(e.code);
+      } else if (ACTIONS[e.code]) {
+        if (e.code === 'F1') e.preventDefault();   // keep the browser's help page from opening
+        if (!e.repeat) this.fire(e.code);
       }
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => this.clear());
     this.bindTouch(options.touchPad);
+    this.bindMouse(options.canvas);
   }
 
-  /** The controls for the next sim tick. */
-  read(): Input {
+  /** The controls for the next sim tick. `kmh` is the car's speed, `dt` the tick length. */
+  read(kmh: number, dt: number): Input {
+    const t = this.options.tuning;
     const k = this.keys;
-    const right = k.has('KeyD') || k.has('ArrowRight') ? 1 : 0;
-    const left = k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0;
+    this.keyboard.update({
+      left: k.has('KeyA') || k.has('ArrowLeft'),
+      right: k.has('KeyD') || k.has('ArrowRight'),
+      gas: k.has('KeyW') || k.has('ArrowUp'),
+      brake: k.has('KeyS') || k.has('ArrowDown'),
+      hardBrake: k.has('Space'),
+    }, kmh, t, dt);
+
+    const pad = this.readGamepad(t);
+    if (t.mouseMode === MOUSE_STEER) this.mouse.update(t, dt);
+    else this.mouse.reset();
+
+    this.telemetry.keyboardSteer = this.keyboard.steer;
+    this.telemetry.padSteer = pad.steer;
+    this.telemetry.mouseSteer = this.mouse.value;
+
     return {
-      throttle: k.has('KeyW') || k.has('ArrowUp') ? 1 : 0,
-      brake: k.has('KeyS') || k.has('ArrowDown') || k.has('Space') ? 1 : 0,
-      steer: right - left,
+      throttle: Math.max(this.keyboard.throttle, pad.throttle),
+      brake: Math.max(this.keyboard.brake, pad.brake),
+      steer: strongest(this.keyboard.steer, pad.steer, this.mouse.value),
       lookL: k.has('KeyQ'),
       lookR: k.has('KeyE'),
     };
@@ -56,11 +100,58 @@ export class InputReader {
 
   clear(): void {
     this.keys.clear();
+    this.keyboard.reset();
+    this.mouse.reset();
   }
 
   private fire(code: string): void {
     const action = ACTIONS[code];
     if (action) this.options.onAction(action);
+  }
+
+  private readGamepad(t: InputTuning): { steer: number; throttle: number; brake: number } {
+    const none = { steer: 0, throttle: 0, brake: 0 };
+    if (typeof navigator.getGamepads !== 'function') return none;
+    const pad = navigator.getGamepads().find((g) => g !== null && g.connected);
+    if (!pad) {
+      this.telemetry.gamepad = 'none';
+      this.padButtons = [];
+      return none;
+    }
+    this.telemetry.gamepad = `${pad.id.slice(0, 40)} (${pad.axes.length} axes)`;
+
+    // Button presses fire once, on the way down.
+    for (const [index, action] of PAD_ACTIONS) {
+      const down = pad.buttons[index]?.pressed ?? false;
+      if (down && !this.padButtons[index]) this.options.onAction(action);
+      this.padButtons[index] = down;
+    }
+
+    const invert = t.padPedalInvert === 1;
+    const pedal = (axis: number, button: number): number =>
+      axis >= 0 && axis < pad.axes.length
+        ? pedalFromAxis(pad.axes[axis] ?? 0, invert)
+        : pad.buttons[button]?.value ?? 0;
+    return {
+      steer: shapeStick(pad.axes[t.padSteerAxis] ?? 0, t.padDeadzone, t.padSteerExponent),
+      throttle: pedal(t.padThrottleAxis, PAD.rt),
+      brake: pedal(t.padBrakeAxis, PAD.lt),
+    };
+  }
+
+  /** Mouse steer mode: clicking the view captures the mouse; Esc releases it. */
+  private bindMouse(canvas: HTMLCanvasElement): void {
+    canvas.addEventListener('click', () => {
+      const wantsCapture = this.options.tuning.mouseMode === MOUSE_STEER && this.options.isDriving();
+      if (wantsCapture && document.pointerLockElement !== canvas) {
+        void Promise.resolve(canvas.requestPointerLock()).catch(() => { /* capture is optional */ });
+      }
+    });
+    document.addEventListener('mousemove', (e) => {
+      if (document.pointerLockElement === canvas && this.options.tuning.mouseMode === MOUSE_STEER) {
+        this.mouse.move(e.movementX, this.options.tuning);
+      }
+    });
   }
 
   private bindTouch(pad: HTMLElement): void {
