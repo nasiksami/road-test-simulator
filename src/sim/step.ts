@@ -1,0 +1,95 @@
+import { detectLanePosition } from '../rules/detectors/lanePosition';
+import { detectPedestrianStrike, detectPedestrianYield } from '../rules/detectors/pedestrian';
+import { detectMissedPullOver, detectPullOver, hasMissedPullOver, hasPulledOver } from '../rules/detectors/pullOver';
+import { detectPullOut } from '../rules/detectors/pullOut';
+import { detectSpeed } from '../rules/detectors/speed';
+import { detectStopSign } from '../rules/detectors/stopSign';
+import { detectTrafficConflicts } from '../rules/detectors/traffic';
+import { wrapAngle } from './math';
+import { planPedestrian, retirePedestrian, stepPedestrian } from './pedestrian';
+import { endSim } from './state';
+import { stepTraffic } from './traffic';
+import { FRONT_OFFSET, stepVehicle } from './vehicle';
+import type { Input, SimState, Tick } from './types';
+
+/** The simulation always advances in steps of this size. */
+export const FIXED_DT = 1 / 60;
+
+const LOOK_HOLD_S = 0.35;          // a head check counts once held this long
+const TIME_LIMIT_S = 420;
+const OFF_ROUTE_X = 45;            // turned onto the cross street and kept going
+const OFF_ROUTE_BACK_MARGIN = 3;   // reversed to the south end of the road
+
+function updateHeadChecks(s: SimState, inp: Input, dt: number): void {
+  s.look = inp.lookL ? -1 : inp.lookR ? 1 : 0;
+  if (inp.lookL) { s.holdL += dt; if (s.holdL >= LOOK_HOLD_S) s.lastLookL = s.t; } else s.holdL = 0;
+  if (inp.lookR) { s.holdR += dt; if (s.holdR >= LOOK_HOLD_S) s.lastLookR = s.t; } else s.holdR = 0;
+}
+
+/** Cancel the signal after a completed turn, or once clear of the curb after pulling out. */
+function selfCancelSignal(s: SimState): void {
+  if (s.signal === 0) return;
+  const c = s.car;
+  const turned = Math.abs(wrapAngle(c.h - s.sigHeading)) > 0.9 && Math.abs(c.steer) < 0.15;
+  const pulledOut = s.signal === -1 && c.z > s.world.start.pullOutZoneMinZ && s.odo - s.sigOdo > 22;
+  if (turned || pulledOut) s.signal = 0;
+}
+
+/** Advance the test by one tick. The order of the stages is part of the replay contract:
+    an automatic fail ends the tick at once, exactly as the Phase 0 prototype did. */
+export function step(s: SimState, inp: Input, dt: number = FIXED_DT): void {
+  if (s.phase !== 'driving') return;
+  s.t += dt;
+  const c = s.car;
+
+  updateHeadChecks(s, inp, dt);
+  s.odo += stepVehicle(c, inp, dt);
+
+  const fX = Math.sin(c.h), fZ = -Math.cos(c.h);
+  const fz = c.z + FRONT_OFFSET * fZ;
+  const tick: Tick = {
+    dt,
+    speed: Math.abs(c.v),
+    fX,
+    fZ,
+    fz,
+    prevFz: s.prevFz,
+    northbound: Math.cos(c.h) > 0.5 && Math.abs(c.x) < s.world.road.halfWidth,
+  };
+  s.prevFz = fz;
+
+  selfCancelSignal(s);
+  detectPullOut(s, tick);
+
+  detectSpeed(s, tick);
+  if (s.autoFail) return endSim(s, 'failed');
+
+  detectStopSign(s, tick);
+  if (s.autoFail) return endSim(s, 'failed');
+
+  planPedestrian(s, tick);
+  if (s.ped) {
+    stepPedestrian(s, s.ped, tick);
+    detectPedestrianStrike(s, tick);
+    if (s.autoFail) return endSim(s, 'failed');
+    retirePedestrian(s);
+  }
+  detectPedestrianYield(s, tick);
+
+  detectTrafficConflicts(s, stepTraffic(s, tick));
+  if (s.autoFail) return endSim(s, 'failed');
+
+  detectLanePosition(s, tick);
+  if (s.autoFail) return endSim(s, 'failed');
+
+  if (Math.abs(c.x) > OFF_ROUTE_X || c.z > s.world.road.legLength - OFF_ROUTE_BACK_MARGIN) return endSim(s, 'offroute');
+  if (hasMissedPullOver(s)) {
+    detectMissedPullOver(s);
+    return endSim(s, 'finished');
+  }
+  if (hasPulledOver(s, tick)) {
+    detectPullOver(s);
+    return endSim(s, 'finished');
+  }
+  if (s.t > TIME_LIMIT_S) return endSim(s, 'ended');
+}
