@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-02 (R1 built, all four stages; stopped for the user to judge and measure)
+Last updated: 2026-12-02 (R1 accepted and merged; R2 started on branch `r2-car` with the car model shortlist)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -10,8 +10,8 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | --- | --- | --- |
 | M0 Scaffold | Vite, TypeScript, Vitest, Playwright, rule logic, score sheet | Done. Confirmed by the user, merged. |
 | M1 stage A | Dynamic vehicle model, eased keyboard / mouse / gamepad input, F1 tuning panel | Built and merged. **No playtest notes received yet.** |
-| R1 Rendering foundation | PBR pipeline, HDRI sky, cascaded shadows, post-processing, quality presets, asset pipeline, five camera bookmarks | **Built. Waiting for the user to judge it and report frame rates.** Branch `r1-rendering`, not merged. |
-| R2 The car | Real car model, wheels, interior, lights, three mirrors | Not started |
+| R1 Rendering foundation | PBR pipeline, HDRI sky, cascaded shadows, post-processing, quality presets, asset pipeline, five camera bookmarks | Done. Accepted by the user and merged. **Frame rate on the reference machine still not reported.** |
+| R2 The car | Real car model, wheels, interior, lights, three mirrors | **In progress.** Branch `r2-car`. Shortlist of free models given to the user; waiting for the choice and the download. |
 | R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | Not started |
 | R4 Sound | Engine loops by rpm and load, tyres, wind, indicator, horn, ambience | Not started |
 | R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | Not started |
@@ -19,7 +19,7 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | R7 Atmosphere | Time of day, night, rain, snow, grip by conditions | Not started |
 | Later | Rules and score sheet v2 with replay, Saskatoon slice from OpenStreetMap, parking | Not started |
 
-Do not start R2 until the user has judged R1.
+Do not build R2 code until the user has picked and downloaded a car model.
 
 ## R1: what was built
 - **Stage 1, bookmarks.** Five fixed camera bookmarks in `src/render/bookmarks.ts` (`?shot=1` to `?shot=5`).
@@ -47,6 +47,10 @@ Do not start R2 until the user has judged R1.
     fetched from a third-party server at run time (the KTX2 decoder is served from `public/assets/libs/`).
   - Real CC0 textures on the road (asphalt), sidewalk and curb (concrete) and ground (grass), tiled by world
     position at 2.1, 2.4 and 2.5 m. Lane paint, wear and decals are untouched (R5).
+- **Closing fixes (user feedback).** Asphalt: bump strength 2.0, roughness x0.85 with contrast 2.5, colour contrast
+  1.8, large-scale patchiness 0.5; tiling kept at the scan's real 2.1 m. Grass: saturation 0.75, brightness 1.45,
+  large-scale patchiness 0.6 to hide the repeat. Done in a small shader addition on the three ground materials; every
+  number is a slider in the F1 panel. Concrete unchanged.
 
 | Preset | Shadows | Ambient occlusion | Bloom | Anti-aliasing | Sky | Textures | Resolution cap |
 | --- | --- | --- | --- | --- | --- | --- | --- |

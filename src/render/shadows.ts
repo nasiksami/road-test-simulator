@@ -44,7 +44,7 @@ export class Shadows {
       o.castShadow = material.userData.noCast !== true && !material.transparent;
       if (!this.materials.has(material)) {
         this.materials.add(material);
-        this.csm?.setupMaterial(material);
+        this.hook(material);
       }
     });
   }
@@ -57,7 +57,10 @@ export class Shadows {
     this.cascades = cascades;
     this.mapSize = mapSize;
     this.renderer.shadowMap.enabled = cascades > 0;
-    if (cascades === 0) return;
+    if (cascades === 0) {
+      for (const material of this.materials) this.hook(material);
+      return;
+    }
 
     this.csm = new CSM({
       camera: this.camera,
@@ -72,8 +75,27 @@ export class Shadows {
       lightFar: LIGHT_FAR,
     });
     this.csm.fade = true;
-    for (const material of this.materials) this.csm.setupMaterial(material);
+    for (const material of this.materials) this.hook(material);
     this.frustumKey = '';
+  }
+
+  /** Set the material's one shader hook: the cascade code if shadows are on, then the material's own addition
+      (`userData.patch`, used by the textured ground). Both want the same hook, so it is shared here. */
+  private hook(material: THREE.Material): void {
+    type Hook = THREE.Material['onBeforeCompile'];
+    const patch = material.userData.patch as ((shader: Parameters<Hook>[0]) => void) | undefined;
+    let cascade: Hook | null = null;
+    if (this.csm) {
+      this.csm.setupMaterial(material);
+      cascade = material.onBeforeCompile;
+    }
+    if (patch) {
+      material.onBeforeCompile = (shader, renderer) => {
+        cascade?.call(material, shader, renderer);
+        patch(shader);
+      };
+    }
+    material.needsUpdate = true;
   }
 
   /** Cascade ends as fractions of the shadow distance, from the tuning config. */

@@ -119,8 +119,15 @@ export const TUNING_SPEC = {
     horizonHaze: p(1, 0, 1, 0.05, '', 'Horizon haze band (hides the ground edge)'),
     // --- ground textures (R1). 1 = as scanned; these only scale the colour, they do not change the texture.
     asphaltBrightness: p(1, 0.4, 2, 0.05, '×', 'Asphalt brightness'),
+    asphaltContrast: p(1.8, 0.5, 4, 0.05, '×', 'Asphalt colour contrast'),
+    asphaltVariation: p(0.5, 0, 1, 0.05, '', 'Asphalt large-scale patchiness'),
+    asphaltNormalStrength: p(2, 0, 4, 0.1, '×', 'Asphalt bump strength'),
+    asphaltRoughness: p(0.85, 0.3, 1, 0.01, '×', 'Asphalt roughness (lower = shinier)'),
+    asphaltRoughnessContrast: p(2.5, 0.5, 5, 0.1, '×', 'Asphalt roughness contrast (catches the sun)'),
     concreteBrightness: p(1, 0.4, 2, 0.05, '×', 'Sidewalk concrete brightness'),
-    grassBrightness: p(1.3, 0.4, 2.5, 0.05, '×', 'Grass brightness'),
+    grassBrightness: p(1.45, 0.4, 2.5, 0.05, '×', 'Grass brightness'),
+    grassSaturation: p(0.75, 0, 1.5, 0.05, '×', 'Grass colour saturation'),
+    grassVariation: p(0.6, 0, 1, 0.05, '', 'Grass large-scale patchiness (hides the repeat)'),
     // --- shadows (R1). Distances are from the camera. Which cascades exist depends on the quality setting.
     shadowDistance: p(140, 40, 300, 5, 'm', 'Shadow distance (cascades)'),
     cascade1End: p(9, 2, 40, 0.5, 'm', 'Cascade 1 ends (sharpest, near the car)'),
