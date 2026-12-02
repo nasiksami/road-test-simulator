@@ -87,6 +87,22 @@ Still short of the quality bar in `docs/SPEC.md`, plainly:
 - I cannot see temporal problems in still pictures: shadow shimmer while driving, cascade seams, texture crawl.
   The user has to look for those.
 
+## R2: car model shortlist (2026-12-02, waiting for the user)
+Searched Sketchfab for downloadable CC0 / CC BY cars with interiors under 150k triangles. No CC0 car with an interior
+turned up; all five are CC BY 4.0 (credit line needed in ASSETS.md and the in-game credits). Facts are from each model's
+page; **part separation and the driver's side cannot be confirmed until a file is downloaded** (login needed).
+
+| # | Model | Author | Triangles | Verdict |
+| --- | --- | --- | --- | --- |
+| 1 | Kiri '86 - Low poly model | Daniel Zhabotinsky | 20,319 | **Recommended first.** Generic 1980s sedan, textured interior, 8 materials. Same author has six more cars in the same style for traffic (R6). |
+| 2 | Generic Sedan Car | MMC Works | 113,191 | Fallback. Modern shape, separated and rigged parts, but 23 materials and a "rough" interior. |
+| 3 | Kiri '94 - Low Poly model | Daniel Zhabotinsky | 14,646 | Same family, newer shape; author says the geometry is weak. Better as traffic. |
+| 4 | Low-Poly Sedan car | scailman | 6,348 | Separate wheels, steering wheel and lights confirmed, but untextured and toy-like. |
+| 5 | Generic USA/EU Station wagon | Anserkon | 18,481 | Untextured, basic interior, and openly a debadged real design. Last resort. |
+
+Next: the user downloads #1 as glTF into `assets-src/models/kiri86/`; then inspect it (parts, driver's side, badges,
+glass) before building stage (a).
+
 ## Start in Park (done this session, by the user's decision)
 The car begins in P with the engine running and does not move or creep. Hold the brake and press the gear key (X) to
 select Drive; after that X switches Drive and Reverse. The HUD shows P / R / D1 to D4. The pull-out checks (left signal,
