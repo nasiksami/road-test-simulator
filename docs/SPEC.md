@@ -1,73 +1,118 @@
-# Spec: vertical slice
+# Spec v2: maximum quality from the browser stack
 
-## Why the Phase 0 prototype was not good enough
-It proved the rule logic and nothing else. Boxes for cars, flat colours, no mirrors, no sound, keyboard-only
-digital steering, one hard-coded intersection, and it was built without ever seeing it render.
-The next version is judged on three things, in this order.
+Decision (2026-12-02): stay on Three.js + TypeScript in the browser. No engine switch for now.
+Goal: get as close to the original City Car Driving (2016) as this stack allows, using free assets.
+Paid assets only at a documented blocker (see "Paid-asset rule").
+
+Reference machine: Windows laptop, 16 GB RAM, NVIDIA RTX 3050 Ti (4 GB). Also must run on integrated graphics at a low preset.
+
+## What is already done and stays
+- M0 scaffold: Vite, TypeScript, Vitest, Playwright, rule logic and score sheet. Tests: careful driver scores 0 and passes,
+  rolling-stop driver never passes, flat-out driver gets an automatic fail.
+- M1 stage A: dynamic vehicle model, eased keyboard / mouse / gamepad input, F1 tuning panel.
+- Architecture rules in CLAUDE.md (pure sim, rules as data, world as data, render reads only).
+
+## Why the current build looks bad
+Flat colours, no textures, no shadows, no reflections, box geometry, no car model, no sound.
+None of that is a Three.js limit. It is missing assets and an unconfigured renderer. The milestones below fix those in the
+order that changes the screenshot most.
 
 ## Quality bar
-1. **It feels like driving a car.** Smooth analogue steering (mouse, gamepad, wheel, and eased keyboard), believable
-   acceleration and braking, body pitch and roll, a visible steering wheel and dashboard, engine and tyre sound.
-2. **You can observe like a driver.** Working rear-view and side mirrors, free look with the mouse or right stick,
-   and shoulder checks detected from where the camera actually points, not from a key press.
-3. **It looks like a place.** Real car and building models, textured roads with proper lane markings, shadows, sky,
-   street furniture, Canadian-style signs. A screenshot should be recognisable as a prairie city street.
+A screenshot from the driver's seat should show: a modelled dashboard and steering wheel, mirrors that reflect the road,
+a textured road with worn lane paint, curbs and sidewalks, houses and trees with shadows, a real sky, and other cars that
+look like cars. With sound on, you should hear the engine respond to the throttle.
+
+Honest ceiling: a good-looking indie browser simulator. Roads, lighting, the car and its cockpit can get close to City Car
+Driving 2016. City size, animation polish and damage modelling will not.
+
+## Performance budget
+| Preset | Target hardware | Target | Features |
+| --- | --- | --- | --- |
+| High | RTX 3050 Ti, 1080p | 60 fps | cascaded shadows, ambient occlusion, bloom, 3 mirrors, 2K textures, full traffic |
+| Medium | older dedicated GPU | 60 fps | 2 shadow cascades, 1K textures, mirrors at half rate |
+| Low | integrated graphics | 30 fps+ | single shadow map or blob shadows, no post-processing, rear-view mirror only, 512 px textures |
+First load under 60 MB on High, under 25 MB on Low. Draw calls under 300 on High (instancing, merged static geometry).
+
+## Free asset sources (check each licence on the asset's own page and record it in ASSETS.md)
+- Poly Haven (CC0): HDRI skies, PBR textures, some props and plants.
+- ambientCG (CC0): PBR materials for asphalt, concrete, siding, roofing, grass.
+- Kenney and Quaternius (CC0): low-poly props, people, traffic cars. Stylised, so use for background detail.
+- Sketchfab downloadable models (CC0 or CC BY only; never NonCommercial or NoDerivatives). Candidate player car to
+  evaluate first: "Kiri '86 - Low poly model" by Daniel Zhabotinsky, a generic compact sedan with a textured interior,
+  about 20k triangles. Confirm its licence before use.
+- Freesound (CC0 only) for engine, tyre, indicator, horn and ambience recordings.
+- Avoid real car brands, badges and logos. Generic or debadged models only.
+The user downloads assets that need a login. Claude Code optimises them (glTF, Draco or Meshopt, KTX2 textures) and wires
+them in.
+
+## Paid-asset rule
+1. Try at least three free options and record why each failed in docs/BLOCKERS.md (with screenshots where relevant).
+2. Propose the single cheapest purchase that removes the blocker, with price, licence and link.
+3. Do nothing further on it until the user approves.
+Most likely first blocker: a car with a good interior.
 
 ## Milestones
-Each ends with something the user can drive and a short list of things to test.
+Each ends with before/after screenshots in docs/shots/, a frame-rate reading on High, and a list for the user to judge.
 
-### M0 Scaffold (1 session)
-- Vite + TypeScript + Three.js project, Vitest, Playwright, lint, GitHub Pages deploy.
-- Port `reference/sim.js` into typed modules under `src/sim` and `src/rules`. Port `reference/sim.test-drives.js`
-  to Vitest: the careful driver scores 0 and passes; the rolling-stop driver never passes (on seeds 1 to 6 it fails on
-  points on seeds 1, 2, 4 and 6, and by an automatic fail from a collision at the intersection on seeds 3 and 5);
-  the flat-out driver gets an automatic fail for driving through the stop sign.
-- `npm run e2e` boots the page and saves a screenshot.
-- Done when: `npm run check` is green and the old scene renders from the new code.
+### R1 Rendering foundation
+- Renderer: stay on WebGLRenderer for now (most stable shadows and post-processing). Keep all renderer code behind
+  src/render so a later move to WebGPURenderer is contained. Re-evaluate after R5.
+- Physically based pipeline: sRGB output, ACES filmic tone mapping, exposure control.
+- HDRI sky from Poly Haven for background, ambient light and reflections (prefiltered environment map).
+- Sun as a directional light matched to the HDRI, with cascaded shadow maps.
+- Post-processing: ambient occlusion, subtle bloom, anti-aliasing. Each can be switched off.
+- Quality presets (low / medium / high) in the menu, with auto-detect on first run.
+- Asset pipeline: glTF loader with Draco/Meshopt and KTX2, a loading screen with progress, and a script that optimises
+  any model dropped into assets-src/.
+- Five fixed camera bookmarks for e2e screenshots.
+Done when: the existing box scene, relit, already looks clearly better, and High holds 60 fps.
 
-### M1 Driving feel
-- Vehicle model: longitudinal and lateral dynamics good enough for 0 to 80 km/h city driving, automatic gearbox with creep,
-  brake and throttle as analogue values, steering with speed-sensitive ratio and self-centring.
-- Input: keyboard with easing, mouse steering option, gamepad (analogue triggers and stick), Gamepad API wheels.
-- Cockpit camera with a modelled dashboard: speedometer, signal indicators, steering wheel that turns.
-- Free look. Rear-view and both side mirrors (render-to-texture, quality setting to turn off).
-- Audio: engine pitch by rpm, signal click, tyre scrub, brake.
-- Shoulder check and mirror check detected from camera yaw and dwell time.
-- Done when: the user says pulling out, stopping smoothly at a line, and a right turn all feel natural.
+### R2 The car
+- Player car from a real model: body with clear-coat paint, glass, lights, separate wheels.
+- Wheels spin with speed, front wheels steer, body pitches and rolls on visual suspension.
+- Interior: dashboard, steering wheel that turns with input, working speedometer and tachometer needles,
+  indicator lamps, gear display. Driver's eye point at the correct seat position.
+- Exterior lights: brake lights, reverse lights, blinking indicators, headlights.
+- Three mirrors rendered to texture, with resolution and update rate tied to the quality preset.
+Done when: sitting in the cockpit looks like sitting in a car, and the chase view shows a car that reads as real.
 
-### M2 World look
-- CC0 asset kit for cars, houses, trees, street lights, signs (start with Kenney kits; record in ASSETS.md).
-- Road mesh generator from the world JSON: lanes, curbs, sidewalks, crosswalks, stop lines, centre lines, textures.
-- Lighting: sun with shadows, sky, fog, tone mapping. Quality presets (low, medium, high).
-- Done when: e2e screenshots at five fixed camera points look like a street, and the frame budget holds.
+### R3 Views
+- Cockpit (default), hood, bumper, near chase, far chase, top-down, and a free orbit camera for the pause screen.
+- One key cycles views; number keys jump straight to one. Look-back key in every view.
+- Chase cameras follow on a damped spring with slight speed-based pull-back, like racing games.
+- Mouse look in the cockpit, with shoulder and mirror checks detected from where the camera points.
+Done when: every view is usable for driving and the shoulder check works from head movement alone.
 
-### M3 Traffic and pedestrians
-- Lane graph in the world JSON. AI cars follow lanes, obey signs and signals, yield correctly, keep following distance.
-- Pedestrians use sidewalks and crosswalks. Traffic lights with phases.
-- Difficulty setting changes density and how often others make mistakes.
-- Done when: a 10-minute soak test in Node has no AI collisions or deadlocks.
+### R4 Sound
+- Engine: recorded loops crossfaded by rpm and load. Fall back to synthesis only if no usable CC0 recordings exist.
+- Tyre roll and scrub, wind by speed, brake squeal, indicator tick, horn, gear clunk.
+- Positional audio for other cars. Quiet street ambience. Master volume and mute.
+Done when: the user can judge speed by ear.
 
-### M4 Rules and score sheet v2
-- Rule pack as data, per province. Detectors for every rule listed in the planning doc (speed, school and playground zones,
-  stops, right of way at two-way, all-way and uncontrolled intersections, pedestrians, signalling, lane position,
-  following distance, observation checks, turns into the correct lane).
-- Replay from seed + input log. Score sheet shows each error on a map with a replay of the moment.
-- Instructor mode (hints on) and test mode (hints off).
-- Done when: each rule has a passing and a failing scripted drive in Vitest.
+### R5 The street
+- Road mesh generator from world JSON: PBR asphalt with wear, painted centre lines, stop lines and crosswalks as decals,
+  curbs, sidewalks, driveways, boulevards with grass.
+- Houses: free models where good ones exist; otherwise procedural houses with real siding, roof, window and door
+  textures, varied per lot. Garages, fences, mailboxes.
+- Trees and shrubs, street lights, power poles, hydrants, parked cars, garbage bins.
+- Canadian-style regulatory and warning signs as accurate textures on proper posts.
+- Instancing and level-of-detail so the whole neighbourhood stays inside the draw-call budget.
+Done when: the five bookmark screenshots read as a Canadian prairie residential street.
 
-### M5 Saskatoon slice
-- Pipeline script: OpenStreetMap export for a chosen 1 to 2 square km area to world JSON (roads, lanes, limits, signs, zones).
-- Manual corrections file layered on top, so re-exports do not lose fixes.
-- Several test routes through the slice, chosen at random.
-- Done when: the user can drive a route they recognise.
+### R6 Life
+- Traffic cars from several free models, with working lights and indicators.
+- Animated pedestrians (walk, wait, cross).
+- Traffic lights with phases.
+- Lane-graph AI as in the earlier plan (follow lanes, obey signs, yield, keep distance).
 
-### M6 Parking
-- Parallel, angle and reverse-stall parking with reverse camera off, scoring on position, angle, corrections and curb contact.
+### R7 Atmosphere
+- Time of day (HDRI swap plus sun angle), night with headlights and street lights, rain with wet-road reflections and
+  wipers, snow cover. Grip changes with conditions.
 
-## Out of scope until the slice is good
-Accounts, payments, Class 7 quizzes, Android packaging, weather, night, multiple vehicles, other provinces, VR.
+### Then, as previously planned
+Rules and score sheet v2 with replay, the Saskatoon slice from OpenStreetMap, and parking.
 
-## Open inputs needed from the user
-- A real SGI Class 5 score sheet (error categories, point values, automatic fails).
-- Which Saskatoon area to model.
-- Playtest feedback after every milestone.
+## The user's part (a few hours a week)
+- Download assets that need an account, from shortlists Claude Code prepares.
+- Judge looks and feel after each milestone; Claude Code cannot judge feel.
+- Occasional guided clean-up in Blender (free) when a model needs parts separated.
