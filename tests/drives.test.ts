@@ -1,60 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { runDrive, type DriverMode } from './drivers';
 
-/* Golden values: the output of `node reference/sim.test-drives.js` for seeds 1 to 6,
-   recorded on 2026-12-02. The typed port must reproduce the prototype exactly. */
+/* The three scripted drivers on seeds 1 to 6.
+
+   The behaviours are the contract and must hold through any retuning:
+     - the careful driver scores 0 and passes
+     - the rolling-stop driver never passes
+     - the flat-out driver gets an automatic fail
+
+   The per-seed numbers under "recorded results" were re-recorded from the M1 vehicle model on
+   2026-12-02 (default tuning). They are a regression net: if a deliberate tuning change moves them,
+   check the behaviours above still hold and record the new numbers. The M0 exact-parity table
+   against reference/sim.js was retired when the vehicle model changed. */
 
 const SEEDS = [1, 2, 3, 4, 5, 6] as const;
-
-const PULL_OUT = ['No left signal before pulling out:1', 'No left shoulder check before pulling out:2'];
-const ROLLING = 'Rolling stop at the stop sign:4';
-const CUT_OFF = 'Did not yield to cross traffic: another driver had to brake hard:5';
-const SLOPPY_PULL_OVER = [
-  'No right signal before pulling over:1',
-  'No right shoulder check before pulling over:1',
-  'Parked too far from the curb:1',
-];
-const PED = 'Did not yield to a pedestrian in the crosswalk:5';
-const RAN_SIGN = 'Drove through the stop sign without stopping:null';
-const SPEEDING = 'Speeding: reached 72 km/h in a 50 km/h zone:4';
-const COLLISION = 'Collision with another vehicle:null';
-
-interface Golden {
-  t: string;
-  outcome: string;
-  passed: boolean;
-  points: number;
-  z: string;
-  x: string;
-  events: string[];
-}
-
-const GOLDEN: Record<DriverMode, Record<number, Golden>> = {
-  careful: {
-    1: { t: '40', outcome: 'finished', passed: true, points: 0, z: '-135.7', x: '2.49', events: [] },
-    2: { t: '52', outcome: 'finished', passed: true, points: 0, z: '-135.7', x: '2.49', events: [] },
-    3: { t: '59', outcome: 'finished', passed: true, points: 0, z: '-135.7', x: '2.49', events: [] },
-    4: { t: '62', outcome: 'finished', passed: true, points: 0, z: '-135.7', x: '2.49', events: [] },
-    5: { t: '79', outcome: 'finished', passed: true, points: 0, z: '-135.7', x: '2.49', events: [] },
-    6: { t: '39', outcome: 'finished', passed: true, points: 0, z: '-135.7', x: '2.49', events: [] },
-  },
-  rolling: {
-    1: { t: '42', outcome: 'finished', passed: false, points: 10, z: '-125.1', x: '1.75', events: [...PULL_OUT, ROLLING, ...SLOPPY_PULL_OVER] },
-    2: { t: '42', outcome: 'finished', passed: false, points: 15, z: '-125.1', x: '1.75', events: [...PULL_OUT, ROLLING, CUT_OFF, ...SLOPPY_PULL_OVER] },
-    3: { t: '24', outcome: 'failed', passed: false, points: 12, z: '0.7', x: '1.75', events: [...PULL_OUT, ROLLING, CUT_OFF, COLLISION] },
-    4: { t: '42', outcome: 'finished', passed: false, points: 15, z: '-125.1', x: '1.75', events: [...PULL_OUT, ROLLING, CUT_OFF, ...SLOPPY_PULL_OVER] },
-    5: { t: '23', outcome: 'failed', passed: false, points: 12, z: '4.5', x: '1.75', events: [...PULL_OUT, ROLLING, CUT_OFF, COLLISION] },
-    6: { t: '42', outcome: 'finished', passed: false, points: 15, z: '-125.1', x: '1.75', events: [...PULL_OUT, ROLLING, CUT_OFF, ...SLOPPY_PULL_OVER] },
-  },
-  flatOut: {
-    1: { t: '10', outcome: 'failed', passed: false, points: 12, z: '5.4', x: '2.40', events: [...PULL_OUT, PED, RAN_SIGN, SPEEDING] },
-    2: { t: '10', outcome: 'failed', passed: false, points: 7, z: '5.4', x: '2.40', events: [...PULL_OUT, RAN_SIGN, SPEEDING] },
-    3: { t: '10', outcome: 'failed', passed: false, points: 12, z: '5.4', x: '2.40', events: [...PULL_OUT, PED, RAN_SIGN, SPEEDING] },
-    4: { t: '10', outcome: 'failed', passed: false, points: 7, z: '5.4', x: '2.40', events: [...PULL_OUT, RAN_SIGN, SPEEDING] },
-    5: { t: '10', outcome: 'failed', passed: false, points: 7, z: '5.4', x: '2.40', events: [...PULL_OUT, RAN_SIGN, SPEEDING] },
-    6: { t: '10', outcome: 'failed', passed: false, points: 7, z: '5.4', x: '2.40', events: [...PULL_OUT, RAN_SIGN, SPEEDING] },
-  },
-};
 
 describe('careful driver', () => {
   it.each(SEEDS)('seed %i: scores 0 and passes', (seed) => {
@@ -72,42 +31,64 @@ describe('rolling-stop driver', () => {
     const { sim } = runDrive(seed, 'rolling');
     expect(sim.passed).toBe(false);
     expect(sim.events.map((e) => e.ruleId)).toContain('stop.rolling');
-    // Fails either on points or on an automatic fail (a collision in the intersection).
+    // Fails either on points or on an automatic fail.
     expect(sim.autoFail !== null || sim.points > sim.rules.pack.passMax).toBe(true);
-  });
-
-  it('fails on points on seeds 1, 2, 4, 6 and by collision on seeds 3 and 5', () => {
-    const results = SEEDS.map((seed) => {
-      const { sim } = runDrive(seed, 'rolling');
-      return sim.autoFail ?? sim.points;
-    });
-    expect(results).toEqual([10, 15, 'Collision with another vehicle', 15, 'Collision with another vehicle', 15]);
   });
 });
 
 describe('flat-out driver', () => {
-  it.each(SEEDS)('seed %i: automatic fail at the stop sign', (seed) => {
+  it.each(SEEDS)('seed %i: automatic fail', (seed) => {
     const { sim } = runDrive(seed, 'flatOut');
     expect(sim.outcome).toBe('failed');
-    expect(sim.autoFail).toBe('Drove through the stop sign without stopping');
+    expect(sim.autoFail).not.toBeNull();
     expect(sim.passed).toBe(false);
   });
 });
 
-describe('parity with the Phase 0 prototype', () => {
-  const cases = (Object.keys(GOLDEN) as DriverMode[]).flatMap((mode) => SEEDS.map((seed) => [mode, seed] as const));
+describe('recorded results (M1 vehicle model, default tuning)', () => {
+  const PULL_OUT = ['pullOut.noSignal', 'pullOut.noShoulderCheck'];
+  const SLOPPY_PULL_OVER = ['pullOver.noSignal', 'pullOver.noShoulderCheck', 'pullOver.farFromCurb'];
 
-  it.each(cases)('%s driver, seed %i matches the reference run', (mode, seed) => {
+  interface Recorded { seconds: number; outcome: string; points: number; autoFail: string | null; rules: string[] }
+  const result = (seconds: number, outcome: string, points: number, autoFail: string | null, rules: string[]): Recorded =>
+    ({ seconds, outcome, points, autoFail, rules });
+
+  const TOO_FAST = 'Excessive speed: 80 km/h in a 50 km/h zone';
+  const flatOut = result(7, 'failed', 7, TOO_FAST, [...PULL_OUT, 'speed.excessive', 'speed.major']);
+  const rollingClean = result(35, 'finished', 10, null, [...PULL_OUT, 'stop.rolling', ...SLOPPY_PULL_OVER]);
+
+  const RECORDED: Record<DriverMode, Record<number, Recorded>> = {
+    careful: {
+      1: result(39, 'finished', 0, null, []),
+      2: result(39, 'finished', 0, null, []),
+      3: result(58, 'finished', 0, null, []),
+      4: result(61, 'finished', 0, null, []),
+      5: result(78, 'finished', 0, null, []),
+      6: result(38, 'finished', 0, null, []),
+    },
+    rolling: {
+      1: rollingClean,
+      2: result(35, 'finished', 15, null, [...PULL_OUT, 'yield.pedestrian', 'stop.rolling', ...SLOPPY_PULL_OVER]),
+      3: rollingClean,
+      4: rollingClean,
+      5: result(35, 'finished', 15, null, [...PULL_OUT, 'stop.rolling', 'yield.crossTraffic', ...SLOPPY_PULL_OVER]),
+      6: rollingClean,
+    },
+    // The new car reaches 80 km/h before the stop sign, so the fail is now for speed, not for running the sign.
+    flatOut: { 1: flatOut, 2: flatOut, 3: flatOut, 4: flatOut, 5: flatOut, 6: flatOut },
+  };
+
+  const cases = (Object.keys(RECORDED) as DriverMode[]).flatMap((mode) => SEEDS.map((seed) => [mode, seed] as const));
+
+  it.each(cases)('%s driver, seed %i', (mode, seed) => {
     const { sim } = runDrive(seed, mode);
-    const actual: Golden = {
-      t: sim.t.toFixed(0),
+    const actual: Recorded = {
+      seconds: Math.round(sim.t),
       outcome: String(sim.outcome),
-      passed: sim.passed,
       points: sim.points,
-      z: sim.car.z.toFixed(1),
-      x: sim.car.x.toFixed(2),
-      events: sim.events.map((e) => `${e.label}:${e.pts}`),
+      autoFail: sim.autoFail,
+      rules: sim.events.map((e) => e.ruleId),
     };
-    expect(actual).toEqual(GOLDEN[mode][seed]);
+    expect(actual).toEqual(RECORDED[mode][seed]);
   });
 });

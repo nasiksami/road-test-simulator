@@ -3,8 +3,9 @@ import { saskatchewan } from '../src/rules/packs/saskatchewan';
 import { createSim, setSignal, startSim, step, FIXED_DT, type Input, type SimState } from '../src/sim';
 import { phase0World } from '../src/world';
 
-/* The three scripted drivers from reference/sim.test-drives.js, ported line for line.
-   They read sim state the way a player reads the screen and return one tick of input. */
+/* The three scripted drivers from reference/sim.test-drives.js.
+   They read sim state the way a player reads the screen and return one tick of input.
+   Pedals and steering are applied directly, without the keyboard easing in src/ui. */
 
 export type DriverMode = 'careful' | 'rolling' | 'flatOut';
 
@@ -39,7 +40,9 @@ export function runDrive(seed: number, mode: DriverMode): DriveResult {
         ? 6
         : (c.z < W.schoolZone.startZ + 25 && c.z > W.schoolZone.endZ ? 28 : 45);
       if (c.z < -118) target = 0;
-      if (kmh < target - 1) inp.throttle = 0.6;
+      // An automatic creeps, so stopping means holding the brake, not just lifting off.
+      if (target === 0) inp.brake = 0.6;
+      else if (kmh < target - 1) inp.throttle = 0.6;
       else if (kmh > target + 1) inp.brake = 0.6;
       inp.steer = clampSteer((1.75 - c.x) * 0.25 - c.h * 2);
     } else if (s.t < 1.0) {

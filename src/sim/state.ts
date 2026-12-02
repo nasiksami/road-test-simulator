@@ -1,19 +1,22 @@
 import { closeSpeedEpisode } from '../rules/detectors/speed';
 import { isPass, makeRuleBook } from '../rules/scoring';
+import { defaultTuning, type Tuning } from '../config/tuning';
 import type { RulePack } from '../rules/types';
 import type { World } from '../world/types';
 import { makeRng } from './rng';
-import { FRONT_OFFSET } from './vehicle';
+import { FRONT_OFFSET, newCar } from './vehicle';
 import type { Outcome, SimState } from './types';
 
 export interface SimOptions {
   seed: number;
   world: World;
   rules: RulePack;
+  /** Defaults to the starting values in src/config/tuning.ts. */
+  tuning?: Tuning;
 }
 
 /** A drive is fully determined by these options plus the input log. */
-export function createSim({ seed, world, rules }: SimOptions): SimState {
+export function createSim({ seed, world, rules, tuning = defaultTuning() }: SimOptions): SimState {
   const rng = makeRng(seed);
   // Keep the order of these two draws: it is part of what makes a seed replay identically.
   const spawnE = 1 + rng() * 4;
@@ -21,6 +24,7 @@ export function createSim({ seed, world, rules }: SimOptions): SimState {
   return {
     world,
     rules: makeRuleBook(rules),
+    tuning,
     seed,
     rng,
     t: 0,
@@ -31,7 +35,7 @@ export function createSim({ seed, world, rules }: SimOptions): SimState {
     points: 0,
     events: [],
     limit: world.speedLimitKmh,
-    car: { x: world.start.x, z: world.start.z, h: world.start.heading, v: 0, steer: 0, gear: 1 },
+    car: newCar(world.start.x, world.start.z, world.start.heading),
     signal: 0,
     sigHeading: 0,
     sigOdo: 0,
@@ -82,5 +86,8 @@ export function setSignal(s: SimState, dir: -1 | 1): void {
 /** Switch between drive and reverse. Only works when nearly stopped. */
 export function toggleGear(s: SimState): void {
   if (s.phase !== 'driving') return;
-  if (Math.abs(s.car.v) < 0.3) s.car.gear = s.car.gear === 1 ? -1 : 1;
+  if (Math.abs(s.car.v) < 0.3) {
+    s.car.gear = s.car.gear === 1 ? -1 : 1;
+    s.car.gearNum = 1;
+  }
 }
