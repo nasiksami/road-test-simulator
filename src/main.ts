@@ -1,4 +1,5 @@
 import './ui/styles.css';
+import { CUSTOM, HIGH, applyPreset, matchingPreset, parsePreset, type PresetIndex } from './config/quality';
 import { MOUSE_STEER } from './config/tuning';
 import { BOOKMARK_SEED, findBookmark, type Bookmark } from './render/bookmarks';
 import { View, type ViewOptions } from './render/view';
@@ -8,6 +9,7 @@ import { DebugPanel, loadTuning } from './ui/debugPanel';
 import { byId } from './ui/dom';
 import { Hud } from './ui/hud';
 import { InputReader, type Action } from './ui/input';
+import { QualityControl } from './ui/qualityControl';
 import { hideScoreSheet, showScoreSheet } from './ui/scoreSheet';
 import { phase0World } from './world';
 
@@ -17,7 +19,7 @@ import { phase0World } from './world';
 declare global {
   interface Window {
     /** Read-only handle for the Playwright scripted drive. Not an API. */
-    __rts?: { readonly sim: SimState };
+    __rts?: { readonly sim: SimState; readonly draw: { calls: number; triangles: number }; readonly quality: Readonly<Record<string, number>> };
   }
 }
 
@@ -54,12 +56,44 @@ async function boot(): Promise<void> {
   const tuning = loadTuning();
   let view: View;
   try {
-    view = new View(canvas, world, tuning.render);
+    view = new View(canvas, world, tuning);
   } catch (err) {
     console.warn('WebGL failed to start', err);
     showLoadError('This browser could not start WebGL, which the 3D view needs. Try another browser or turn on hardware acceleration.');
     return;
   }
+
+  // Graphics quality: `?quality=low|medium|high` forces a preset; screenshots are always taken on High unless told
+  // otherwise; on a first visit the preset is chosen from the graphics card and then checked against real frames.
+  const urlPreset = parsePreset(new URLSearchParams(window.location.search).get('quality'));
+  const forced: PresetIndex | undefined = urlPreset ?? (bookmarkFromUrl() ? HIGH : undefined);
+  const ui: { debug?: DebugPanel } = {};
+  const qualitySelect = byId<HTMLSelectElement>('quality');
+  let qualitySeen = '';
+  const showQuality = (): void => {
+    qualitySeen = JSON.stringify(tuning.quality);
+    qualitySelect.value = String(tuning.quality.preset);
+    ui.debug?.refresh();
+    ui.debug?.save();
+  };
+  const qualityControl = new QualityControl({
+    quality: tuning.quality,
+    gpuName: view.gpuName(),
+    forced,
+    onChange: showQuality,
+    report: (text) => ui.debug?.setBenchmark(text),
+  });
+  /** A quality value was changed by hand, in the menu or the panel. */
+  const qualityEdited = (): void => {
+    const q = tuning.quality;
+    if (JSON.stringify(q) === qualitySeen) return;
+    const before = JSON.parse(qualitySeen) as typeof q;
+    // Picking a preset sets every feature; changing a feature makes the preset whatever now matches.
+    if (q.preset !== before.preset && q.preset !== CUSTOM) applyPreset(q, q.preset as PresetIndex);
+    else q.preset = matchingPreset(q);
+    qualityControl.userChanged();
+    showQuality();
+  };
 
   // The sky is the one asset so far; the full loading screen arrives with the asset pipeline (R1 stage 4).
   const startLabel = startBtn.textContent;
@@ -90,11 +124,18 @@ async function boot(): Promise<void> {
     mouseMode.value = String(tuning.input.mouseMode);
     if (tuning.input.mouseMode !== MOUSE_STEER) releaseMouse();
   };
-  const debug = new DebugPanel(stage, tuning, syncMouseMode, view.gpuName());
+  const panel = new DebugPanel(stage, tuning, () => { syncMouseMode(); qualityEdited(); }, view.gpuName());
+  panel.onBenchmark = () => qualityControl.startBenchmark();
+  ui.debug = panel;
+  showQuality();
+  qualitySelect.addEventListener('change', () => {
+    tuning.quality.preset = Number(qualitySelect.value);
+    qualityEdited();
+  });
   mouseMode.addEventListener('change', () => {
     tuning.input.mouseMode = Number(mouseMode.value);
-    debug.refresh();
-    debug.save();
+    panel.refresh();
+    panel.save();
   });
   syncMouseMode();
 
@@ -108,7 +149,7 @@ async function boot(): Promise<void> {
       else if (action === 'signalRight') setSignal(sim, 1);
       else if (action === 'toggleGear') toggleGear(sim);
       else if (action === 'toggleCamera') chase = !chase;
-      else if (action === 'toggleDebug') debug.toggle();
+      else if (action === 'toggleDebug') panel.toggle();
       else if (action === 'restart' && sim.phase !== 'ready') begin();
     },
   });
@@ -145,7 +186,7 @@ async function boot(): Promise<void> {
   new ResizeObserver(resize).observe(stage);
   resize();
 
-  window.__rts = { get sim() { return sim; } };
+  window.__rts = { get sim() { return sim; }, get draw() { return view.stats(); }, quality: tuning.quality };
 
   const bookmark = bookmarkFromUrl();
   if (bookmark) {
@@ -172,7 +213,7 @@ async function boot(): Promise<void> {
       const frameMs = now - previous;
       previous = now;
       view.draw(sim, options, 0);
-      debug.frame(now, frameMs, sim, input.telemetry, view.stats());
+      panel.frame(now, frameMs, sim, input.telemetry, view.stats());
       if (++frames === 10) document.body.dataset.shot = 'ready';
       requestAnimationFrame(draw);
     };
@@ -198,7 +239,8 @@ async function boot(): Promise<void> {
     }
     hud.update(sim, dt);
     view.draw(sim, { chase }, dt);
-    debug.frame(now, frameMs, sim, input.telemetry, view.stats());
+    qualityControl.frame(frameMs);
+    panel.frame(now, frameMs, sim, input.telemetry, view.stats());
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

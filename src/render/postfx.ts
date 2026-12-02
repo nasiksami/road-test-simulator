@@ -1,0 +1,113 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import type { RenderTuning } from '../config/tuning';
+
+/* Post-processing: ambient occlusion, bloom and anti-aliasing, each switchable.
+   The scene is drawn into a floating-point buffer in linear light; the last step applies the filmic
+   tone curve and writes sRGB. With every effect off there is no buffer at all: the scene is drawn
+   straight to the screen, which is what the Low preset does. */
+
+const AA_SMAA = 1;
+const AA_MSAA = 2;
+const MSAA_SAMPLES = 4;
+
+export interface PostSettings {
+  ambientOcclusion: boolean;
+  bloom: boolean;
+  /** Index into ANTIALIAS_MODES. */
+  antialiasing: number;
+}
+
+export class PostFx {
+  private composer: EffectComposer | null = null;
+  private gtao: GTAOPass | null = null;
+  private bloom: UnrealBloomPass | null = null;
+  private key = '';
+  private width = 1;
+  private height = 1;
+  private pixelRatio = 1;
+
+  constructor(
+    private readonly renderer: THREE.WebGLRenderer,
+    private readonly scene: THREE.Scene,
+    private readonly camera: THREE.PerspectiveCamera,
+    /** See-through extras (horizon haze) drawn over the scene, sharing its depth, before any effect. */
+    private readonly overlay: THREE.Scene,
+  ) {}
+
+  configure(s: PostSettings): void {
+    const key = `${s.ambientOcclusion}/${s.bloom}/${s.antialiasing}`;
+    if (key === this.key) return;
+    this.key = key;
+    this.dispose();
+    if (!s.ambientOcclusion && !s.bloom && s.antialiasing !== AA_SMAA && s.antialiasing !== AA_MSAA) return;
+
+    const w = Math.max(1, Math.round(this.width * this.pixelRatio));
+    const h = Math.max(1, Math.round(this.height * this.pixelRatio));
+    const target = new THREE.WebGLRenderTarget(w, h, {
+      type: THREE.HalfFloatType,
+      samples: s.antialiasing === AA_MSAA ? MSAA_SAMPLES : 0,
+    });
+    const composer = new EffectComposer(this.renderer, target);
+    composer.setPixelRatio(this.pixelRatio);
+    composer.setSize(this.width, this.height);
+    composer.addPass(new RenderPass(this.scene, this.camera));
+    const overlayPass = new RenderPass(this.overlay, this.camera);
+    overlayPass.clear = false;
+    composer.addPass(overlayPass);
+    if (s.ambientOcclusion) {
+      this.gtao = new GTAOPass(this.scene, this.camera, w, h);
+      composer.addPass(this.gtao);
+    }
+    if (s.bloom) {
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.1, 0.4, 1.5);
+      composer.addPass(this.bloom);
+    }
+    composer.addPass(new OutputPass());
+    if (s.antialiasing === AA_SMAA) composer.addPass(new SMAAPass());
+    this.composer = composer;
+  }
+
+  setSize(width: number, height: number, pixelRatio: number): void {
+    this.width = width;
+    this.height = height;
+    this.pixelRatio = pixelRatio;
+    this.composer?.setPixelRatio(pixelRatio);
+    this.composer?.setSize(width, height);
+  }
+
+  render(t: RenderTuning): void {
+    if (!this.composer) {
+      this.renderer.render(this.scene, this.camera);
+      this.renderer.autoClear = false;
+      this.renderer.render(this.overlay, this.camera);
+      this.renderer.autoClear = true;
+      return;
+    }
+    if (this.gtao) {
+      this.gtao.blendIntensity = t.aoIntensity;
+      this.gtao.updateGtaoMaterial({ radius: t.aoRadius });
+    }
+    if (this.bloom) {
+      this.bloom.strength = t.bloomStrength;
+      this.bloom.threshold = t.bloomThreshold;
+      this.bloom.radius = t.bloomRadius;
+    }
+    this.composer.render();
+  }
+
+  private dispose(): void {
+    if (!this.composer) return;
+    for (const pass of this.composer.passes) pass.dispose();
+    this.composer.renderTarget1.dispose();
+    this.composer.renderTarget2.dispose();
+    this.composer = null;
+    this.gtao = null;
+    this.bloom = null;
+  }
+}

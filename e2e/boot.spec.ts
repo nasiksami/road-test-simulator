@@ -50,6 +50,9 @@ test('boots, drives a scripted route start, and shows the score sheet', async ({
   await expect(page.locator('#loadError')).toBeHidden();
   await expect(page.locator('#startBtn')).toBeEnabled();
   await expect(page.locator('#startCard')).toContainText('not affiliated with SGI');
+  // First run: the preset is chosen from the graphics adapter. Headless Chromium draws in software, so Low.
+  await expect(page.locator('#quality')).toHaveValue('0');
+  expect(await page.evaluate(() => window.__rts!.quality)).toMatchObject({ preset: 0, shadows: 1, ambientOcclusion: 0, bloom: 0 });
   await page.waitForTimeout(500);
   await shot(page, '01-menu');
 
@@ -108,6 +111,8 @@ test('boots, drives a scripted route start, and shows the score sheet', async ({
   const panel = page.locator('.debug');
   await expect(panel).toBeVisible();
   await expect(panel).toContainText('Keyboard steering at standstill: lock to lock');
+  await expect(panel.getByRole('button', { name: 'Benchmark' })).toBeVisible();
+  await expect(panel).toContainText('Shadow distance (cascades)');
   await expect(panel.locator('.debugFps strong')).not.toHaveText('0');
   await page.keyboard.down('KeyA');
   await simWait(page, 0.5);

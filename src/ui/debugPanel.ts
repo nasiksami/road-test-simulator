@@ -37,6 +37,9 @@ export class DebugPanel {
   private readonly telemetry = el('pre', 'debugTelemetry');
   private readonly timing = el('p', 'debugTiming');
   private readonly status = el('span', 'debugStatus');
+  private readonly bench = el('pre', 'debugTelemetry debugBench');
+  /** Set by the app: runs each quality preset in turn and reports the frame rate. */
+  onBenchmark: () => void = () => {};
   private readonly refreshers: (() => void)[] = [];
   private frames: { at: number; ms: number }[] = [];
   private lastFpsUpdate = 0;
@@ -111,15 +114,21 @@ export class DebugPanel {
     const reset = el('button', '', 'Reset to defaults');
     reset.type = 'button';
     reset.addEventListener('click', () => this.reset());
-    buttons.append(copy, reset, this.status);
+    const benchmark = el('button', '', 'Benchmark');
+    benchmark.type = 'button';
+    benchmark.title = 'Measures the frame rate at Low, Medium and High (about 12 seconds), then puts your settings back';
+    benchmark.addEventListener('click', () => this.onBenchmark());
+    buttons.append(copy, reset, benchmark, this.status);
     head.appendChild(buttons);
+    this.bench.hidden = true;
+    head.appendChild(this.bench);
     this.root.appendChild(head);
 
     const specs = TUNING_SPEC as Record<string, Record<string, ParamSpec>>;
     const values = this.tuning as unknown as Record<string, Record<string, number>>;
     for (const { key, title } of TUNING_SECTIONS) {
       const section = el('details', 'debugSection');
-      section.open = key === 'input';
+      section.open = key === 'quality';
       section.appendChild(el('summary', '', title));
       const sectionValues = values[key] ?? {};
       for (const [name, spec] of Object.entries(specs[key] ?? {})) {
@@ -173,6 +182,12 @@ export class DebugPanel {
       row.append(slider, readout);
     }
     return row;
+  }
+
+  /** Show benchmark progress or results under the buttons. */
+  setBenchmark(text: string): void {
+    this.bench.textContent = text;
+    this.bench.hidden = text === '';
   }
 
   /** Remember the current values in this browser. */

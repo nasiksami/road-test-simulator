@@ -50,7 +50,7 @@
   </div>
 
   <section class="card" id="startCard" aria-labelledby="startTitle">
-    <span class="eyebrow">M1 driving feel &middot; Route 1</span>
+    <span class="eyebrow">R1 rendering &middot; Route 1</span>
     <h1 id="startTitle">One stop sign, one school zone, one examiner</h1>
     <p class="lede">Drive the route the way you would on a road test. Every error is marked, and you see the score sheet at the end.</p>
     <p id="loadError" hidden></p>
@@ -78,6 +78,15 @@
       <select id="mouseMode">
         <option value="0">Mouse look: keys steer, mouse looks around</option>
         <option value="1">Mouse steer: click the view, then move the mouse to steer</option>
+      </select>
+    </label>
+    <label class="option" for="quality">
+      <span>Graphics</span>
+      <select id="quality">
+        <option value="0">Low: integrated graphics</option>
+        <option value="1">Medium: older graphics card</option>
+        <option value="2">High: recent graphics card</option>
+        <option value="3" disabled>Custom (set in the F1 panel)</option>
       </select>
     </label>
     <div class="cta">

@@ -95,7 +95,7 @@ function signTexture(kind: SignKind, back: boolean): THREE.CanvasTexture {
   return texture;
 }
 
-export function addSign(scene: THREE.Scene, sign: WorldSign): void {
+export function addSign(scene: THREE.Object3D, sign: WorldSign): void {
   const { width: w, height: h } = sign;
   const grp = new THREE.Group();
   const poleHeight = POLE_CLEARANCE + h;

@@ -1,11 +1,13 @@
 import * as THREE from 'three';
-import type { RenderTuning } from '../config/tuning';
+import { SHADOW_MAP_SIZES, type QualityTuning, type RenderTuning, type Tuning } from '../config/tuning';
 import type { SimState } from '../sim/types';
 import type { World } from '../world/types';
 import { AI_COLORS, PLAYER_COLOR, makeCar, makePedestrian, type CarMesh } from './actors';
 import type { Vec3 } from './bookmarks';
 import { Environment } from './environment';
+import { PostFx } from './postfx';
 import { buildScenery } from './scenery';
+import { Shadows } from './shadows';
 
 /* Draws the sim state. Reads it, never changes it. */
 
@@ -25,31 +27,49 @@ export class View {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(DEFAULT_FOV, 1, 0.2, 3000);
   private readonly environment = new Environment(this.scene);
+  private readonly shadows: Shadows;
+  private readonly post: PostFx;
   private readonly focus = new THREE.Vector3();
   private readonly player: CarMesh;
   private readonly pedestrian = makePedestrian();
   private readonly aiMeshes = new Map<number, CarMesh>();
+  private readonly render: RenderTuning;
+  private readonly quality: QualityTuning;
   private lookYaw = 0;
+  private width = 1;
+  private height = 1;
+  private pixelRatio = 0;
+  /** Sky size last asked for, or -1 before the first load. */
+  private skySize = -1;
 
   /** Throws if WebGL cannot be started. */
-  constructor(canvas: HTMLCanvasElement, private readonly world: World, private readonly tuning: RenderTuning) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  constructor(canvas: HTMLCanvasElement, private readonly world: World, tuning: Tuning) {
+    this.render = tuning.render;
+    this.quality = tuning.quality;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 
     // Physically based pipeline: lighting is computed in linear light, then compressed to the screen
     // with a filmic curve (ACES) and written as sRGB.
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    // One frame is several internal passes; count draw calls across all of them (reset in draw()).
+    this.renderer.info.autoReset = false;
     this.camera.rotation.order = 'YXZ';
 
-    buildScenery(this.scene, world);
+    this.shadows = new Shadows(this.renderer, this.scene, this.camera);
+    this.post = new PostFx(this.renderer, this.scene, this.camera, this.environment.overlay);
+
+    this.scene.add(buildScenery(world));
     this.player = makeCar(PLAYER_COLOR, world);
     this.scene.add(this.player.group, this.pedestrian);
+    this.shadows.register(this.scene);
+    this.applyQuality();
   }
 
   /** Fetch the sky and anything else the scene needs. Rejects if an asset is missing. */
   load(onProgress?: (fraction: number) => void): Promise<void> {
-    return this.environment.load(onProgress);
+    this.skySize = this.quality.skySize;
+    return this.environment.load(this.skySize, onProgress);
   }
 
   /** Name of the graphics adapter the browser is drawing with, if it will say. */
@@ -60,16 +80,19 @@ export class View {
     return typeof name === 'string' ? name : 'unknown';
   }
 
-  /** Draw calls and triangles in the last frame. */
+  /** Draw calls and triangles in the last frame, shadow and effect passes included. */
   stats(): { calls: number; triangles: number } {
     const { calls, triangles } = this.renderer.info.render;
     return { calls, triangles };
   }
 
   resize(width: number, height: number): void {
-    this.renderer.setSize(width, height, false);
+    this.width = width;
+    this.height = height;
+    this.pixelRatio = 0;   // forces applyQuality() to set the sizes again
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
+    this.applyQuality();
   }
 
   /** Clear per-test visuals when a new test starts: camera easing and traffic meshes. */
@@ -77,6 +100,26 @@ export class View {
     this.lookYaw = 0;
     for (const mesh of this.aiMeshes.values()) this.scene.remove(mesh.group);
     this.aiMeshes.clear();
+  }
+
+  /** Bring shadows, effects, resolution and sky size in line with the quality settings.
+      Cheap when nothing changed, so it runs every frame and the F1 panel needs no wiring. */
+  private applyQuality(): void {
+    const q = this.quality;
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, q.maxPixelRatio);
+    if (pixelRatio !== this.pixelRatio) {
+      this.pixelRatio = pixelRatio;
+      this.renderer.setPixelRatio(pixelRatio);
+      this.renderer.setSize(this.width, this.height, false);
+      this.post.setSize(this.width, this.height, pixelRatio);
+    }
+    this.shadows.configure(q.shadows, SHADOW_MAP_SIZES[q.shadowMapSize] ?? 1024);
+    this.post.configure({ ambientOcclusion: q.ambientOcclusion === 1, bloom: q.bloom === 1, antialiasing: q.antialiasing });
+    // A different sky size loads in the background and swaps in when ready.
+    if (this.skySize !== -1 && q.skySize !== this.skySize) {
+      this.skySize = q.skySize;
+      this.environment.load(q.skySize).catch((err: unknown) => console.warn('Sky reload failed', err));
+    }
   }
 
   /** Move meshes and the camera to match the sim, then draw. dt is real frame time, for easing only. */
@@ -114,9 +157,14 @@ export class View {
       this.camera.rotation.set(-0.05, -c.h + this.lookYaw, 0);
     }
 
-    this.renderer.toneMappingExposure = this.tuning.exposure;
-    this.environment.update(this.tuning, this.focus.set(c.x, 0, c.z));
-    this.renderer.render(this.scene, this.camera);
+    this.applyQuality();
+    this.renderer.toneMappingExposure = this.render.exposure;
+    this.environment.update(this.render, this.focus.set(c.x, 0, c.z), this.camera.position, this.shadows.active);
+    this.shadows.update(this.render, this.environment.sunDirection, this.environment.sun.color);
+
+    this.renderer.info.reset();
+    this.renderer.shadowMap.needsUpdate = true;   // once per frame; later passes reuse the maps
+    this.post.render(this.render);
   }
 
   private setFov(fov: number): void {
@@ -132,6 +180,7 @@ export class View {
       if (!mesh) {
         mesh = makeCar(AI_COLORS[o.hue % AI_COLORS.length] ?? AI_COLORS[0]!, this.world);
         mesh.group.rotation.y = (-o.dir * Math.PI) / 2;
+        this.shadows.register(mesh.group);
         this.scene.add(mesh.group);
         this.aiMeshes.set(o.id, mesh);
       }

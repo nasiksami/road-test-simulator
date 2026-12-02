@@ -24,6 +24,14 @@ export const MOUSE_MODES = ['Mouse look', 'Mouse steer'] as const;
 export const MOUSE_LOOK = 0;
 export const MOUSE_STEER = 1;
 
+/* Option lists for the quality section. The index is the stored value; src/config/quality.ts names them. */
+export const PRESET_NAMES = ['Low', 'Medium', 'High', 'Custom'] as const;
+export const SHADOW_MODES = ['Off', 'Single map', '2 cascades', '4 cascades'] as const;
+export const SHADOW_MAP_SIZES = [512, 1024, 2048] as const;
+export const ANTIALIAS_MODES = ['Browser default', 'SMAA', 'MSAA 4x'] as const;
+export const SKY_SIZES = ['1K', '2K'] as const;
+const OFF_ON = ['Off', 'On'] as const;
+
 export const TUNING_SPEC = {
   vehicle: {
     // --- body
@@ -106,6 +114,35 @@ export const TUNING_SPEC = {
     sunBearingDeg: p(140, 0, 360, 1, '°', 'Sun compass bearing (0 = north, 90 = east)'),
     fogStart: p(160, 20, 1000, 10, 'm', 'Haze starts'),
     fogEnd: p(700, 100, 3000, 10, 'm', 'Haze fully hides'),
+    ambientFloor: p(0.3, 0, 1.5, 0.05, '', 'Ambient floor (lifts the darkest surfaces)'),
+    horizonHaze: p(1, 0, 1, 0.05, '', 'Horizon haze band (hides the ground edge)'),
+    // --- shadows (R1). Distances are from the camera. Which cascades exist depends on the quality setting.
+    shadowDistance: p(140, 40, 300, 5, 'm', 'Shadow distance (cascades)'),
+    cascade1End: p(9, 2, 40, 0.5, 'm', 'Cascade 1 ends (sharpest, near the car)'),
+    cascade2End: p(26, 5, 100, 1, 'm', 'Cascade 2 ends'),
+    cascade3End: p(64, 10, 200, 1, 'm', 'Cascade 3 ends (cascade 4 runs to the shadow distance)'),
+    cascadeSplitTwo: p(28, 5, 100, 1, 'm', 'With 2 cascades: the first ends'),
+    shadowDistanceSingle: p(70, 20, 200, 5, 'm', 'Shadow distance (single map)'),
+    shadowBias: p(-2, -30, 30, 0.5, '×0.0001', 'Shadow bias'),
+    shadowNormalBias: p(0.04, 0, 0.5, 0.01, 'm', 'Shadow normal bias'),
+    // --- post-processing (R1)
+    aoIntensity: p(0.9, 0, 2, 0.05, '', 'Ambient occlusion strength'),
+    aoRadius: p(0.8, 0.1, 4, 0.05, 'm', 'Ambient occlusion radius'),
+    bloomStrength: p(0.12, 0, 1, 0.01, '', 'Bloom strength'),
+    bloomThreshold: p(1.6, 0, 8, 0.1, '', 'Bloom starts at brightness'),
+    bloomRadius: p(0.4, 0, 1, 0.05, '', 'Bloom spread'),
+  },
+  quality: {
+    // Picking a preset sets the rows below it. Changing a row by hand switches the preset to Custom.
+    // The values here are the High preset; src/config/quality.ts holds all three.
+    preset: choice(2, 'Preset', PRESET_NAMES),
+    shadows: choice(3, 'Shadows', SHADOW_MODES),
+    shadowMapSize: choice(2, 'Shadow map size', SHADOW_MAP_SIZES.map(String)),
+    ambientOcclusion: choice(1, 'Ambient occlusion', OFF_ON),
+    bloom: choice(1, 'Bloom', OFF_ON),
+    antialiasing: choice(2, 'Anti-aliasing', ANTIALIAS_MODES),
+    skySize: choice(1, 'Sky image', SKY_SIZES),
+    maxPixelRatio: p(2, 0.5, 2, 0.25, '×', 'Resolution cap (device pixels per CSS pixel)'),
   },
 } as const satisfies Record<string, Record<string, ParamSpec>>;
 
@@ -115,16 +152,19 @@ type Values<S> = { -readonly [K in keyof S]: number };
 export type VehicleTuning = Values<typeof TUNING_SPEC.vehicle>;
 export type InputTuning = Values<typeof TUNING_SPEC.input>;
 export type RenderTuning = Values<typeof TUNING_SPEC.render>;
+export type QualityTuning = Values<typeof TUNING_SPEC.quality>;
 export interface Tuning {
   vehicle: VehicleTuning;
   input: InputTuning;
   render: RenderTuning;
+  quality: QualityTuning;
 }
 
 export const TUNING_SECTIONS: { key: TuningSection; title: string }[] = [
   { key: 'vehicle', title: 'Vehicle' },
   { key: 'input', title: 'Input' },
-  { key: 'render', title: 'Lighting' },
+  { key: 'quality', title: 'Quality' },
+  { key: 'render', title: 'Lighting, shadows and effects' },
 ];
 
 /** A fresh, independent copy of the starting values. */

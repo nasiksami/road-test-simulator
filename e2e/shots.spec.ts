@@ -13,6 +13,7 @@ const target = (name: string): string =>
 
 for (const bookmark of BOOKMARKS) {
   test(`bookmark ${bookmark.id}: ${bookmark.title}`, async ({ page }) => {
+    test.setTimeout(120_000);   // High quality on a software renderer is slow
     const problems: string[] = [];
     page.on('console', (msg) => {
       if (msg.type() === 'error') problems.push(`console.error: ${msg.text()}`);
@@ -20,8 +21,13 @@ for (const bookmark of BOOKMARKS) {
     page.on('pageerror', (err) => problems.push(`uncaught: ${err.message}`));
 
     await page.goto(`/?shot=${bookmark.id}`);
-    await expect(page.locator('body')).toHaveAttribute('data-shot', 'ready', { timeout: 60_000 });
+    await expect(page.locator('body')).toHaveAttribute('data-shot', 'ready', { timeout: 110_000 });
     await expect(page.locator('#loadError')).toBeHidden();
+    // Bookmarks are always photographed on the High preset, and High has a draw-call budget (CLAUDE.md).
+    const frame = await page.evaluate(() => ({ preset: window.__rts!.quality.preset, ...window.__rts!.draw }));
+    console.log(`bookmark ${bookmark.id}: ${frame.calls} draw calls, ${frame.triangles} triangles`);
+    expect(frame.preset).toBe(2);
+    expect(frame.calls).toBeLessThan(300);
     await page.screenshot({ path: target(bookmark.name) });
     expect(problems, problems.join('\n')).toEqual([]);
   });
