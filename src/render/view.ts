@@ -1,13 +1,14 @@
 import * as THREE from 'three';
+import type { RenderTuning } from '../config/tuning';
 import type { SimState } from '../sim/types';
 import type { World } from '../world/types';
 import { AI_COLORS, PLAYER_COLOR, makeCar, makePedestrian, type CarMesh } from './actors';
 import type { Vec3 } from './bookmarks';
+import { Environment } from './environment';
 import { buildScenery } from './scenery';
 
 /* Draws the sim state. Reads it, never changes it. */
 
-const SKY = 0xa9cde6;
 const SHOULDER_CHECK_YAW = 1.95;   // rad the camera swings for a shoulder check
 const LOOK_EASE = 10;              // 1/s
 const DEFAULT_FOV = 68;
@@ -22,29 +23,47 @@ export interface ViewOptions {
 export class View {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
-  private readonly camera = new THREE.PerspectiveCamera(DEFAULT_FOV, 1, 0.2, 700);
+  private readonly camera = new THREE.PerspectiveCamera(DEFAULT_FOV, 1, 0.2, 3000);
+  private readonly environment = new Environment(this.scene);
+  private readonly focus = new THREE.Vector3();
   private readonly player: CarMesh;
   private readonly pedestrian = makePedestrian();
   private readonly aiMeshes = new Map<number, CarMesh>();
   private lookYaw = 0;
 
   /** Throws if WebGL cannot be started. */
-  constructor(canvas: HTMLCanvasElement, private readonly world: World) {
+  constructor(canvas: HTMLCanvasElement, private readonly world: World, private readonly tuning: RenderTuning) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
-    this.scene.background = new THREE.Color(SKY);
-    this.scene.fog = new THREE.Fog(SKY, 140, 430);
+    // Physically based pipeline: lighting is computed in linear light, then compressed to the screen
+    // with a filmic curve (ACES) and written as sRGB.
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.camera.rotation.order = 'YXZ';
-    // Intensities are the prototype's values times PI: current Three.js uses physical light units.
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x6b7a5a, 0.95 * Math.PI));
-    const sun = new THREE.DirectionalLight(0xffffff, 0.55 * Math.PI);
-    sun.position.set(60, 120, 40);
-    this.scene.add(sun);
 
     buildScenery(this.scene, world);
     this.player = makeCar(PLAYER_COLOR, world);
     this.scene.add(this.player.group, this.pedestrian);
+  }
+
+  /** Fetch the sky and anything else the scene needs. Rejects if an asset is missing. */
+  load(onProgress?: (fraction: number) => void): Promise<void> {
+    return this.environment.load(onProgress);
+  }
+
+  /** Name of the graphics adapter the browser is drawing with, if it will say. */
+  gpuName(): string {
+    const gl = this.renderer.getContext();
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const name: unknown = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+    return typeof name === 'string' ? name : 'unknown';
+  }
+
+  /** Draw calls and triangles in the last frame. */
+  stats(): { calls: number; triangles: number } {
+    const { calls, triangles } = this.renderer.info.render;
+    return { calls, triangles };
   }
 
   resize(width: number, height: number): void {
@@ -95,6 +114,8 @@ export class View {
       this.camera.rotation.set(-0.05, -c.h + this.lookYaw, 0);
     }
 
+    this.renderer.toneMappingExposure = this.tuning.exposure;
+    this.environment.update(this.tuning, this.focus.set(c.x, 0, c.z));
     this.renderer.render(this.scene, this.camera);
   }
 

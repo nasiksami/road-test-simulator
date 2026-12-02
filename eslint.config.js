@@ -27,6 +27,11 @@ export default tseslint.config(
     },
   },
   {
+    // Build scripts run in Node.
+    files: ['scripts/**/*.mjs'],
+    languageOptions: { globals: { console: 'readonly', process: 'readonly' } },
+  },
+  {
     // Architecture rule 4: rendering reads sim state and never steps or scores it.
     files: ['src/render/**/*.ts'],
     rules: {

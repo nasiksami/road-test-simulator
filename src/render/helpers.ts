@@ -3,16 +3,18 @@ import * as THREE from 'three';
 /* Small mesh-building helpers for the placeholder scene.
    Everything here is throwaway: M2 replaces boxes with real models and a road mesh generator. */
 
-export function lam(color: number): THREE.MeshLambertMaterial {
-  return new THREE.MeshLambertMaterial({ color });
+/** A plain matte surface that reacts to the sky and sun (physically based). */
+export function lam(color: number, roughness = 0.9, metalness = 0): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({ color, roughness, metalness });
 }
 
-export function paint(color: number): THREE.MeshBasicMaterial {
-  return new THREE.MeshBasicMaterial({ color });
+/** Road paint: lit like everything else, a little smoother than asphalt. */
+export function paint(color: number): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({ color, roughness: 0.7, metalness: 0 });
 }
 
-export function box(w: number, h: number, d: number, color: number): THREE.Mesh {
-  return new THREE.Mesh(new THREE.BoxGeometry(w, h, d), lam(color));
+export function box(w: number, h: number, d: number, color: number, roughness = 0.9, metalness = 0): THREE.Mesh {
+  return new THREE.Mesh(new THREE.BoxGeometry(w, h, d), lam(color, roughness, metalness));
 }
 
 export function put<T extends THREE.Object3D>(obj: T, x: number, y: number, z: number, parent: THREE.Object3D): T {

@@ -13,7 +13,8 @@
     "test": "vitest run",
     "e2e": "playwright test",
     "check": "npm run typecheck && npm run lint && npm run test",
-    "shots": "playwright test e2e/shots.spec.ts"
+    "shots": "playwright test e2e/shots.spec.ts",
+    "assets": "node scripts/assets.mjs"
   },
   "dependencies": {
     "three": "^0.187.0"

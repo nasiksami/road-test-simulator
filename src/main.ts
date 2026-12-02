@@ -49,18 +49,31 @@ function showLoadError(message: string): void {
   startBtn.disabled = true;
 }
 
-function boot(): void {
+async function boot(): Promise<void> {
+  // One tuning object for the whole session: the sim reads it every tick, the debug panel edits it.
+  const tuning = loadTuning();
   let view: View;
   try {
-    view = new View(canvas, world);
+    view = new View(canvas, world, tuning.render);
   } catch (err) {
     console.warn('WebGL failed to start', err);
     showLoadError('This browser could not start WebGL, which the 3D view needs. Try another browser or turn on hardware acceleration.');
     return;
   }
 
-  // One tuning object for the whole session: the sim reads it every tick, the debug panel edits it.
-  const tuning = loadTuning();
+  // The sky is the one asset so far; the full loading screen arrives with the asset pipeline (R1 stage 4).
+  const startLabel = startBtn.textContent;
+  startBtn.disabled = true;
+  try {
+    await view.load((fraction) => { startBtn.textContent = `Loading ${Math.round(fraction * 100)}%`; });
+  } catch (err) {
+    console.error('Asset loading failed', err);
+    showLoadError('The game could not load its sky image. Check your connection and reload the page.');
+    return;
+  }
+  startBtn.textContent = startLabel;
+  startBtn.disabled = false;
+
   let sim = createSim({ seed: 1, world, rules, tuning });
   let chase = false;
   const hud = new Hud();
@@ -77,7 +90,7 @@ function boot(): void {
     mouseMode.value = String(tuning.input.mouseMode);
     if (tuning.input.mouseMode !== MOUSE_STEER) releaseMouse();
   };
-  const debug = new DebugPanel(stage, tuning, syncMouseMode);
+  const debug = new DebugPanel(stage, tuning, syncMouseMode, view.gpuName());
   mouseMode.addEventListener('change', () => {
     tuning.input.mouseMode = Number(mouseMode.value);
     debug.refresh();
@@ -159,7 +172,7 @@ function boot(): void {
       const frameMs = now - previous;
       previous = now;
       view.draw(sim, options, 0);
-      debug.frame(now, frameMs, sim, input.telemetry);
+      debug.frame(now, frameMs, sim, input.telemetry, view.stats());
       if (++frames === 10) document.body.dataset.shot = 'ready';
       requestAnimationFrame(draw);
     };
@@ -185,10 +198,10 @@ function boot(): void {
     }
     hud.update(sim, dt);
     view.draw(sim, { chase }, dt);
-    debug.frame(now, frameMs, sim, input.telemetry);
+    debug.frame(now, frameMs, sim, input.telemetry, view.stats());
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 }
 
-boot();
+void boot();

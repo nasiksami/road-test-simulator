@@ -96,6 +96,17 @@ export const TUNING_SPEC = {
     mouseSteerRangePx: p(400, 100, 1500, 10, 'px', 'Mouse steer: travel from centre to full lock'),
     mouseSteerCentreRate: p(0, 0, 5, 0.1, '1/s', 'Mouse steer: auto-centre rate'),
   },
+  render: {
+    // --- lighting (R1). The sky image lights the scene; the sun adds direct light from the same direction.
+    exposure: p(0.8, 0.2, 2.5, 0.01, '', 'Exposure'),
+    sunIntensity: p(1.9, 0, 10, 0.1, '', 'Sun strength'),
+    skyLightIntensity: p(0.45, 0, 3, 0.05, '', 'Sky light strength'),
+    bounceLightIntensity: p(1.2, 0, 4, 0.05, '', 'Ground bounce fill (lifts shaded sides)'),
+    skyBrightness: p(1.0, 0.1, 3, 0.05, '', 'Sky brightness (background only)'),
+    sunBearingDeg: p(140, 0, 360, 1, '°', 'Sun compass bearing (0 = north, 90 = east)'),
+    fogStart: p(160, 20, 1000, 10, 'm', 'Haze starts'),
+    fogEnd: p(700, 100, 3000, 10, 'm', 'Haze fully hides'),
+  },
 } as const satisfies Record<string, Record<string, ParamSpec>>;
 
 export type TuningSection = keyof typeof TUNING_SPEC;
@@ -103,14 +114,17 @@ type Values<S> = { -readonly [K in keyof S]: number };
 
 export type VehicleTuning = Values<typeof TUNING_SPEC.vehicle>;
 export type InputTuning = Values<typeof TUNING_SPEC.input>;
+export type RenderTuning = Values<typeof TUNING_SPEC.render>;
 export interface Tuning {
   vehicle: VehicleTuning;
   input: InputTuning;
+  render: RenderTuning;
 }
 
 export const TUNING_SECTIONS: { key: TuningSection; title: string }[] = [
   { key: 'vehicle', title: 'Vehicle' },
   { key: 'input', title: 'Input' },
+  { key: 'render', title: 'Lighting' },
 ];
 
 /** A fresh, independent copy of the starting values. */

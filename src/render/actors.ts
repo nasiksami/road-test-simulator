@@ -16,8 +16,9 @@ export interface CarMesh {
 export function makeCar(color: number, world: World): CarMesh {
   const { length, width } = world.vehicle;
   const group = new THREE.Group();
-  put(box(width, 0.55, length, color), 0, 0.52, 0, group);
-  const cabin = put(box(1.6, 0.52, 2.3, 0x20262e), 0, 1.04, 0.3, group);
+  // Placeholder paint and glass: glossy enough to pick up the sky. The real car arrives in R2.
+  put(box(width, 0.55, length, color, 0.35, 0.2), 0, 0.52, 0, group);
+  const cabin = put(box(1.6, 0.52, 2.3, 0x20262e, 0.15, 0.4), 0, 1.04, 0.3, group);
   for (const [wx, wz] of [[-0.86, 1.4], [0.86, 1.4], [-0.86, -1.4], [0.86, -1.4]] as const) {
     put(box(0.24, 0.62, 0.62, 0x15171a), wx, 0.31, wz, group);
   }

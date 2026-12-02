@@ -45,6 +45,7 @@ export class DebugPanel {
     private readonly tuning: Tuning,
     /** Called after any value changes, so other UI (the menu's mouse mode) can follow. */
     private readonly onChange: () => void,
+    private readonly gpuName: string,
   ) {
     this.root.hidden = true;
     this.root.setAttribute('aria-label', 'Debug panel');
@@ -68,7 +69,7 @@ export class DebugPanel {
   }
 
   /** Call once per rendered frame with the real frame time. */
-  frame(now: number, frameMs: number, sim: SimState, input: InputTelemetry): void {
+  frame(now: number, frameMs: number, sim: SimState, input: InputTelemetry, draw: { calls: number; triangles: number }): void {
     this.frames.push({ at: now, ms: frameMs });
     while (this.frames.length > 0 && now - (this.frames[0]?.at ?? now) > WORST_WINDOW_MS) this.frames.shift();
     if (this.root.hidden || now - this.lastFpsUpdate < 250) return;
@@ -88,6 +89,8 @@ export class DebugPanel {
       `accel   ${c.ax.toFixed(2)} long    ${c.ay.toFixed(2)} lat   m/s²`,
       `steer in  keys ${input.keyboardSteer.toFixed(2)}  pad ${input.padSteer.toFixed(2)}  mouse ${input.mouseSteer.toFixed(2)}`,
       `gamepad ${input.gamepad}`,
+      `draw    ${draw.calls} calls    ${draw.triangles} triangles`,
+      `gpu     ${this.gpuName}`,
     ].join('\n');
   }
 

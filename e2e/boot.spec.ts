@@ -30,6 +30,12 @@ const probe = (page: Page): Promise<SimProbe> =>
     };
   });
 
+/** Wait for simulated seconds, not wall-clock: headless software rendering can run the sim slower than real time. */
+const simWait = async (page: Page, seconds: number): Promise<void> => {
+  const until = (await page.evaluate(() => window.__rts!.sim.t)) + seconds;
+  await page.waitForFunction((t) => window.__rts!.sim.t >= t, until, { timeout: 60_000 });
+};
+
 test('boots, drives a scripted route start, and shows the score sheet', async ({ page }) => {
   const problems: string[] = [];
   page.on('console', (msg) => {
@@ -47,19 +53,19 @@ test('boots, drives a scripted route start, and shows the score sheet', async ({
   await page.waitForTimeout(500);
   await shot(page, '01-menu');
 
+  // Pull out properly: left signal, hold a left shoulder check, then accelerate.
+  // The car creeps forward as soon as the test starts, so signal and look before anything else.
   await page.locator('#startBtn').click();
+  await page.keyboard.down('KeyQ');
+  await page.keyboard.press('KeyZ');
   await expect(page.locator('#hud')).toBeVisible();
   await expect(page.locator('#startCard')).toBeHidden();
   expect((await probe(page)).phase).toBe('driving');
-
-  // Pull out properly: left signal, hold a left shoulder check, then accelerate.
-  await page.keyboard.press('KeyZ');
-  await page.keyboard.down('KeyQ');
-  await page.waitForTimeout(700);
+  await simWait(page, 0.7);
   await shot(page, '02-shoulder-check-left');
   await page.keyboard.up('KeyQ');
   await page.keyboard.down('KeyW');
-  await page.waitForTimeout(3500);
+  await simWait(page, 3.5);
   await page.keyboard.up('KeyW');
 
   const driving = await probe(page);
@@ -73,12 +79,12 @@ test('boots, drives a scripted route start, and shows the score sheet', async ({
 
   // Chase camera, coasting toward the stop sign.
   await page.keyboard.press('KeyV');
-  await page.waitForTimeout(2500);
+  await simWait(page, 2.5);
   await shot(page, '04-chase-camera');
 
   // Brake to a stop and hold the brake.
   await page.keyboard.down('KeyS');
-  await page.waitForTimeout(3000);
+  await simWait(page, 3);
   expect((await probe(page)).kmh).toBe(0);
 
   // The tuning panel opens with F1, shows a frame rate, and does not steal the driving keys:
@@ -89,7 +95,7 @@ test('boots, drives a scripted route start, and shows the score sheet', async ({
   await expect(panel).toContainText('Keyboard steering at standstill: lock to lock');
   await expect(panel.locator('.debugFps strong')).not.toHaveText('0');
   await page.keyboard.down('KeyA');
-  await page.waitForTimeout(500);
+  await simWait(page, 0.5);
   const steering = await page.evaluate(() => window.__rts!.sim.car.steer);
   expect(steering).toBeLessThan(-0.2);
   await shot(page, '05-debug-panel');

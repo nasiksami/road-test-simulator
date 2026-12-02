@@ -12,7 +12,7 @@ const HOUSE_COLORS = [0xd9cbb0, 0xc7b299, 0xb8c4c9, 0xd6d1c4, 0xa9b7a1, 0xc9a98a
 
 function buildRoads(scene: THREE.Scene, world: World): void {
   const L = world.road.legLength, H = world.road.halfWidth;
-  flat(scene, 700, 700, lam(0x6f9a58), 0, 0, -0.05);
+  flat(scene, 4000, 4000, lam(0x6f9a58, 1), 0, 0, -0.05);
   const asphalt = lam(0x3b3e43);
   flat(scene, H * 2, L * 2, asphalt, 0, 0, 0);
   flat(scene, L * 2, H * 2, asphalt, 0, 0, 0.004);
@@ -39,7 +39,7 @@ function buildRoads(scene: THREE.Scene, world: World): void {
 function buildPullOverMarker(scene: THREE.Scene, world: World): void {
   const { nearZ, farZ } = world.pullOver;
   const mid = (nearZ + farZ) / 2;
-  const tint = new THREE.MeshBasicMaterial({ color: 0x2fbf71, transparent: true, opacity: 0.38 });
+  const tint = new THREE.MeshStandardMaterial({ color: 0x2fbf71, transparent: true, opacity: 0.38, roughness: 0.8 });
   flat(scene, 2.6, nearZ - farZ, tint, 2.2, mid, 0.035);
   put(box(0.12, 3.2, 0.12, 0x1f8f55), 4.4, 1.6, mid, scene);
   put(box(0.9, 0.55, 0.06, 0x2fbf71), 4.9, 2.9, mid, scene);
