@@ -1,0 +1,26 @@
+{
+  "id": "phase0-intersection",
+  "road": { "halfWidth": 3.5, "laneOffset": 1.75, "legLength": 160 },
+  "stopLineZ": 7.5,
+  "crosswalk": { "nearZ": 7, "farZ": 4 },
+  "speedLimitKmh": 50,
+  "schoolZone": { "startZ": -40, "endZ": -110, "halfWidth": 5, "limitKmh": 30 },
+  "pullOver": { "nearZ": -125, "farZ": -145 },
+  "start": { "x": 2.4, "z": 120, "heading": 0, "pullOutZoneMinZ": 60 },
+  "vehicle": { "length": 4.4, "width": 1.8 },
+  "signs": [
+    { "kind": "stop", "x": 5, "z": 8.3, "width": 1.1, "height": 1.1, "faceSouth": true },
+    { "kind": "stop", "x": -5, "z": -8.3, "width": 1.1, "height": 1.1, "faceSouth": false },
+    { "kind": "max50", "x": 5, "z": 96, "width": 0.9, "height": 1.2, "faceSouth": true },
+    { "kind": "school", "x": 5, "z": -38.5, "width": 0.9, "height": 1.65, "faceSouth": true },
+    { "kind": "max50", "x": 5, "z": -111, "width": 0.9, "height": 1.2, "faceSouth": true }
+  ],
+  "routeSections": [
+    { "label": "Start", "minZ": 60 },
+    { "label": "Stop sign approach", "minZ": 7.5 },
+    { "label": "Intersection", "minZ": -7.5 },
+    { "label": "After the intersection", "minZ": -40 },
+    { "label": "School zone", "minZ": -110 },
+    { "label": "Final stretch", "minZ": null }
+  ]
+}

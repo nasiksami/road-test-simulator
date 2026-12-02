@@ -1,0 +1,90 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/* Boots the production build, runs a short scripted drive with real key presses,
+   saves screenshots to artifacts/, and fails on any console error or uncaught exception.
+   Screenshots are for a person (or Claude) to open and look at: this test cannot judge looks. */
+
+const shot = (page: Page, name: string) => page.screenshot({ path: `artifacts/${name}.png` });
+
+interface SimProbe {
+  phase: string;
+  z: number;
+  kmh: number;
+  signal: number;
+  points: number;
+  events: string[];
+  aiCars: number;
+}
+
+const probe = (page: Page): Promise<SimProbe> =>
+  page.evaluate(() => {
+    const sim = window.__rts!.sim;
+    return {
+      phase: sim.phase,
+      z: sim.car.z,
+      kmh: Math.abs(sim.car.v) * 3.6,
+      signal: sim.signal,
+      points: sim.points,
+      events: sim.events.map((e) => e.ruleId),
+      aiCars: sim.ai.length,
+    };
+  });
+
+test('boots, drives a scripted route start, and shows the score sheet', async ({ page }) => {
+  const problems: string[] = [];
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') problems.push(`console.error: ${msg.text()}`);
+  });
+  page.on('pageerror', (err) => problems.push(`uncaught: ${err.message}`));
+  page.on('requestfailed', (req) => problems.push(`request failed: ${req.url()}`));
+
+  // A fixed seed makes the traffic and pedestrian the same on every run.
+  await page.goto('/?seed=1');
+  await expect(page.locator('#startCard')).toBeVisible();
+  await expect(page.locator('#loadError')).toBeHidden();
+  await expect(page.locator('#startBtn')).toBeEnabled();
+  await expect(page.locator('#startCard')).toContainText('not affiliated with SGI');
+  await page.waitForTimeout(500);
+  await shot(page, '01-menu');
+
+  await page.locator('#startBtn').click();
+  await expect(page.locator('#hud')).toBeVisible();
+  await expect(page.locator('#startCard')).toBeHidden();
+  expect((await probe(page)).phase).toBe('driving');
+
+  // Pull out properly: left signal, hold a left shoulder check, then accelerate.
+  await page.keyboard.press('KeyZ');
+  await page.keyboard.down('KeyQ');
+  await page.waitForTimeout(700);
+  await shot(page, '02-shoulder-check-left');
+  await page.keyboard.up('KeyQ');
+  await page.keyboard.down('KeyW');
+  await page.waitForTimeout(3500);
+  await page.keyboard.up('KeyW');
+
+  const driving = await probe(page);
+  expect(driving.phase).toBe('driving');
+  expect(driving.z).toBeLessThan(115);         // started at z = 120 and drove north
+  expect(driving.kmh).toBeGreaterThan(10);
+  expect(driving.events).toEqual([]);          // signalled and checked, so no pull-out errors
+  expect(driving.points).toBe(0);
+  await expect(page.locator('#kmh')).not.toHaveText('0');
+  await shot(page, '03-cockpit-driving');
+
+  // Chase camera, coasting toward the stop sign.
+  await page.keyboard.press('KeyV');
+  await page.waitForTimeout(2500);
+  await shot(page, '04-chase-camera');
+
+  // Stop and end the test early: the sheet must say the route was not completed.
+  await page.keyboard.down('KeyS');
+  await page.waitForTimeout(2500);
+  await page.keyboard.up('KeyS');
+  await page.locator('#endBtn').click();
+  await expect(page.locator('#report')).toBeVisible();
+  await expect(page.locator('#verdict')).toHaveText('Incomplete');
+  await expect(page.locator('#sheet')).toContainText('No errors recorded.');
+  await shot(page, '05-score-sheet');
+
+  expect(problems, problems.join('\n')).toEqual([]);
+});

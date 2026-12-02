@@ -1,0 +1,98 @@
+import * as THREE from 'three';
+import type { World } from '../world/types';
+import { box, flat, lam, paint, put, sceneryRng } from './helpers';
+import { addSign } from './signs';
+
+/* The static placeholder scene from the Phase 0 prototype: ground, two crossing roads, markings,
+   signs, box houses, ball trees and a box school. Road geometry and signs come from the world data;
+   the decoration (houses, trees, school) is a fixed layout that M2 replaces. */
+
+const SIDEWALK = 0xb9bdc0;
+const HOUSE_COLORS = [0xd9cbb0, 0xc7b299, 0xb8c4c9, 0xd6d1c4, 0xa9b7a1, 0xc9a98a];
+
+function buildRoads(scene: THREE.Scene, world: World): void {
+  const L = world.road.legLength, H = world.road.halfWidth;
+  flat(scene, 700, 700, lam(0x6f9a58), 0, 0, -0.05);
+  const asphalt = lam(0x3b3e43);
+  flat(scene, H * 2, L * 2, asphalt, 0, 0, 0);
+  flat(scene, L * 2, H * 2, asphalt, 0, 0, 0.004);
+
+  // Sidewalks in the four quadrants.
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    put(box(2, 0.14, L - H, SIDEWALK), sx * (H + 1), 0.07, sz * (H + (L - H) / 2), scene);
+    put(box(L - H - 2, 0.14, 2, SIDEWALK), sx * (H + 2 + (L - H - 2) / 2), 0.07, sz * (H + 1), scene);
+  }
+
+  const yellow = paint(0xf2c230), white = paint(0xf4f4f0);
+  // Centre lines stop short of the intersection.
+  const nsGap = world.stopLineZ + 0.5, ewGap = H + 0.5;
+  for (const sz of [-1, 1]) flat(scene, 0.14, L - nsGap, yellow, 0, sz * (nsGap + (L - nsGap) / 2), 0.03);
+  for (const sx of [-1, 1]) flat(scene, L - ewGap, 0.14, yellow, sx * (ewGap + (L - ewGap) / 2), 0, 0.03);
+  // Stop lines for both directions on the north-south road.
+  flat(scene, H, 0.45, white, world.road.laneOffset, world.stopLineZ - 0.22, 0.03);
+  flat(scene, H, 0.45, white, -world.road.laneOffset, -(world.stopLineZ - 0.22), 0.03);
+  // Crosswalk edge lines, north and south of the intersection.
+  const cw = world.crosswalk;
+  for (const z of [cw.nearZ - 0.5, cw.farZ, -(cw.nearZ - 0.5), -cw.farZ]) flat(scene, H * 2, 0.2, white, 0, z, 0.03);
+}
+
+function buildPullOverMarker(scene: THREE.Scene, world: World): void {
+  const { nearZ, farZ } = world.pullOver;
+  const mid = (nearZ + farZ) / 2;
+  const tint = new THREE.MeshBasicMaterial({ color: 0x2fbf71, transparent: true, opacity: 0.38 });
+  flat(scene, 2.6, nearZ - farZ, tint, 2.2, mid, 0.035);
+  put(box(0.12, 3.2, 0.12, 0x1f8f55), 4.4, 1.6, mid, scene);
+  put(box(0.9, 0.55, 0.06, 0x2fbf71), 4.9, 2.9, mid, scene);
+}
+
+function buildDecoration(scene: THREE.Scene, world: World): void {
+  const L = world.road.legLength;
+  const zone = world.schoolZone;
+  const rnd = sceneryRng(20261202);
+  const trunkGeo = new THREE.CylinderGeometry(0.18, 0.24, 2.4, 6);
+  const leafGeo = new THREE.SphereGeometry(1.7, 8, 6);
+  const trunkMat = lam(0x6b4a2f);
+  const leafMats = [lam(0x3f7d3a), lam(0x4d8c45), lam(0x356b33)];
+
+  const tree = (x: number, z: number): void => {
+    put(new THREE.Mesh(trunkGeo, trunkMat), x, 1.2, z, scene);
+    const s = 0.8 + rnd() * 0.6;
+    const leaf = new THREE.Mesh(leafGeo, leafMats[Math.floor(rnd() * 3)]);
+    leaf.scale.set(s, s, s);
+    put(leaf, x, 3.1 + s * 0.5, z, scene);
+  };
+  const house = (x: number, z: number, alongX: boolean): void => {
+    const w = 8 + rnd() * 4, d = 8 + rnd() * 3, h = 3.4 + rnd() * 2.6;
+    const color = HOUSE_COLORS[Math.floor(rnd() * HOUSE_COLORS.length)] ?? HOUSE_COLORS[0]!;
+    put(box(alongX ? w : d, h, alongX ? d : w, color), x, h / 2, z, scene);
+    put(box((alongX ? w : d) + 0.6, 0.35, (alongX ? d : w) + 0.6, 0x5a4a42), x, h + 0.17, z, scene);
+  };
+
+  for (const side of [-1, 1]) {
+    for (let pos = 20; pos < L - 6; pos += 17) {
+      for (const dirn of [-1, 1]) {
+        const z = dirn * pos, x = dirn * pos;
+        // Leave room for the school on the west side of the school zone.
+        const schoolLot = side === -1 && z < zone.startZ - 5 && z > zone.endZ + 5;
+        if (!schoolLot) house(side * (13 + rnd() * 3), z + rnd() * 3, false);
+        house(x + rnd() * 3, side * (13 + rnd() * 3), true);
+        tree(side * 7.2, z + 8);
+        tree(x + 8, side * 7.2);
+      }
+    }
+  }
+
+  // School building and flag pole beside the school zone.
+  const schoolZ = (zone.startZ + zone.endZ) / 2;
+  put(box(22, 7, 46, 0xa8573a), -24, 3.5, schoolZ, scene);
+  put(box(22.6, 0.5, 46.6, 0x4a3b36), -24, 7.25, schoolZ, scene);
+  put(box(0.1, 9, 0.1, 0xd0d4d6), -9.5, 4.5, schoolZ + 23, scene);
+  put(box(1.6, 0.9, 0.05, 0xc4161c), -8.7, 8.4, schoolZ + 23, scene);
+}
+
+export function buildScenery(scene: THREE.Scene, world: World): void {
+  buildRoads(scene, world);
+  for (const sign of world.signs) addSign(scene, sign);
+  buildPullOverMarker(scene, world);
+  buildDecoration(scene, world);
+}
