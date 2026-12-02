@@ -76,15 +76,34 @@ test('boots, drives a scripted route start, and shows the score sheet', async ({
   await page.waitForTimeout(2500);
   await shot(page, '04-chase-camera');
 
-  // Stop and end the test early: the sheet must say the route was not completed.
+  // Brake to a stop and hold the brake.
   await page.keyboard.down('KeyS');
-  await page.waitForTimeout(2500);
+  await page.waitForTimeout(3000);
+  expect((await probe(page)).kmh).toBe(0);
+
+  // The tuning panel opens with F1, shows a frame rate, and does not steal the driving keys:
+  // with the car held on the brake, the steering key still turns the wheels.
+  await page.keyboard.press('F1');
+  const panel = page.locator('.debug');
+  await expect(panel).toBeVisible();
+  await expect(panel).toContainText('Keyboard steering at standstill: lock to lock');
+  await expect(panel.locator('.debugFps strong')).not.toHaveText('0');
+  await page.keyboard.down('KeyA');
+  await page.waitForTimeout(500);
+  const steering = await page.evaluate(() => window.__rts!.sim.car.steer);
+  expect(steering).toBeLessThan(-0.2);
+  await shot(page, '05-debug-panel');
+  await page.keyboard.up('KeyA');
+  await page.keyboard.press('F1');
+  await expect(panel).toBeHidden();
   await page.keyboard.up('KeyS');
+
+  // End the test early: the sheet must say the route was not completed.
   await page.locator('#endBtn').click();
   await expect(page.locator('#report')).toBeVisible();
   await expect(page.locator('#verdict')).toHaveText('Incomplete');
   await expect(page.locator('#sheet')).toContainText('No errors recorded.');
-  await shot(page, '05-score-sheet');
+  await shot(page, '06-score-sheet');
 
   expect(problems, problems.join('\n')).toEqual([]);
 });

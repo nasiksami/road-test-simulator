@@ -57,7 +57,7 @@ export class Hud {
     this.kmh.textContent = String(Math.round(kmh));
     this.lim.textContent = String(sim.limit);
     this.cluster.classList.toggle('over', kmh > sim.limit + OVER_LIMIT_KMH);
-    this.gear.textContent = sim.car.gear === 1 ? 'D' : 'R';
+    this.gear.textContent = sim.car.gear === 1 ? `D${sim.car.gearNum}` : 'R';
     this.pts.textContent = String(sim.points);
     this.tally.classList.toggle('overLimit', sim.points > sim.rules.pack.passMax);
     this.hint.textContent = HINT_TEXT[currentHint(sim)];
