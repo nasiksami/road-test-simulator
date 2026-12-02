@@ -38,11 +38,12 @@ carried over from the Phase 0 prototype. The pack is flagged `placeholder: true`
 - Production build: about 557 KB before gzip (budget: 15 MB).
 
 ## What is broken or unfinished
-- **No commits yet.** Git has no `user.name` / `user.email` on this machine, so the first commit failed. The starter kit
-  is staged on `master`; the `m0-scaffold` branch does not exist yet.
-- **Node is not on PATH in already-open terminals.** Node 26.14.0 was installed with winget during this session.
-  Restart VS Code (or the terminal) before running `npm` commands.
-- **GitHub Pages workflow is untested.** There is no remote. Pages source must be set to "GitHub Actions" in the repo settings.
+- **`m0-scaffold` is not merged.** The starter kit is on `master`; all M0 work is on `m0-scaffold`, waiting for the
+  user's check. Remote: https://github.com/nasiksami/road-test-simulator (private).
+- **Node and `gh` are not on PATH in already-open terminals.** Node 26.14.0 and GitHub CLI were installed with winget
+  during this session. Restart VS Code (or the terminal) before running `npm` or `gh` commands.
+- **GitHub Pages workflow is untested.** It only deploys from `master`/`main`, and Pages on a private repository needs a
+  paid GitHub plan. Pages source must be set to "GitHub Actions" in the repo settings.
 - **Frame rate not measured.** The 60 fps budget on integrated graphics has not been checked on real hardware
   (the e2e run uses headless Chromium, which says nothing about it).
 - **Single hard-coded layout.** World dimensions are data, but the sim and detectors still assume one four-way
@@ -64,7 +65,6 @@ carried over from the Phase 0 prototype. The pack is flagged `placeholder: true`
 5. Run `npm run check` and `npm run e2e` yourself and look at `artifacts/`.
 
 ## Open inputs needed from the user
-- Git identity for commits (name and email), or set it yourself.
 - A real SGI Class 5 score sheet (error categories, point values, automatic fails).
 - Which Saskatoon area to model.
-- A GitHub repository, if you want the Pages deploy tested.
+- Whether to make the repository public (or use a paid plan) so the Pages deploy can be tested.
