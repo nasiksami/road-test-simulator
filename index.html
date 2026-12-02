@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Road Test Simulator</title>
+<link rel="icon" href="data:,">
+</head>
+<body>
+<div id="stage">
+  <canvas id="view" tabindex="0" aria-label="Driving view"></canvas>
+
+  <div id="hud" hidden>
+    <div class="panel examiner">
+      <span class="eyebrow">Examiner</span>
+      <p id="hint"></p>
+    </div>
+    <div class="panel" id="tally">
+      <span class="eyebrow">Demerits</span>
+      <strong id="pts">0</strong>
+      <span class="of" id="passNote"></span>
+      <button type="button" id="endBtn">End test</button>
+    </div>
+    <div id="toasts" aria-live="polite"></div>
+    <div id="lookTag" hidden></div>
+    <div class="panel" id="cluster">
+      <span class="sig" id="sigL" aria-hidden="true">&#9664;</span>
+      <span id="gear" title="Gear">D</span>
+      <div class="speed"><strong id="kmh">0</strong><span>km/h</span></div>
+      <div class="limit" title="Speed limit"><span>MAXIMUM</span><strong id="lim">50</strong></div>
+      <span class="sig" id="sigR" aria-hidden="true">&#9654;</span>
+    </div>
+  </div>
+
+  <div id="touch" hidden>
+    <div class="pad left">
+      <button type="button" data-key="KeyQ">Look L</button>
+      <button type="button" data-key="KeyE">Look R</button>
+      <button type="button" data-key="KeyZ">Signal L</button>
+      <button type="button" data-key="KeyC">Signal R</button>
+      <button type="button" data-key="KeyA">Steer L</button>
+      <button type="button" data-key="KeyD">Steer R</button>
+    </div>
+    <div class="pad right">
+      <button type="button" data-key="KeyX">D / R</button>
+      <button type="button" data-key="KeyV">Camera</button>
+      <button type="button" data-key="KeyS">Brake</button>
+      <button type="button" data-key="KeyW">Gas</button>
+    </div>
+  </div>
+
+  <section class="card" id="startCard" aria-labelledby="startTitle">
+    <span class="eyebrow">M0 scaffold &middot; Route 1</span>
+    <h1 id="startTitle">One stop sign, one school zone, one examiner</h1>
+    <p class="lede">Drive the route the way you would on a road test. Every error is marked, and you see the score sheet at the end.</p>
+    <p id="loadError" hidden></p>
+    <ol class="route">
+      <li>Signal, check your left shoulder, and pull out from the curb.</li>
+      <li>Stop at the stop sign. Yield to the pedestrian and to cross traffic.</li>
+      <li>Hold 30 km/h through the school zone.</li>
+      <li>Signal, check your right shoulder, and pull over at the green marker.</li>
+    </ol>
+    <div class="keys">
+      <div><span>Gas, brake</span><span><kbd>W</kbd> <kbd>S</kbd></span></div>
+      <div><span>Steer</span><span><kbd>A</kbd> <kbd>D</kbd></span></div>
+      <div><span>Shoulder check</span><span><kbd>Q</kbd> <kbd>E</kbd> hold</span></div>
+      <div><span>Signal left, right</span><span><kbd>Z</kbd> <kbd>C</kbd></span></div>
+      <div><span>Drive / reverse</span><span><kbd>X</kbd></span></div>
+      <div><span>Camera</span><span><kbd>V</kbd></span></div>
+      <div><span>Restart</span><span><kbd>R</kbd></span></div>
+      <div><span>Arrow keys also drive</span><span><kbd>Space</kbd> brakes</span></div>
+    </div>
+    <div class="cta">
+      <button type="button" class="go" id="startBtn">Start the test</button>
+      <p class="fine">Point values are placeholders until checked against a real SGI score sheet. Independent project, not affiliated with SGI.</p>
+    </div>
+  </section>
+
+  <section class="card" id="report" hidden aria-labelledby="reportTitle">
+    <span class="eyebrow" id="reportTitle">Examiner score sheet</span>
+    <div class="head">
+      <span class="verdict" id="verdict">Pass</span>
+      <div class="stat"><strong id="total">0</strong><small id="limitNote"></small></div>
+      <div class="stat"><strong id="duration">0:00</strong><small>test time</small></div>
+    </div>
+    <p class="lede" id="verdictSub"></p>
+    <div class="sheetWrap">
+      <table>
+        <thead><tr><th>Where</th><th>Error</th><th class="num">Points</th></tr></thead>
+        <tbody id="sheet"></tbody>
+      </table>
+    </div>
+    <div class="cta">
+      <button type="button" class="go" id="againBtn">Drive again</button>
+      <p class="fine">Placeholder point values. Passing here does not predict a real road test result. Independent project, not affiliated with SGI.</p>
+    </div>
+  </section>
+</div>
+
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
