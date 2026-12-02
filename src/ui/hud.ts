@@ -1,4 +1,5 @@
 import { currentHint, type HintId } from '../sim/hint';
+import { gearLabel } from '../sim/vehicle';
 import { MS_TO_KMH } from '../sim/math';
 import type { SimEvent, SimState } from '../sim/types';
 import { byId, el } from './dom';
@@ -6,6 +7,7 @@ import { byId, el } from './dom';
 /* Examiner hint, demerit tally, speed cluster and error toasts. Reads sim state only. */
 
 const HINT_TEXT: Record<HintId, string> = {
+  selectDrive: 'The car is in Park. Hold the brake and press X to select Drive. Then signal left, check over your left shoulder, and pull out.',
   pullOut: 'Signal left, check over your left shoulder, then pull out from the curb.',
   stopAhead: 'Stop sign ahead. Stop before the white line. Yield to pedestrians and cross traffic.',
   driveNorth: 'Drive north at up to 50 km/h and keep to the right lane.',
@@ -57,7 +59,7 @@ export class Hud {
     this.kmh.textContent = String(Math.round(kmh));
     this.lim.textContent = String(sim.limit);
     this.cluster.classList.toggle('over', kmh > sim.limit + OVER_LIMIT_KMH);
-    this.gear.textContent = sim.car.gear === 1 ? `D${sim.car.gearNum}` : 'R';
+    this.gear.textContent = gearLabel(sim.car);
     this.pts.textContent = String(sim.points);
     this.tally.classList.toggle('overLimit', sim.points > sim.rules.pack.passMax);
     this.hint.textContent = HINT_TEXT[currentHint(sim)];

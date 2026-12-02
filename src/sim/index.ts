@@ -1,5 +1,6 @@
 export { createSim, startSim, endSim, setSignal, toggleGear, type SimOptions } from './state';
 export { step, FIXED_DT } from './step';
+export { gearLabel } from './vehicle';
 export { currentHint, type HintId } from './hint';
 export { makeRng, type Rng } from './rng';
 export { MS_TO_KMH } from './math';

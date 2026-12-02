@@ -1,0 +1,243 @@
+{
+  "textureSizes": [
+    512,
+    1024,
+    2048
+  ],
+  "hdris": [
+    {
+      "file": "hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr",
+      "info": "hdri/kloofendal_48d_partly_cloudy_puresky_1k.json",
+      "bytes": 1435119
+    },
+    {
+      "file": "hdri/kloofendal_48d_partly_cloudy_puresky_2k.hdr",
+      "info": "hdri/kloofendal_48d_partly_cloudy_puresky_2k.json",
+      "bytes": 5451493
+    }
+  ],
+  "textures": {
+    "asphalt": {
+      "tileMetres": 2.1,
+      "files": [
+        {
+          "map": "color",
+          "size": 512,
+          "file": "textures/asphalt/asphalt_color_512.ktx2",
+          "bytes": 63803,
+          "source": "textures/clean_asphalt/clean_asphalt_diff_2k.png"
+        },
+        {
+          "map": "normal",
+          "size": 512,
+          "file": "textures/asphalt/asphalt_normal_512.ktx2",
+          "bytes": 113505,
+          "source": "textures/clean_asphalt/clean_asphalt_nor_gl_2k.png"
+        },
+        {
+          "map": "orm",
+          "size": 512,
+          "file": "textures/asphalt/asphalt_orm_512.ktx2",
+          "bytes": 50025,
+          "source": "textures/clean_asphalt/clean_asphalt_arm_2k.png"
+        },
+        {
+          "map": "color",
+          "size": 1024,
+          "file": "textures/asphalt/asphalt_color_1024.ktx2",
+          "bytes": 195284,
+          "source": "textures/clean_asphalt/clean_asphalt_diff_2k.png"
+        },
+        {
+          "map": "normal",
+          "size": 1024,
+          "file": "textures/asphalt/asphalt_normal_1024.ktx2",
+          "bytes": 918335,
+          "source": "textures/clean_asphalt/clean_asphalt_nor_gl_2k.png"
+        },
+        {
+          "map": "orm",
+          "size": 1024,
+          "file": "textures/asphalt/asphalt_orm_1024.ktx2",
+          "bytes": 176075,
+          "source": "textures/clean_asphalt/clean_asphalt_arm_2k.png"
+        },
+        {
+          "map": "color",
+          "size": 2048,
+          "file": "textures/asphalt/asphalt_color_2048.ktx2",
+          "bytes": 740226,
+          "source": "textures/clean_asphalt/clean_asphalt_diff_2k.png"
+        },
+        {
+          "map": "normal",
+          "size": 2048,
+          "file": "textures/asphalt/asphalt_normal_2048.ktx2",
+          "bytes": 4394085,
+          "source": "textures/clean_asphalt/clean_asphalt_nor_gl_2k.png"
+        },
+        {
+          "map": "orm",
+          "size": 2048,
+          "file": "textures/asphalt/asphalt_orm_2048.ktx2",
+          "bytes": 708024,
+          "source": "textures/clean_asphalt/clean_asphalt_arm_2k.png"
+        }
+      ]
+    },
+    "concrete": {
+      "tileMetres": 2.4,
+      "files": [
+        {
+          "map": "color",
+          "size": 512,
+          "file": "textures/concrete/concrete_color_512.ktx2",
+          "bytes": 64682,
+          "source": "textures/Concrete034/Concrete034_2K-PNG_Color.png"
+        },
+        {
+          "map": "normal",
+          "size": 512,
+          "file": "textures/concrete/concrete_normal_512.ktx2",
+          "bytes": 244842,
+          "source": "textures/Concrete034/Concrete034_2K-PNG_NormalGL.png"
+        },
+        {
+          "map": "orm",
+          "size": 512,
+          "file": "textures/concrete/concrete_orm_512.ktx2",
+          "bytes": 38758,
+          "source": "textures/Concrete034/Concrete034_2K-PNG_Roughness.png"
+        },
+        {
+          "map": "color",
+          "size": 1024,
+          "file": "textures/concrete/concrete_color_1024.ktx2",
+          "bytes": 188698,
+          "source": "textures/Concrete034/Concrete034_2K-PNG_Color.png"
+        },
+        {
+          "map": "normal",
+          "size": 1024,
+          "file": "textures/concrete/concrete_normal_1024.ktx2",
+          "bytes": 1012928,
+          "source": "textures/Concrete034/Concrete034_2K-PNG_NormalGL.png"
+        },
+        {
+          "map": "orm",
+          "size": 1024,
+          "file": "textures/concrete/concrete_orm_1024.ktx2",
+          "bytes": 109853,
+          "source": "textures/Concrete034/Concrete034_2K-PNG_Roughness.png"
+        },
+        {
+          "map": "color",
+          "size": 2048,
+          "file": "textures/concrete/concrete_color_2048.ktx2",
+          "bytes": 653954,
+          "source": "textures/Concrete034/Concrete034_2K-PNG_Color.png"
+        },
+        {
+          "map": "normal",
+          "size": 2048,
+          "file": "textures/concrete/concrete_normal_2048.ktx2",
+          "bytes": 3141503,
+          "source": "textures/Concrete034/Concrete034_2K-PNG_NormalGL.png"
+        },
+        {
+          "map": "orm",
+          "size": 2048,
+          "file": "textures/concrete/concrete_orm_2048.ktx2",
+          "bytes": 327276,
+          "source": "textures/Concrete034/Concrete034_2K-PNG_Roughness.png"
+        }
+      ]
+    },
+    "grass": {
+      "tileMetres": 2.5,
+      "files": [
+        {
+          "map": "color",
+          "size": 512,
+          "file": "textures/grass/grass_color_512.ktx2",
+          "bytes": 83040,
+          "source": "textures/Grass001/Grass001_2K-PNG_Color.png"
+        },
+        {
+          "map": "normal",
+          "size": 512,
+          "file": "textures/grass/grass_normal_512.ktx2",
+          "bytes": 317627,
+          "source": "textures/Grass001/Grass001_2K-PNG_NormalGL.png"
+        },
+        {
+          "map": "orm",
+          "size": 512,
+          "file": "textures/grass/grass_orm_512.ktx2",
+          "bytes": 62508,
+          "source": "textures/Grass001/Grass001_2K-PNG_Roughness.png"
+        },
+        {
+          "map": "color",
+          "size": 1024,
+          "file": "textures/grass/grass_color_1024.ktx2",
+          "bytes": 253171,
+          "source": "textures/Grass001/Grass001_2K-PNG_Color.png"
+        },
+        {
+          "map": "normal",
+          "size": 1024,
+          "file": "textures/grass/grass_normal_1024.ktx2",
+          "bytes": 1289933,
+          "source": "textures/Grass001/Grass001_2K-PNG_NormalGL.png"
+        },
+        {
+          "map": "orm",
+          "size": 1024,
+          "file": "textures/grass/grass_orm_1024.ktx2",
+          "bytes": 212897,
+          "source": "textures/Grass001/Grass001_2K-PNG_Roughness.png"
+        },
+        {
+          "map": "color",
+          "size": 2048,
+          "file": "textures/grass/grass_color_2048.ktx2",
+          "bytes": 953978,
+          "source": "textures/Grass001/Grass001_2K-PNG_Color.png"
+        },
+        {
+          "map": "normal",
+          "size": 2048,
+          "file": "textures/grass/grass_normal_2048.ktx2",
+          "bytes": 5164265,
+          "source": "textures/Grass001/Grass001_2K-PNG_NormalGL.png"
+        },
+        {
+          "map": "orm",
+          "size": 2048,
+          "file": "textures/grass/grass_orm_2048.ktx2",
+          "bytes": 859784,
+          "source": "textures/Grass001/Grass001_2K-PNG_Roughness.png"
+        }
+      ]
+    }
+  },
+  "models": [
+    {
+      "name": "cone",
+      "file": "models/cone.glb",
+      "bytes": 4296,
+      "generated": true
+    }
+  ],
+  "libs": [
+    {
+      "file": "libs/basis/basis_transcoder.js",
+      "bytes": 57529
+    },
+    {
+      "file": "libs/basis/basis_transcoder.wasm",
+      "bytes": 527333
+    }
+  ]
+}

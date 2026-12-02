@@ -95,13 +95,13 @@ function signTexture(kind: SignKind, back: boolean): THREE.CanvasTexture {
   return texture;
 }
 
-export function addSign(scene: THREE.Scene, sign: WorldSign): void {
+export function addSign(scene: THREE.Object3D, sign: WorldSign): void {
   const { width: w, height: h } = sign;
   const grp = new THREE.Group();
   const poleHeight = POLE_CLEARANCE + h;
-  put(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, poleHeight, 8), lam(0x7d8388)), 0, poleHeight / 2, 0, grp);
+  put(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, poleHeight, 8), lam(0x7d8388, 0.5, 0.6)), 0, poleHeight / 2, 0, grp);
   const face = (back: boolean): THREE.Mesh =>
-    new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: signTexture(sign.kind, back), transparent: true }));
+    new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: signTexture(sign.kind, back), alphaTest: 0.5, roughness: 0.6, metalness: 0 }));
   put(face(false), 0, POLE_CLEARANCE + h / 2, 0.06, grp);
   const rear = put(face(true), 0, POLE_CLEARANCE + h / 2, -0.06, grp);
   rear.rotation.y = Math.PI;

@@ -1,6 +1,7 @@
 import { TUNING_SECTIONS, TUNING_SPEC, applyTuning, defaultTuning, type ParamSpec, type Tuning } from '../config/tuning';
 import { MS_TO_KMH } from '../sim/math';
 import type { SimState } from '../sim/types';
+import { gearLabel } from '../sim/vehicle';
 import { el } from './dom';
 import type { InputTelemetry } from './input';
 import { keyboardSteeringTiming } from './steeringTiming';
@@ -36,6 +37,9 @@ export class DebugPanel {
   private readonly telemetry = el('pre', 'debugTelemetry');
   private readonly timing = el('p', 'debugTiming');
   private readonly status = el('span', 'debugStatus');
+  private readonly bench = el('pre', 'debugTelemetry debugBench');
+  /** Set by the app: runs each quality preset in turn and reports the frame rate. */
+  onBenchmark: () => void = () => {};
   private readonly refreshers: (() => void)[] = [];
   private frames: { at: number; ms: number }[] = [];
   private lastFpsUpdate = 0;
@@ -45,6 +49,7 @@ export class DebugPanel {
     private readonly tuning: Tuning,
     /** Called after any value changes, so other UI (the menu's mouse mode) can follow. */
     private readonly onChange: () => void,
+    private readonly gpuName: string,
   ) {
     this.root.hidden = true;
     this.root.setAttribute('aria-label', 'Debug panel');
@@ -68,7 +73,7 @@ export class DebugPanel {
   }
 
   /** Call once per rendered frame with the real frame time. */
-  frame(now: number, frameMs: number, sim: SimState, input: InputTelemetry): void {
+  frame(now: number, frameMs: number, sim: SimState, input: InputTelemetry, draw: { calls: number; triangles: number }): void {
     this.frames.push({ at: now, ms: frameMs });
     while (this.frames.length > 0 && now - (this.frames[0]?.at ?? now) > WORST_WINDOW_MS) this.frames.shift();
     if (this.root.hidden || now - this.lastFpsUpdate < 250) return;
@@ -83,11 +88,13 @@ export class DebugPanel {
     const c = sim.car;
     const deg = (c.steerAngle * 180) / Math.PI;
     this.telemetry.textContent = [
-      `speed   ${(c.v * MS_TO_KMH).toFixed(1)} km/h    gear ${c.gear === 1 ? `D${c.gearNum}` : 'R'}    rpm ${c.rpm.toFixed(0)}`,
+      `speed   ${(c.v * MS_TO_KMH).toFixed(1)} km/h    gear ${gearLabel(c)}    rpm ${c.rpm.toFixed(0)}`,
       `wheels  ${deg.toFixed(1)}°  (${(c.steer * 100).toFixed(0)}% of lock)`,
       `accel   ${c.ax.toFixed(2)} long    ${c.ay.toFixed(2)} lat   m/s²`,
       `steer in  keys ${input.keyboardSteer.toFixed(2)}  pad ${input.padSteer.toFixed(2)}  mouse ${input.mouseSteer.toFixed(2)}`,
       `gamepad ${input.gamepad}`,
+      `draw    ${draw.calls} calls    ${draw.triangles} triangles`,
+      `gpu     ${this.gpuName}`,
     ].join('\n');
   }
 
@@ -107,15 +114,21 @@ export class DebugPanel {
     const reset = el('button', '', 'Reset to defaults');
     reset.type = 'button';
     reset.addEventListener('click', () => this.reset());
-    buttons.append(copy, reset, this.status);
+    const benchmark = el('button', '', 'Benchmark');
+    benchmark.type = 'button';
+    benchmark.title = 'Measures the frame rate at Low, Medium and High (about 12 seconds), then puts your settings back';
+    benchmark.addEventListener('click', () => this.onBenchmark());
+    buttons.append(copy, reset, benchmark, this.status);
     head.appendChild(buttons);
+    this.bench.hidden = true;
+    head.appendChild(this.bench);
     this.root.appendChild(head);
 
     const specs = TUNING_SPEC as Record<string, Record<string, ParamSpec>>;
     const values = this.tuning as unknown as Record<string, Record<string, number>>;
     for (const { key, title } of TUNING_SECTIONS) {
       const section = el('details', 'debugSection');
-      section.open = key === 'input';
+      section.open = key === 'quality';
       section.appendChild(el('summary', '', title));
       const sectionValues = values[key] ?? {};
       for (const [name, spec] of Object.entries(specs[key] ?? {})) {
@@ -169,6 +182,12 @@ export class DebugPanel {
       row.append(slider, readout);
     }
     return row;
+  }
+
+  /** Show benchmark progress or results under the buttons. */
+  setBenchmark(text: string): void {
+    this.bench.textContent = text;
+    this.bench.hidden = text === '';
   }
 
   /** Remember the current values in this browser. */

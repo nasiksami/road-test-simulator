@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { saskatchewan } from '../src/rules/packs/saskatchewan';
-import { createSim, makeRng, startSim, step, FIXED_DT, type SimState } from '../src/sim';
+import { createSim, makeRng, startSim, step, toggleGear, FIXED_DT, type SimState } from '../src/sim';
 import { phase0World } from '../src/world';
 import { runDrive } from './drivers';
 
@@ -28,11 +28,15 @@ describe('determinism', () => {
   });
 
   it('a drive replays exactly from seed + input log', () => {
-    // The flat-out driver has no signal presses, so its input log is the whole drive.
+    // The flat-out driver never signals, so its input log plus its gear key presses are the whole drive.
     const original = runDrive(2, 'flatOut');
     const replay = createSim({ seed: 2, world: phase0World, rules: saskatchewan });
     startSim(replay);
-    for (const inp of original.inputs) step(replay, inp, FIXED_DT);
+    original.inputs.forEach((inp, i) => {
+      if (original.gearPresses.includes(i)) toggleGear(replay);
+      step(replay, inp, FIXED_DT);
+    });
+    expect(original.gearPresses).toHaveLength(1);
     expect(snapshot(replay)).toEqual(snapshot(original.sim));
   });
 

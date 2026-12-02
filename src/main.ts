@@ -1,12 +1,15 @@
 import './ui/styles.css';
+import { CUSTOM, HIGH, applyPreset, matchingPreset, parsePreset, type PresetIndex } from './config/quality';
 import { MOUSE_STEER } from './config/tuning';
-import { View } from './render/view';
+import { BOOKMARK_SEED, findBookmark, type Bookmark } from './render/bookmarks';
+import { View, type ViewOptions } from './render/view';
 import { saskatchewan } from './rules/packs/saskatchewan';
-import { FIXED_DT, MS_TO_KMH, createSim, endSim, setSignal, startSim, step, toggleGear, type SimState } from './sim';
+import { FIXED_DT, MS_TO_KMH, NO_INPUT, createSim, endSim, setSignal, startSim, step, toggleGear, type SimState } from './sim';
 import { DebugPanel, loadTuning } from './ui/debugPanel';
 import { byId } from './ui/dom';
 import { Hud } from './ui/hud';
 import { InputReader, type Action } from './ui/input';
+import { QualityControl } from './ui/qualityControl';
 import { hideScoreSheet, showScoreSheet } from './ui/scoreSheet';
 import { phase0World } from './world';
 
@@ -16,7 +19,7 @@ import { phase0World } from './world';
 declare global {
   interface Window {
     /** Read-only handle for the Playwright scripted drive. Not an API. */
-    __rts?: { readonly sim: SimState };
+    __rts?: { readonly sim: SimState; readonly draw: { calls: number; triangles: number }; readonly quality: Readonly<Record<string, number>> };
   }
 }
 
@@ -35,6 +38,12 @@ function pickSeed(): number {
   return (Date.now() % 100000) + 1;
 }
 
+/** `?shot=3` shows a screenshot bookmark: a frozen, repeatable scene with no menu or HUD. */
+function bookmarkFromUrl(): Bookmark | undefined {
+  const id = Number(new URLSearchParams(window.location.search).get('shot'));
+  return Number.isInteger(id) ? findBookmark(id) : undefined;
+}
+
 function showLoadError(message: string): void {
   const box = byId('loadError');
   box.textContent = message;
@@ -42,18 +51,69 @@ function showLoadError(message: string): void {
   startBtn.disabled = true;
 }
 
-function boot(): void {
+async function boot(): Promise<void> {
+  // One tuning object for the whole session: the sim reads it every tick, the debug panel edits it.
+  const tuning = loadTuning();
   let view: View;
   try {
-    view = new View(canvas, world);
+    view = new View(canvas, world, tuning);
   } catch (err) {
     console.warn('WebGL failed to start', err);
     showLoadError('This browser could not start WebGL, which the 3D view needs. Try another browser or turn on hardware acceleration.');
     return;
   }
 
-  // One tuning object for the whole session: the sim reads it every tick, the debug panel edits it.
-  const tuning = loadTuning();
+  // Graphics quality: `?quality=low|medium|high` forces a preset; screenshots are always taken on High unless told
+  // otherwise; on a first visit the preset is chosen from the graphics card and then checked against real frames.
+  const urlPreset = parsePreset(new URLSearchParams(window.location.search).get('quality'));
+  const forced: PresetIndex | undefined = urlPreset ?? (bookmarkFromUrl() ? HIGH : undefined);
+  const ui: { debug?: DebugPanel } = {};
+  const qualitySelect = byId<HTMLSelectElement>('quality');
+  let qualitySeen = '';
+  const showQuality = (): void => {
+    qualitySeen = JSON.stringify(tuning.quality);
+    qualitySelect.value = String(tuning.quality.preset);
+    ui.debug?.refresh();
+    ui.debug?.save();
+  };
+  const qualityControl = new QualityControl({
+    quality: tuning.quality,
+    gpuName: view.gpuName(),
+    forced,
+    onChange: showQuality,
+    report: (text) => ui.debug?.setBenchmark(text),
+  });
+  /** A quality value was changed by hand, in the menu or the panel. */
+  const qualityEdited = (): void => {
+    const q = tuning.quality;
+    if (JSON.stringify(q) === qualitySeen) return;
+    const before = JSON.parse(qualitySeen) as typeof q;
+    // Picking a preset sets every feature; changing a feature makes the preset whatever now matches.
+    if (q.preset !== before.preset && q.preset !== CUSTOM) applyPreset(q, q.preset as PresetIndex);
+    else q.preset = matchingPreset(q);
+    qualityControl.userChanged();
+    showQuality();
+  };
+
+  // Everything the scene needs is fetched before the Start button unlocks, with one progress bar.
+  const loading = byId('loading');
+  const loadProgress = byId<HTMLProgressElement>('loadProgress');
+  const loadLabel = byId('loadLabel');
+  startBtn.disabled = true;
+  loading.hidden = false;
+  try {
+    await view.load((fraction) => {
+      loadProgress.value = fraction;
+      loadLabel.textContent = `Loading sky, textures and models: ${Math.round(fraction * 100)}%`;
+    });
+  } catch (err) {
+    console.error('Asset loading failed', err);
+    showLoadError('The game could not load its sky, textures or models. Check your connection and reload the page.');
+    return;
+  }
+  loading.hidden = true;
+  startBtn.disabled = false;
+
   let sim = createSim({ seed: 1, world, rules, tuning });
   let chase = false;
   const hud = new Hud();
@@ -70,11 +130,18 @@ function boot(): void {
     mouseMode.value = String(tuning.input.mouseMode);
     if (tuning.input.mouseMode !== MOUSE_STEER) releaseMouse();
   };
-  const debug = new DebugPanel(stage, tuning, syncMouseMode);
+  const panel = new DebugPanel(stage, tuning, () => { syncMouseMode(); qualityEdited(); }, view.gpuName());
+  panel.onBenchmark = () => qualityControl.startBenchmark();
+  ui.debug = panel;
+  showQuality();
+  qualitySelect.addEventListener('change', () => {
+    tuning.quality.preset = Number(qualitySelect.value);
+    qualityEdited();
+  });
   mouseMode.addEventListener('change', () => {
     tuning.input.mouseMode = Number(mouseMode.value);
-    debug.refresh();
-    debug.save();
+    panel.refresh();
+    panel.save();
   });
   syncMouseMode();
 
@@ -88,7 +155,7 @@ function boot(): void {
       else if (action === 'signalRight') setSignal(sim, 1);
       else if (action === 'toggleGear') toggleGear(sim);
       else if (action === 'toggleCamera') chase = !chase;
-      else if (action === 'toggleDebug') debug.toggle();
+      else if (action === 'toggleDebug') panel.toggle();
       else if (action === 'restart' && sim.phase !== 'ready') begin();
     },
   });
@@ -125,7 +192,39 @@ function boot(): void {
   new ResizeObserver(resize).observe(stage);
   resize();
 
-  window.__rts = { get sim() { return sim; } };
+  window.__rts = { get sim() { return sim; }, get draw() { return view.stats(); }, quality: tuning.quality };
+
+  const bookmark = bookmarkFromUrl();
+  if (bookmark) {
+    showBookmark(bookmark);
+    return;
+  }
+
+  /** Build a bookmark's frozen scene and keep drawing it. Sets data-shot="ready" on <body> once drawn. */
+  function showBookmark(b: Bookmark): void {
+    byId('startCard').hidden = true;
+    const hold = { ...NO_INPUT, brake: 1 };
+    sim = createSim({ seed: BOOKMARK_SEED, world, rules, tuning });
+    startSim(sim);
+    for (let i = 0; i < b.preRollTicks; i++) step(sim, hold, FIXED_DT);
+    Object.assign(sim.car, { x: b.car.x, z: b.car.z, h: b.car.h, v: 0, vy: 0, r: 0 });
+    for (let i = 0; i < b.settleTicks; i++) step(sim, hold, FIXED_DT);
+
+    const options: ViewOptions = typeof b.camera === 'string'
+      ? { chase: b.camera === 'chase' }
+      : { chase: false, fixed: b.camera };
+    let frames = 0;
+    let previous = performance.now();
+    const draw = (now: number): void => {
+      const frameMs = now - previous;
+      previous = now;
+      view.draw(sim, options, 0);
+      panel.frame(now, frameMs, sim, input.telemetry, view.stats());
+      if (++frames === 10) document.body.dataset.shot = 'ready';
+      requestAnimationFrame(draw);
+    };
+    requestAnimationFrame(draw);
+  }
 
   let acc = 0;
   let last = performance.now();
@@ -146,10 +245,11 @@ function boot(): void {
     }
     hud.update(sim, dt);
     view.draw(sim, { chase }, dt);
-    debug.frame(now, frameMs, sim, input.telemetry);
+    qualityControl.frame(frameMs);
+    panel.frame(now, frameMs, sim, input.telemetry, view.stats());
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 }
 
-boot();
+void boot();

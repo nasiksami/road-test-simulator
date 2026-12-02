@@ -1,0 +1,19 @@
+{
+  "file": "kloofendal_48d_partly_cloudy_puresky_2k.hdr",
+  "width": 2048,
+  "height": 1024,
+  "sun": {
+    "direction": [
+      0.55424,
+      0.74186,
+      0.37744
+    ],
+    "elevationDeg": 47.89,
+    "peakLuminance": 72558.8
+  },
+  "horizon": [
+    0.4348,
+    0.467,
+    0.5656
+  ]
+}

@@ -1,26 +1,29 @@
 import * as THREE from 'three';
 import type { World } from '../world/types';
-import { box, flat, lam, paint, put, sceneryRng } from './helpers';
+import { box, flat, lam, mergeStatic, paint, put, sceneryRng } from './helpers';
 import { addSign } from './signs';
+import { setWorldUvs, surfaceMaterial } from './surfaces';
 
 /* The static placeholder scene from the Phase 0 prototype: ground, two crossing roads, markings,
    signs, box houses, ball trees and a box school. Road geometry and signs come from the world data;
    the decoration (houses, trees, school) is a fixed layout that M2 replaces. */
 
-const SIDEWALK = 0xb9bdc0;
 const HOUSE_COLORS = [0xd9cbb0, 0xc7b299, 0xb8c4c9, 0xd6d1c4, 0xa9b7a1, 0xc9a98a];
 
-function buildRoads(scene: THREE.Scene, world: World): void {
+function buildRoads(scene: THREE.Object3D, world: World): void {
   const L = world.road.legLength, H = world.road.halfWidth;
-  flat(scene, 700, 700, lam(0x6f9a58), 0, 0, -0.05);
-  const asphalt = lam(0x3b3e43);
+  // Road, sidewalk and ground use the three textured surface materials (see surfaces.ts).
+  flat(scene, 4000, 4000, surfaceMaterial('grass'), 0, 0, -0.05);
+  const asphalt = surfaceMaterial('asphalt');
+  const slab = (w: number, d: number, x: number, z: number): THREE.Mesh =>
+    put(new THREE.Mesh(new THREE.BoxGeometry(w, 0.14, d), surfaceMaterial('concrete')), x, 0.07, z, scene);
   flat(scene, H * 2, L * 2, asphalt, 0, 0, 0);
   flat(scene, L * 2, H * 2, asphalt, 0, 0, 0.004);
 
   // Sidewalks in the four quadrants.
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    put(box(2, 0.14, L - H, SIDEWALK), sx * (H + 1), 0.07, sz * (H + (L - H) / 2), scene);
-    put(box(L - H - 2, 0.14, 2, SIDEWALK), sx * (H + 2 + (L - H - 2) / 2), 0.07, sz * (H + 1), scene);
+    slab(2, L - H, sx * (H + 1), sz * (H + (L - H) / 2));
+    slab(L - H - 2, 2, sx * (H + 2 + (L - H - 2) / 2), sz * (H + 1));
   }
 
   const yellow = paint(0xf2c230), white = paint(0xf4f4f0);
@@ -36,23 +39,23 @@ function buildRoads(scene: THREE.Scene, world: World): void {
   for (const z of [cw.nearZ - 0.5, cw.farZ, -(cw.nearZ - 0.5), -cw.farZ]) flat(scene, H * 2, 0.2, white, 0, z, 0.03);
 }
 
-function buildPullOverMarker(scene: THREE.Scene, world: World): void {
+function buildPullOverMarker(scene: THREE.Object3D, world: World): void {
   const { nearZ, farZ } = world.pullOver;
   const mid = (nearZ + farZ) / 2;
-  const tint = new THREE.MeshBasicMaterial({ color: 0x2fbf71, transparent: true, opacity: 0.38 });
+  const tint = new THREE.MeshStandardMaterial({ color: 0x2fbf71, transparent: true, opacity: 0.38, roughness: 0.8 });
   flat(scene, 2.6, nearZ - farZ, tint, 2.2, mid, 0.035);
   put(box(0.12, 3.2, 0.12, 0x1f8f55), 4.4, 1.6, mid, scene);
   put(box(0.9, 0.55, 0.06, 0x2fbf71), 4.9, 2.9, mid, scene);
 }
 
-function buildDecoration(scene: THREE.Scene, world: World): void {
+function buildDecoration(scene: THREE.Object3D, world: World): void {
   const L = world.road.legLength;
   const zone = world.schoolZone;
   const rnd = sceneryRng(20261202);
   const trunkGeo = new THREE.CylinderGeometry(0.18, 0.24, 2.4, 6);
   const leafGeo = new THREE.SphereGeometry(1.7, 8, 6);
   const trunkMat = lam(0x6b4a2f);
-  const leafMats = [lam(0x3f7d3a), lam(0x4d8c45), lam(0x356b33)];
+  const leafMats = [lam(0x4a8a44), lam(0x5a9a50), lam(0x427a3e)];
 
   const tree = (x: number, z: number): void => {
     put(new THREE.Mesh(trunkGeo, trunkMat), x, 1.2, z, scene);
@@ -90,9 +93,17 @@ function buildDecoration(scene: THREE.Scene, world: World): void {
   put(box(1.6, 0.9, 0.05, 0xc4161c), -8.7, 8.4, schoolZ + 23, scene);
 }
 
-export function buildScenery(scene: THREE.Scene, world: World): void {
-  buildRoads(scene, world);
-  for (const sign of world.signs) addSign(scene, sign);
-  buildPullOverMarker(scene, world);
-  buildDecoration(scene, world);
+/** Build the whole static scene, merged so it costs one draw call per material. */
+export function buildScenery(world: World): THREE.Group {
+  const parts = new THREE.Group();
+  buildRoads(parts, world);
+  for (const sign of world.signs) addSign(parts, sign);
+  buildPullOverMarker(parts, world);
+  buildDecoration(parts, world);
+  const merged = mergeStatic(parts);
+  // Textured surfaces tile by world position, so their texture coordinates are set after merging.
+  merged.traverse((o) => {
+    if (o instanceof THREE.Mesh && (o.material as THREE.Material).userData.surface) setWorldUvs(o.geometry as THREE.BufferGeometry);
+  });
+  return merged;
 }

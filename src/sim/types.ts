@@ -36,6 +36,8 @@ export interface Car {
   steerAngle: number;
   /** 1 = drive, -1 = reverse */
   gear: Direction;
+  /** True while the selector is in Park: the engine runs but the car is held and does not creep. */
+  park: boolean;
   /** Current forward gear, 1 to 4. */
   gearNum: number;
   rpm: number;
@@ -118,6 +120,8 @@ export interface SimState {
   /** Current speed limit in km/h (display and speed detector). */
   limit: number;
   car: Car;
+  /** Brake pedal position on the last tick, 0 to 1. Leaving Park needs the brake held. */
+  brake: number;
   /** -1 left, 0 off, 1 right */
   signal: -1 | 0 | 1;
   sigHeading: number;
