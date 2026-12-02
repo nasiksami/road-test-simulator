@@ -1,9 +1,12 @@
 # Status
 
-Last updated: 2026-12-02 (end of the M0 session)
+Last updated: 2026-12-02 (M0 closed)
 
 ## Current milestone
-**M0 Scaffold: complete, waiting for the user's check.** Next is M1 Driving feel. Do not start it until the user says so.
+**M0 Scaffold: done.** The user confirmed on 2026-12-02 that it works on their machine. `m0-scaffold` is merged into `master`.
+
+**Next: M1 Driving feel**, on branch `m1-driving-feel`. Not started. Wait for the user's go-ahead (prompt 1 in
+`docs/PROMPTS.md`) before writing M1 code.
 
 ## SGI score sheet
 **NOT CONFIRMED.** Every point value and the pass threshold (9) in `src/rules/packs/saskatchewan.ts` are placeholders
@@ -38,8 +41,9 @@ carried over from the Phase 0 prototype. The pack is flagged `placeholder: true`
 - Production build: about 557 KB before gzip (budget: 15 MB).
 
 ## What is broken or unfinished
-- **`m0-scaffold` is not merged.** The starter kit is on `master`; all M0 work is on `m0-scaffold`, waiting for the
-  user's check. Remote: https://github.com/nasiksami/road-test-simulator (private).
+- **M0 work is not on GitHub yet.** Remote: https://github.com/nasiksami/road-test-simulator (private). Only the
+  starter-kit commit has been pushed. Pushing anything that contains `.github/workflows/deploy.yml` is rejected until
+  the GitHub sign-in is given the `workflow` scope (`gh auth refresh -h github.com -s workflow`).
 - **Node and `gh` are not on PATH in already-open terminals.** Node 26.14.0 and GitHub CLI were installed with winget
   during this session. Restart VS Code (or the terminal) before running `npm` or `gh` commands.
 - **GitHub Pages workflow is untested.** It only deploys from `master`/`main`, and Pages on a private repository needs a
@@ -57,12 +61,8 @@ carried over from the Phase 0 prototype. The pack is flagged `placeholder: true`
 - Vite warns that the JS chunk is over 500 kB (Three.js). Harmless for now.
 
 ## What the user needs to test
-1. Restart VS Code, then run `npm run dev` and open the printed URL.
-2. Drive the route once properly and once badly. Check the score sheet matches what you did.
-3. Confirm it looks and behaves like the Phase 0 prototype (it should: same physics numbers, same rules).
-   Driving feel is unchanged on purpose; M1 is where it gets fixed.
-4. Watch for stutter on your laptop and say if there is any.
-5. Run `npm run check` and `npm run e2e` yourself and look at `artifacts/`.
+Nothing outstanding for M0. The user ran `npm run check`, `npm run dev` and `npm run e2e` and confirmed M0 works.
+Still worth reporting if noticed: any stutter while driving (frame rate has not been measured).
 
 ## Open inputs needed from the user
 - A real SGI Class 5 score sheet (error categories, point values, automatic fails).
