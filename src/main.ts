@@ -1,8 +1,9 @@
 import './ui/styles.css';
 import { MOUSE_STEER } from './config/tuning';
-import { View } from './render/view';
+import { BOOKMARK_SEED, findBookmark, type Bookmark } from './render/bookmarks';
+import { View, type ViewOptions } from './render/view';
 import { saskatchewan } from './rules/packs/saskatchewan';
-import { FIXED_DT, MS_TO_KMH, createSim, endSim, setSignal, startSim, step, toggleGear, type SimState } from './sim';
+import { FIXED_DT, MS_TO_KMH, NO_INPUT, createSim, endSim, setSignal, startSim, step, toggleGear, type SimState } from './sim';
 import { DebugPanel, loadTuning } from './ui/debugPanel';
 import { byId } from './ui/dom';
 import { Hud } from './ui/hud';
@@ -33,6 +34,12 @@ function pickSeed(): number {
   const fromUrl = Number(new URLSearchParams(window.location.search).get('seed'));
   if (Number.isInteger(fromUrl) && fromUrl > 0) return fromUrl;
   return (Date.now() % 100000) + 1;
+}
+
+/** `?shot=3` shows a screenshot bookmark: a frozen, repeatable scene with no menu or HUD. */
+function bookmarkFromUrl(): Bookmark | undefined {
+  const id = Number(new URLSearchParams(window.location.search).get('shot'));
+  return Number.isInteger(id) ? findBookmark(id) : undefined;
 }
 
 function showLoadError(message: string): void {
@@ -126,6 +133,38 @@ function boot(): void {
   resize();
 
   window.__rts = { get sim() { return sim; } };
+
+  const bookmark = bookmarkFromUrl();
+  if (bookmark) {
+    showBookmark(bookmark);
+    return;
+  }
+
+  /** Build a bookmark's frozen scene and keep drawing it. Sets data-shot="ready" on <body> once drawn. */
+  function showBookmark(b: Bookmark): void {
+    byId('startCard').hidden = true;
+    const hold = { ...NO_INPUT, brake: 1 };
+    sim = createSim({ seed: BOOKMARK_SEED, world, rules, tuning });
+    startSim(sim);
+    for (let i = 0; i < b.preRollTicks; i++) step(sim, hold, FIXED_DT);
+    Object.assign(sim.car, { x: b.car.x, z: b.car.z, h: b.car.h, v: 0, vy: 0, r: 0 });
+    for (let i = 0; i < b.settleTicks; i++) step(sim, hold, FIXED_DT);
+
+    const options: ViewOptions = typeof b.camera === 'string'
+      ? { chase: b.camera === 'chase' }
+      : { chase: false, fixed: b.camera };
+    let frames = 0;
+    let previous = performance.now();
+    const draw = (now: number): void => {
+      const frameMs = now - previous;
+      previous = now;
+      view.draw(sim, options, 0);
+      debug.frame(now, frameMs, sim, input.telemetry);
+      if (++frames === 10) document.body.dataset.shot = 'ready';
+      requestAnimationFrame(draw);
+    };
+    requestAnimationFrame(draw);
+  }
 
   let acc = 0;
   let last = performance.now();

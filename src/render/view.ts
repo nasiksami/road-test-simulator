@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { SimState } from '../sim/types';
 import type { World } from '../world/types';
 import { AI_COLORS, PLAYER_COLOR, makeCar, makePedestrian, type CarMesh } from './actors';
+import type { Vec3 } from './bookmarks';
 import { buildScenery } from './scenery';
 
 /* Draws the sim state. Reads it, never changes it. */
@@ -9,16 +10,19 @@ import { buildScenery } from './scenery';
 const SKY = 0xa9cde6;
 const SHOULDER_CHECK_YAW = 1.95;   // rad the camera swings for a shoulder check
 const LOOK_EASE = 10;              // 1/s
+const DEFAULT_FOV = 68;
 
 export interface ViewOptions {
   /** Third-person camera behind the car, not the driver's seat. */
   chase: boolean;
+  /** A fixed camera that overrides both game cameras (screenshot bookmarks). */
+  fixed?: { position: Vec3; lookAt: Vec3; fov: number };
 }
 
 export class View {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
-  private readonly camera = new THREE.PerspectiveCamera(68, 1, 0.2, 700);
+  private readonly camera = new THREE.PerspectiveCamera(DEFAULT_FOV, 1, 0.2, 700);
   private readonly player: CarMesh;
   private readonly pedestrian = makePedestrian();
   private readonly aiMeshes = new Map<number, CarMesh>();
@@ -61,7 +65,7 @@ export class View {
     const c = sim.car;
     this.player.group.position.set(c.x, 0, c.z);
     this.player.group.rotation.y = -c.h;
-    this.player.cabin.visible = options.chase;
+    this.player.cabin.visible = options.chase || options.fixed !== undefined;
 
     this.syncTraffic(sim);
 
@@ -75,16 +79,29 @@ export class View {
     const fX = Math.sin(c.h), fZ = -Math.cos(c.h), rX = Math.cos(c.h), rZ = Math.sin(c.h);
     const target = sim.phase === 'driving' ? -sim.look * SHOULDER_CHECK_YAW : 0;
     this.lookYaw += (target - this.lookYaw) * Math.min(1, dt * LOOK_EASE);
-    if (options.chase) {
+    if (options.fixed) {
+      const { position, lookAt, fov } = options.fixed;
+      this.setFov(fov);
+      this.camera.position.set(...position);
+      this.camera.lookAt(...lookAt);
+    } else if (options.chase) {
+      this.setFov(DEFAULT_FOV);
       this.camera.position.set(c.x - fX * 8.5, 3.8, c.z - fZ * 8.5);
       this.camera.rotation.set(-0.2, -c.h + this.lookYaw * 0.5, 0);
     } else {
+      this.setFov(DEFAULT_FOV);
       // Driver's seat: left of centre, just behind the middle of the car.
       this.camera.position.set(c.x - rX * 0.38 - fX * 0.15, 1.2, c.z - rZ * 0.38 - fZ * 0.15);
       this.camera.rotation.set(-0.05, -c.h + this.lookYaw, 0);
     }
 
     this.renderer.render(this.scene, this.camera);
+  }
+
+  private setFov(fov: number): void {
+    if (this.camera.fov === fov) return;
+    this.camera.fov = fov;
+    this.camera.updateProjectionMatrix();
   }
 
   private syncTraffic(sim: SimState): void {

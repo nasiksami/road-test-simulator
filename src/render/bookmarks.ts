@@ -1,0 +1,76 @@
+/* The five fixed camera bookmarks used for before/after screenshots (docs/shots/).
+   Pure data: the page builds each one from `?shot=<id>`, and the e2e suite photographs them.
+   Every bookmark uses seed 1 and a fixed number of sim ticks, so the same shot is repeatable.
+
+   Do not move a bookmark casually: before/after comparisons across milestones depend on them. */
+
+export type Vec3 = readonly [x: number, y: number, z: number];
+
+export interface Bookmark {
+  id: number;
+  /** File name stem, e.g. docs/shots/r1/1-drivers-seat-after.png */
+  name: string;
+  title: string;
+  /** Where the player's car sits (metres, heading in radians: 0 = north). */
+  car: { x: number; z: number; h: number };
+  /** 'cockpit' and 'chase' use the game's own cameras; otherwise a fixed camera. */
+  camera: 'cockpit' | 'chase' | { position: Vec3; lookAt: Vec3; fov: number };
+  /** Sim ticks to run with the car held at the start, so traffic is in a known place. */
+  preRollTicks: number;
+  /** Sim ticks to run after the car is placed, e.g. to let the pedestrian step out. */
+  settleTicks: number;
+}
+
+export const BOOKMARK_SEED = 1;
+
+export const BOOKMARKS: readonly Bookmark[] = [
+  {
+    id: 1,
+    name: '1-drivers-seat',
+    title: "Driver's seat at the start curb",
+    car: { x: 2.4, z: 120, h: 0 },
+    camera: 'cockpit',
+    preRollTicks: 60,
+    settleTicks: 0,
+  },
+  {
+    id: 2,
+    name: '2-chase-stop-sign',
+    title: 'Chase view approaching the stop sign',
+    car: { x: 1.75, z: 30, h: 0 },
+    camera: 'chase',
+    preRollTicks: 900,
+    settleTicks: 200,
+  },
+  {
+    id: 3,
+    name: '3-intersection-corner',
+    title: 'Raised corner view of the intersection with cross traffic',
+    car: { x: 1.75, z: 12, h: 0 },
+    camera: { position: [15, 9, 18], lookAt: [0, 0.5, -1], fov: 55 },
+    preRollTicks: 1680,
+    settleTicks: 0,
+  },
+  {
+    id: 4,
+    name: '4-school-zone',
+    title: 'Street level in the school zone, facing the school and sign',
+    car: { x: 1.75, z: -52, h: 0 },
+    camera: { position: [0.6, 1.5, -29], lookAt: [-9, 2.6, -70], fov: 60 },
+    preRollTicks: 60,
+    settleTicks: 0,
+  },
+  {
+    id: 5,
+    name: '5-car-three-quarter',
+    title: 'Low three-quarter view of the car at the pull-over marker',
+    car: { x: 2.45, z: -135, h: 0 },
+    camera: { position: [-2.6, 1.0, -141.5], lookAt: [2.2, 0.75, -134.8], fov: 50 },
+    preRollTicks: 60,
+    settleTicks: 0,
+  },
+];
+
+export function findBookmark(id: number): Bookmark | undefined {
+  return BOOKMARKS.find((b) => b.id === id);
+}
