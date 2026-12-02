@@ -48,7 +48,7 @@ async function packOrm(set, src, size) {
 
 // Colour and the packed image compress small (ETC1S). Normal maps show ETC1S blockiness as lumpy
 // lighting, so they use the higher-quality UASTC with a Zstandard wrapper.
-const ENCODE = {
+export const ENCODE = {
   color: ['--format', 'R8G8B8_SRGB', '--assign-tf', 'srgb', '--encode', 'basis-lz', '--qlevel', '220', '--clevel', '4'],
   orm: ['--format', 'R8G8B8_UNORM', '--assign-tf', 'linear', '--encode', 'basis-lz', '--qlevel', '170', '--clevel', '4'],
   normal: ['--format', 'R8G8B8_UNORM', '--assign-tf', 'linear', '--encode', 'uastc', '--uastc-quality', '2',

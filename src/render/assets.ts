@@ -14,7 +14,8 @@ export interface Manifest {
   textureSizes: number[];
   hdris: (FileEntry & { info: string })[];
   textures: Record<string, { tileMetres: number; files: TextureFile[] }>;
-  models: (FileEntry & { name: string })[];
+  /** `size` is the texture size inside the file; models without textures have one file and no size. */
+  models: (FileEntry & { name: string; size?: number })[];
   libs: FileEntry[];
 }
 
@@ -135,15 +136,25 @@ export class Assets {
     return { color, normal, orm, tileMetres: this.list.textures[name]?.tileMetres ?? 2 };
   }
 
-  modelBytes(name: string): number {
-    return this.list.models.find((m) => m.name === name)?.bytes ?? 0;
+  private modelEntry(name: string, textureSize?: number): Manifest['models'][number] | undefined {
+    return this.list.models.find((m) => m.name === name && (m.size === undefined || m.size === textureSize));
   }
 
-  /** A model from public/assets/models, as its scene graph. */
-  async model(name: string, onProgress: (fraction: number) => void = () => {}): Promise<THREE.Group> {
-    const entry = this.list.models.find((m) => m.name === name);
-    if (!entry) throw new Error(`No model "${name}" in the asset list`);
+  modelBytes(name: string, textureSize?: number): number {
+    return this.modelEntry(name, textureSize)?.bytes ?? 0;
+  }
+
+  /** A model from public/assets/models, as its scene graph. Models with textures exist once per texture size. */
+  async model(name: string, onProgress: (fraction: number) => void = () => {}, textureSize?: number): Promise<THREE.Group> {
+    const entry = this.modelEntry(name, textureSize);
+    if (!entry) throw new Error(`No model "${name}" in the asset list${textureSize ? ` at ${textureSize} px` : ''}`);
     const gltf = await this.gltf.loadAsync(assetUrl(entry.file), track(onProgress));
+    const anisotropy = Math.min(4, this.maxAnisotropy);
+    gltf.scene.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      const material = o.material as THREE.MeshStandardMaterial;
+      for (const map of [material.map, material.roughnessMap, material.aoMap]) if (map) map.anisotropy = anisotropy;
+    });
     onProgress(1);
     return gltf.scene;
   }

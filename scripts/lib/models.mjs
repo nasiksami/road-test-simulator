@@ -1,13 +1,19 @@
-// Models: every .glb / .gltf in assets-src/models is cleaned up and written as a Meshopt-compressed .glb.
-// Until real models arrive (R2, R5) the pipeline is proven with one generated model, a traffic cone,
-// which goes through exactly the same steps.
+// Models, written as Meshopt-compressed .glb files.
+// - A traffic cone generated here, which proved the pipeline before real models arrived.
+// - Downloaded models listed under MODELS in assets.config.mjs. Each is rebuilt into a flat list of named parts
+//   (body, wheel_fl, steering_wheel, ...) facing the game's way, with its textures resized and compressed to KTX2
+//   inside the file. One file is written per texture size, so each quality preset downloads only its own.
 
-import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
-import { basename, extname, join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Document, NodeIO } from '@gltf-transform/core';
-import { EXTMeshoptCompression, KHRMeshQuantization, KHRTextureBasisu } from '@gltf-transform/extensions';
-import { dedup, meshopt, prune, weld } from '@gltf-transform/functions';
+import { ALL_EXTENSIONS, KHRTextureBasisu } from '@gltf-transform/extensions';
+import { dedup, getBounds, joinPrimitives, listTextureSlots, meshopt, prune, transformMesh, weld } from '@gltf-transform/functions';
 import { MeshoptEncoder } from 'meshoptimizer';
+import sharp from 'sharp';
+import { ENCODE } from './textures.mjs';
 
 const ORANGE = [0.9, 0.22, 0.03], WHITE = [0.9, 0.9, 0.88], RUBBER = [0.04, 0.04, 0.045];
 
@@ -56,31 +62,156 @@ function generatedCone() {
   return doc;
 }
 
-/** Build every model. Returns manifest entries: { name, file, bytes, generated }. */
-export async function buildModels({ src, out }) {
-  await MeshoptEncoder.ready;
-  const io = new NodeIO()
-    .registerExtensions([EXTMeshoptCompression, KHRMeshQuantization, KHRTextureBasisu])
-    .registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
-  const dir = join(out, 'models');
-  mkdirSync(dir, { recursive: true });
+// Column-major 4x4 matrices, as glTF stores them.
+const multiply = (a, b) => {
+  const out = new Array(16).fill(0);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) out[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k];
+  return out;
+};
+const translation = (x, y, z) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
+/** Turns about the vertical that bring a model's nose to -z (the game's "ahead" for a heading of 0). */
+const FACE_FORWARD = {
+  '-z': translation(0, 0, 0),
+  '+z': [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1],
+  '+x': [0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1],
+  '-x': [0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 0, 1],
+};
 
-  const jobs = [{ name: 'cone', document: generatedCone(), generated: true }];
-  const from = join(src, 'models');
-  if (existsSync(from)) {
-    for (const file of readdirSync(from).filter((f) => ['.glb', '.gltf'].includes(extname(f).toLowerCase()))) {
-      jobs.push({ name: basename(file, extname(file)), document: await io.read(join(from, file)), generated: false });
-    }
+/** Rebuild a downloaded model as named parts under the scene root. Each part is an empty node (the handle the
+    game moves) holding one child node with the part's mesh, one primitive per material. */
+function rebuildAsParts(doc, name, spec) {
+  const root = doc.getRoot();
+  const scene = root.getDefaultScene() ?? root.listScenes()[0];
+  const turn = FACE_FORWARD[spec.front];
+  if (!turn) throw new Error(`${name}: unknown "front" ${spec.front}`);
+
+  // Find which named source node each mesh hangs under.
+  const sources = new Map();
+  scene.traverse((node) => {
+    if (!node.getMesh()) return;
+    // The outermost prefixed node is the part; the mesh node under it repeats the prefix with the material name added.
+    let owner = null;
+    for (let n = node; n; n = n.getParentNode()) if (n.getName().startsWith(spec.prefix)) owner = n;
+    if (!owner) throw new Error(`${name}: mesh "${node.getName()}" is not under a "${spec.prefix}" node`);
+    const key = owner.getName().slice(spec.prefix.length);
+    sources.set(key, [...(sources.get(key) ?? []), node]);
+  });
+  const wanted = new Set([...spec.drop, ...Object.values(spec.parts).flatMap((p) => p.nodes)]);
+  for (const key of sources.keys()) {
+    if (!wanted.has(key)) throw new Error(`${name}: source node "${key}" is not listed under parts or drop`);
   }
 
+  for (const material of root.listMaterials()) {
+    const renamed = spec.materials[material.getName()];
+    if (renamed) material.setName(renamed);
+    // The specular-colour add-on brings three more textures for a difference nobody would see on this car.
+    material.getExtension('KHR_materials_specular')?.dispose();
+  }
+  root.listExtensionsUsed().find((e) => e.extensionName === 'KHR_materials_specular')?.dispose();
+
+  const built = [];
+  for (const [partName, part] of Object.entries(spec.parts)) {
+    // Bake every source mesh into the game's axes, then group the pieces by material.
+    const byMaterial = new Map();
+    for (const key of part.nodes) {
+      const nodes = sources.get(key);
+      if (!nodes) throw new Error(`${name}: no source node "${key}" for part "${partName}"`);
+      for (const node of nodes) {
+        const mesh = node.getMesh().clone();
+        // Each mesh needs vertex data of its own before it is moved: clone() shares the buffers.
+        for (const primitive of mesh.listPrimitives()) {
+          for (const semantic of primitive.listSemantics()) primitive.setAttribute(semantic, primitive.getAttribute(semantic).clone());
+          if (primitive.getIndices()) primitive.setIndices(primitive.getIndices().clone());
+        }
+        transformMesh(mesh, multiply(turn, node.getWorldMatrix()));
+        for (const primitive of mesh.listPrimitives()) {
+          let material = primitive.getMaterial();
+          if (part.material) {
+            material = root.listMaterials().find((m) => m.getName() === part.material) ??
+              material.clone().setName(part.material).setBaseColorTexture(null);
+            primitive.setMaterial(material);
+          }
+          byMaterial.set(material, [...(byMaterial.get(material) ?? []), primitive]);
+        }
+      }
+    }
+    const merged = doc.createMesh(partName);
+    for (const primitives of byMaterial.values()) {
+      merged.addPrimitive(primitives.length === 1 ? primitives[0] : joinPrimitives(primitives));
+    }
+    const holder = doc.createNode(`${partName}_mesh`).setMesh(merged);
+    const handle = doc.createNode(partName).addChild(holder);
+    built.push({ handle, merged, pivot: part.pivot === true });
+  }
+
+  // Replace the original scene graph with the parts.
+  for (const child of scene.listChildren()) scene.removeChild(child);
+  for (const { handle, merged, pivot } of built) {
+    scene.addChild(handle);
+    if (!pivot) continue;
+    const { min, max } = getBounds(handle);
+    const centre = [0, 1, 2].map((i) => (min[i] + max[i]) / 2);
+    transformMesh(merged, translation(-centre[0], -centre[1], -centre[2]));
+    handle.setTranslation(centre);
+  }
+}
+
+/** Resize every texture to at most `size` pixels a side and compress it to KTX2 inside the document. */
+async function compressTextures(doc, size, ktx) {
+  doc.createExtension(KHRTextureBasisu).setRequired(true);
+  let index = 0;
+  for (const texture of doc.getRoot().listTextures()) {
+    const slots = listTextureSlots(texture);
+    const kind = slots.some((slot) => /baseColor|emissive/i.test(slot)) ? 'color' : 'orm';
+    const meta = await sharp(texture.getImage()).metadata();
+    const side = Math.min(size, Math.max(meta.width, meta.height));
+    const stem = join(tmpdir(), `rts-model-${process.pid}-${index++}`);
+    await sharp(texture.getImage()).resize(side, side, { kernel: 'lanczos3', fit: 'fill' }).removeAlpha().toColourspace('srgb')
+      .png().toFile(`${stem}.png`);
+    execFileSync(ktx, ['create', ...ENCODE[kind], '--generate-mipmap', `${stem}.png`, `${stem}.ktx2`], { stdio: ['ignore', 'ignore', 'inherit'] });
+    texture.setImage(readFileSync(`${stem}.ktx2`)).setMimeType('image/ktx2');
+    rmSync(`${stem}.png`);
+    rmSync(`${stem}.ktx2`);
+  }
+}
+
+const newerThanAll = (target, sources) => existsSync(target) && sources.every((s) => statSync(target).mtimeMs >= statSync(s).mtimeMs);
+
+/** Build every model. Returns manifest entries: { name, file, bytes, generated?, size?, source? }.
+    A downloaded model is rebuilt only when its source, these scripts or the config are newer than the output. */
+export async function buildModels({ src, out, ktx, models, sizes, force, previous = [] }) {
+  await MeshoptEncoder.ready;
+  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
+  mkdirSync(join(out, 'models'), { recursive: true });
+  const compress = () => [dedup(), weld(), prune(), meshopt({ encoder: MeshoptEncoder, level: 'medium' })];
   const entries = [];
-  for (const { name, document, generated } of jobs) {
-    await document.transform(dedup(), weld(), prune(), meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
-    const file = `models/${name}.glb`;
-    await io.write(join(out, file), document);
-    const bytes = statSync(join(out, file)).size;
-    console.log(`model    ${name.padEnd(9)} ${(bytes / 1e3).toFixed(1)} kB${generated ? '  (generated)' : ''}`);
-    entries.push({ name, file, bytes, generated });
+
+  const cone = generatedCone();
+  await cone.transform(...compress());
+  await io.write(join(out, 'models/cone.glb'), cone);
+  entries.push({ name: 'cone', file: 'models/cone.glb', bytes: statSync(join(out, 'models/cone.glb')).size, generated: true });
+  console.log(`model    cone      ${(entries[0].bytes / 1e3).toFixed(1)} kB  (generated)`);
+
+  const scripts = ['scripts/lib/models.mjs', 'scripts/lib/textures.mjs', 'scripts/assets.config.mjs'];
+  for (const [name, spec] of Object.entries(models)) {
+    const source = join(src, spec.source);
+    if (!existsSync(source)) throw new Error(`Missing ${source}. ASSETS.md says where to download it (it needs a login).`);
+    for (const size of sizes) {
+      const file = `models/${name}_${size}.glb`;
+      const target = join(out, file);
+      const known = previous.some((e) => e.file === file && e.source === spec.source);
+      if (force || !known || !newerThanAll(target, [source, ...scripts])) {
+        const doc = await io.read(source);
+        rebuildAsParts(doc, name, spec);
+        await doc.transform(dedup(), prune());   // drops the left-out parts' textures before any are compressed
+        await compressTextures(doc, size, ktx);
+        await doc.transform(...compress());
+        await io.write(target, doc);
+      }
+      const bytes = statSync(target).size;
+      console.log(`model    ${name.padEnd(9)} ${String(size).padStart(4)} px  ${(bytes / 1e6).toFixed(2)} MB`);
+      entries.push({ name, size, file, bytes, source: spec.source });
+    }
   }
   return entries;
 }

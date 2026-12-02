@@ -144,6 +144,20 @@ export const TUNING_SPEC = {
     bloomThreshold: p(1.6, 0, 8, 0.1, '', 'Bloom starts at brightness'),
     bloomRadius: p(0.4, 0, 1, 0.05, '', 'Bloom spread'),
   },
+  car: {
+    // --- the player's car (R2). Looks only: none of this changes how the car drives.
+    paintHue: p(355, 0, 360, 1, '°', 'Paint hue (0 red, 120 green, 240 blue)'),
+    paintSaturation: p(0.8, 0, 1, 0.01, '', 'Paint saturation (0 = white, grey or black)'),
+    paintLightness: p(0.3, 0.02, 0.95, 0.01, '', 'Paint lightness'),
+    paintRoughness: p(0.3, 0.05, 1, 0.01, '', 'Paint roughness under the clear coat'),
+    clearcoat: p(1, 0, 1, 0.05, '', 'Clear coat strength'),
+    clearcoatRoughness: p(0.04, 0, 0.5, 0.01, '', 'Clear coat roughness'),
+    glassOpacity: p(0.45, 0, 1, 0.01, '', 'Window tint seen from outside'),
+    glassOpacityInside: p(0.08, 0, 1, 0.01, '', "Window tint seen from the driver's seat"),
+    bodyRollDeg: p(0.5, 0, 2, 0.05, '° per m/s²', 'Body roll in corners'),
+    bodyPitchDeg: p(0.3, 0, 2, 0.05, '° per m/s²', 'Body pitch when braking or accelerating'),
+    bodyEase: p(6, 1, 20, 0.5, '1/s', 'Body lean: how quickly it follows'),
+  },
   quality: {
     // Picking a preset sets the rows below it. Changing a row by hand switches the preset to Custom.
     // The values here are the High preset; src/config/quality.ts holds all three.
@@ -165,11 +179,13 @@ type Values<S> = { -readonly [K in keyof S]: number };
 export type VehicleTuning = Values<typeof TUNING_SPEC.vehicle>;
 export type InputTuning = Values<typeof TUNING_SPEC.input>;
 export type RenderTuning = Values<typeof TUNING_SPEC.render>;
+export type CarTuning = Values<typeof TUNING_SPEC.car>;
 export type QualityTuning = Values<typeof TUNING_SPEC.quality>;
 export interface Tuning {
   vehicle: VehicleTuning;
   input: InputTuning;
   render: RenderTuning;
+  car: CarTuning;
   quality: QualityTuning;
 }
 
@@ -178,6 +194,7 @@ export const TUNING_SECTIONS: { key: TuningSection; title: string }[] = [
   { key: 'input', title: 'Input' },
   { key: 'quality', title: 'Quality' },
   { key: 'render', title: 'Lighting, shadows and effects' },
+  { key: 'car', title: 'Car paint, glass and body lean' },
 ];
 
 /** A fresh, independent copy of the starting values. */

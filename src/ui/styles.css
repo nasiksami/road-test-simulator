@@ -136,3 +136,9 @@ td.clean { color: var(--go); font-weight: 600; }
   .card h1 { font-size: 1.5rem; }
 }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+
+/* Credits: collapsed under the start button; CC BY assets must be credited in the game. */
+.credits { flex: 1 1 100%; }
+.credits summary { cursor: pointer; }
+.credits p { margin: 0.4rem 0 0; }
+.credits a { color: inherit; }

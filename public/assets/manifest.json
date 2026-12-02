@@ -228,6 +228,27 @@
       "file": "models/cone.glb",
       "bytes": 4296,
       "generated": true
+    },
+    {
+      "name": "car",
+      "size": 512,
+      "file": "models/car_512.glb",
+      "bytes": 600472,
+      "source": "models/kiri_86/scene.gltf"
+    },
+    {
+      "name": "car",
+      "size": 1024,
+      "file": "models/car_1024.glb",
+      "bytes": 1229292,
+      "source": "models/kiri_86/scene.gltf"
+    },
+    {
+      "name": "car",
+      "size": 2048,
+      "file": "models/car_2048.glb",
+      "bytes": 2717248,
+      "source": "models/kiri_86/scene.gltf"
     }
   ],
   "libs": [

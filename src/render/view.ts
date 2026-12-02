@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import { SHADOW_MAP_SIZES, type QualityTuning, type RenderTuning, type Tuning } from '../config/tuning';
+import { SHADOW_MAP_SIZES, type CarTuning, type QualityTuning, type RenderTuning, type Tuning } from '../config/tuning';
 import type { SimState } from '../sim/types';
 import type { World } from '../world/types';
-import { AI_COLORS, PLAYER_COLOR, makeCar, makePedestrian, type CarMesh } from './actors';
+import { AI_COLORS, makeCar, makePedestrian } from './actors';
 import { Assets, Progress } from './assets';
 import type { Vec3 } from './bookmarks';
+import { PlayerCar } from './car';
 import { Environment, HDRI_SIZES } from './environment';
 import { PostFx } from './postfx';
 import { buildScenery } from './scenery';
@@ -16,6 +17,9 @@ import { Surfaces } from './surfaces';
 const SHOULDER_CHECK_YAW = 1.95;   // rad the camera swings for a shoulder check
 const LOOK_EASE = 10;              // 1/s
 const DEFAULT_FOV = 68;
+/** Driver's eye in the car's own frame (m): left of centre, behind the car's middle, above the road.
+    Provisional: R2 stage (b) sets the eye point properly against the dashboard and mirrors. */
+const EYE = { left: 0.33, back: 0.2, up: 1.08 };
 
 export interface ViewOptions {
   /** Third-person camera behind the car, not the driver's seat. */
@@ -37,10 +41,13 @@ export class View {
   private readonly shadows: Shadows;
   private readonly post: PostFx;
   private readonly focus = new THREE.Vector3();
-  private readonly player: CarMesh;
+  private readonly player = new PlayerCar();
+  /** Texture size the car model was last asked for, or -1 before the first load. */
+  private carSize = -1;
   private readonly pedestrian = makePedestrian();
-  private readonly aiMeshes = new Map<number, CarMesh>();
+  private readonly aiMeshes = new Map<number, THREE.Group>();
   private readonly render: RenderTuning;
+  private readonly car: CarTuning;
   private readonly quality: QualityTuning;
   private lookYaw = 0;
   private width = 1;
@@ -52,6 +59,7 @@ export class View {
   /** Throws if WebGL cannot be started. */
   constructor(canvas: HTMLCanvasElement, private readonly world: World, tuning: Tuning) {
     this.render = tuning.render;
+    this.car = tuning.car;
     this.quality = tuning.quality;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 
@@ -70,7 +78,6 @@ export class View {
     this.post = new PostFx(this.renderer, this.scene, this.camera, this.environment.overlay);
 
     this.scene.add(buildScenery(world));
-    this.player = makeCar(PLAYER_COLOR, world);
     this.scene.add(this.player.group, this.pedestrian);
     this.shadows.register(this.scene);
     this.applyQuality();
@@ -83,13 +90,26 @@ export class View {
     this.textureSizes = manifest.textureSizes;
     this.skySize = this.quality.skySize;
     this.textureSize = this.quality.textureSize;
+    const carSize = this.textureSizes[this.textureSize];
     const progress = new Progress(onProgress);
     await Promise.all([
       this.environment.load(this.skySize, progress.item(this.assets.skyBytes(HDRI_SIZES[this.skySize] ?? '2k'))),
       this.surfaces.load(this.textureSize, this.textureSizes, progress),
       this.addCones(progress.item(this.assets.modelBytes('cone'))),
+      this.loadCar(this.textureSize, progress.item(this.assets.modelBytes('car', carSize))),
     ]);
     onProgress(1);
+  }
+
+  /** Load the player's car with textures at one of the manifest's sizes. Safe to call again with another size:
+      the newest request wins and the old model is freed. */
+  private async loadCar(sizeIndex: number, onProgress?: (fraction: number) => void): Promise<void> {
+    this.carSize = sizeIndex;
+    const model = await this.assets.model('car', onProgress, this.textureSizes[sizeIndex]);
+    if (sizeIndex !== this.carSize) return;   // a newer request overtook this one
+    this.shadows.forget(this.player.group);
+    this.player.setModel(model);
+    this.shadows.register(this.player.group);
   }
 
   /** Two traffic cones marking the ends of the pull-over zone. They are the asset pipeline's test model:
@@ -135,7 +155,7 @@ export class View {
   /** Clear per-test visuals when a new test starts: camera easing and traffic meshes. */
   reset(): void {
     this.lookYaw = 0;
-    for (const mesh of this.aiMeshes.values()) this.scene.remove(mesh.group);
+    for (const mesh of this.aiMeshes.values()) this.scene.remove(mesh);
     this.aiMeshes.clear();
   }
 
@@ -160,6 +180,7 @@ export class View {
     if (this.textureSize !== -1 && q.textureSize !== this.textureSize) {
       this.textureSize = q.textureSize;
       this.surfaces.load(q.textureSize, this.textureSizes).catch((err: unknown) => console.warn('Texture reload failed', err));
+      this.loadCar(q.textureSize).catch((err: unknown) => console.warn('Car reload failed', err));
     }
   }
 
@@ -168,7 +189,8 @@ export class View {
     const c = sim.car;
     this.player.group.position.set(c.x, 0, c.z);
     this.player.group.rotation.y = -c.h;
-    this.player.cabin.visible = options.chase || options.fixed !== undefined;
+    const inside = !options.chase && options.fixed === undefined;
+    this.player.update(c, sim.t, dt, this.car, inside);
 
     this.syncTraffic(sim);
 
@@ -193,8 +215,7 @@ export class View {
       this.camera.rotation.set(-0.2, -c.h + this.lookYaw * 0.5, 0);
     } else {
       this.setFov(DEFAULT_FOV);
-      // Driver's seat: left of centre, just behind the middle of the car.
-      this.camera.position.set(c.x - rX * 0.38 - fX * 0.15, 1.2, c.z - rZ * 0.38 - fZ * 0.15);
+      this.camera.position.set(c.x - rX * EYE.left - fX * EYE.back, EYE.up, c.z - rZ * EYE.left - fZ * EYE.back);
       this.camera.rotation.set(-0.05, -c.h + this.lookYaw, 0);
     }
 
@@ -221,17 +242,17 @@ export class View {
       let mesh = this.aiMeshes.get(o.id);
       if (!mesh) {
         mesh = makeCar(AI_COLORS[o.hue % AI_COLORS.length] ?? AI_COLORS[0]!, this.world);
-        mesh.group.rotation.y = (-o.dir * Math.PI) / 2;
-        this.shadows.register(mesh.group);
-        this.scene.add(mesh.group);
+        mesh.rotation.y = (-o.dir * Math.PI) / 2;
+        this.shadows.register(mesh);
+        this.scene.add(mesh);
         this.aiMeshes.set(o.id, mesh);
       }
-      mesh.group.position.set(o.x, 0, o.z);
+      mesh.position.set(o.x, 0, o.z);
       live.add(o.id);
     }
     for (const [id, mesh] of this.aiMeshes) {
       if (!live.has(id)) {
-        this.scene.remove(mesh.group);
+        this.scene.remove(mesh);
         this.aiMeshes.delete(id);
       }
     }

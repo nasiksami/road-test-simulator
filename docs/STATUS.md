@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-02 (R1 accepted and merged; R2 started on branch `r2-car` with the car model shortlist)
+Last updated: 2026-12-02 (R2 stage (a) built on branch `r2-car`: the real car's exterior. Waiting for the user to judge it.)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -11,7 +11,7 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | M0 Scaffold | Vite, TypeScript, Vitest, Playwright, rule logic, score sheet | Done. Confirmed by the user, merged. |
 | M1 stage A | Dynamic vehicle model, eased keyboard / mouse / gamepad input, F1 tuning panel | Built and merged. **No playtest notes received yet.** |
 | R1 Rendering foundation | PBR pipeline, HDRI sky, cascaded shadows, post-processing, quality presets, asset pipeline, five camera bookmarks | Done. Accepted by the user and merged. **Frame rate on the reference machine still not reported.** |
-| R2 The car | Real car model, wheels, interior, lights, three mirrors | **In progress.** Branch `r2-car`. Shortlist of free models given to the user; waiting for the choice and the download. |
+| R2 The car | Real car model, wheels, interior, lights, three mirrors | **In progress.** Branch `r2-car`. Stage (a) exterior built, waiting for the user's verdict. Stages (b) interior, (c) lights, (d) mirrors not started. |
 | R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | Not started |
 | R4 Sound | Engine loops by rpm and load, tyres, wind, indicator, horn, ambience | Not started |
 | R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | Not started |
@@ -19,7 +19,7 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | R7 Atmosphere | Time of day, night, rain, snow, grip by conditions | Not started |
 | Later | Rules and score sheet v2 with replay, Saskatoon slice from OpenStreetMap, parking | Not started |
 
-Do not build R2 code until the user has picked and downloaded a car model.
+R2 is built in four stages with a stop after each. Do not start stage (b) until the user has judged stage (a).
 
 ## R1: what was built
 - **Stage 1, bookmarks.** Five fixed camera bookmarks in `src/render/bookmarks.ts` (`?shot=1` to `?shot=5`).
@@ -87,7 +87,71 @@ Still short of the quality bar in `docs/SPEC.md`, plainly:
 - I cannot see temporal problems in still pictures: shadow shimmer while driving, cascade seams, texture crawl.
   The user has to look for those.
 
-## R2: car model shortlist (2026-12-02, waiting for the user)
+## R2 stage (a): exterior (2026-12-02, waiting for the user's verdict)
+**Model: Kiri '86 by Daniel Zhabotinsky, CC BY 4.0.** The user downloaded four candidates; all four licences were
+checked against Sketchfab's record and the `license.txt` in each download and are recorded in `ASSETS.md`.
+`kiri_86/` and `kiri-86/` are the same download twice; `kiri_86/` is used.
+
+What the download turned out to be:
+- **Left-hand drive.** No mirroring needed.
+- 20,314 triangles, 4.32 m long, 1.76 m wide, 1.32 m tall: within 10 cm of the sim's car (4.4 x 1.8 m), so the
+  collision size is unchanged.
+- Separate in the file: four wheels, steering wheel, interior, five glass panes, headlights, brake lights, reverse
+  lights, indicators (all four in one mesh; stage (c) splits them left and right).
+- **No instrument faces.** The interior texture is plain dark trim. Speedometer and tachometer dials and needles will
+  be made here in stage (b).
+- **Removed:** the badge sheet (invented makers, but several imitate real logos) and both number plates (US state
+  names). The car has no plate at the moment.
+
+What was built:
+- **Pipeline** (`scripts/lib/models.mjs`, `MODELS` in `scripts/assets.config.mjs`): a downloaded model is rebuilt
+  into named parts as data (which source nodes make which part, which get their own pivot, what to drop), turned to
+  face the game's forward, textures compressed to KTX2 inside the file, one file per texture size
+  (`car_512.glb` 0.6 MB, `car_1024.glb` 1.2 MB, `car_2048.glb` 2.7 MB).
+- **Game** (`src/render/car.ts`): front wheels steer with the sim's road-wheel angle, all four spin with distance
+  travelled (sim time, so they stop when the sim is paused), the body pitches and rolls with the sim's acceleration
+  about axle height while the wheels stay on the road. Changing the texture quality reloads the car at that size.
+- **Paint:** the model's clear-coat material, colour set from sliders. **Glass:** dark tint from outside (0.45),
+  nearly clear from the driver's seat (0.08).
+- **F1 panel, new section "Car paint, glass and body lean":** paint hue 355, saturation 0.8, lightness 0.3,
+  roughness 0.3, clear coat 1.0 with roughness 0.04; window tint outside 0.45 and inside 0.08; body roll 0.5 and pitch
+  0.3 degrees per m/s² (about 2.7 degrees in a hard corner, 2.4 under full braking), follow rate 6 per second.
+- **Credits** in the start menu (required by CC BY).
+- Traffic cars are still boxes (R6). The driver's eye point moved to sit behind the model's steering wheel
+  (0.33 m left, 0.2 m back, 1.08 m up); that is provisional until stage (b).
+
+### Measured after stage (a)
+| What | Low | Medium | High | Budget |
+| --- | --- | --- | --- | --- |
+| Assets downloaded on first load | 3.7 MB | 11.6 MB | 25.7 MB | 25 / 60 / 60 MB |
+| Draw calls, five bookmarks | not measured | not measured | 207 to 275 (was 191 to 259) | under 300 on High |
+| Frame rate | **not measured: the user must read it from the F1 panel** | | | |
+
+The car is 14 meshes. Only the painted body and underbody cast shadows; wheels, lamps, glass and interior do not,
+which is what keeps it inside the draw budget. **The margin is thin (275 of 300 with three traffic cars in view)** and
+stages (c) and (d) add lamps and mirrors, so something will have to give then: fewer cascades for small objects, or
+merging the lamp parts.
+
+### My critique of the stage (a) shots (`docs/shots/r2a/`)
+Better than "before": the player's car is a recognisable sedan with real proportions, wheels with rims and tyres,
+window glass you can see seats through, and a shadow that matches its shape. Bookmark 5 no longer looks like a toy.
+Short of the quality bar, plainly:
+- **The paint does not look like clear coat yet.** It reads as satin red with one hot spot on the bonnet. There is
+  little for it to reflect (a sky and flat boxes), and the body has no normal map, so panels are flat-shaded facets
+  in places. It may improve with R5 scenery; it may also need a reflection boost. Your call on colour.
+- **The driver's seat (bookmark 1) is a black silhouette.** The dashboard, pillars and wheel are there but almost
+  unlit, and the interior texture is very dark. The pillars are thick and the roof line is low. This is stage (b)'s
+  job (lighting the cabin, eye point, gauges), but it is the weakest picture of the five right now.
+- **Tail lamps look washed out, pale pink, in the chase view** (bookmark 2): the clear lens over them catches the sky.
+  Stage (c).
+- **No number plate**, front or rear, and a blank recess where the rear one was.
+- **The wheels do not cast their own shadow**, so from low angles the gap under the sills is lit a little too evenly.
+- **Brake calipers are part of the wheel mesh and spin with it.** Not visible at a glance; wrong if you look.
+- **It is a 1986 car at 20k triangles.** Wheel arches and the grille are angular up close.
+- I cannot judge motion from stills: wheel spin direction and speed, steering angle against the road, how the body
+  lean feels, or whether glass sorting flickers when the camera moves. The user has to look.
+
+## R2: car model shortlist (2026-12-02, superseded by the section above)
 Searched Sketchfab for downloadable CC0 / CC BY cars with interiors under 150k triangles. No CC0 car with an interior
 turned up; all five are CC BY 4.0 (credit line needed in ASSETS.md and the in-game credits). Facts are from each model's
 page; **part separation and the driver's side cannot be confirmed until a file is downloaded** (login needed).
@@ -100,8 +164,7 @@ page; **part separation and the driver's side cannot be confirmed until a file i
 | 4 | Low-Poly Sedan car | scailman | 6,348 | Separate wheels, steering wheel and lights confirmed, but untextured and toy-like. |
 | 5 | Generic USA/EU Station wagon | Anserkon | 18,481 | Untextured, basic interior, and openly a debadged real design. Last resort. |
 
-Next: the user downloads #1 as glTF into `assets-src/models/kiri86/`; then inspect it (parts, driver's side, badges,
-glass) before building stage (a).
+Outcome: the user downloaded #1, #2, #3 and #5. #1 is in use.
 
 ## Start in Park (done this session, by the user's decision)
 The car begins in P with the engine running and does not move or creep. Hold the brake and press the gear key (X) to
@@ -161,7 +224,12 @@ calls blank. Headless e2e readings are software rendering and mean nothing (5 to
   into `tools/ktx/` inside the project, which is git-ignored. `npm run assets` looks there first, then on PATH.
   A fresh clone needs it installed again before `npm run assets` can rebuild textures; the game itself does not.
 - **A `?quality=` address-bar override is saved** like any other settings change, so it stays after the visit.
-- **Cockpit view hides the car's cabin box, so its shadow loses the roof** in that view. Goes away with the R2 car.
+- **The car model must be downloaded by hand on a fresh clone** (Sketchfab login) before `npm run assets` can rebuild
+  it. The built files in `public/assets/models/` are committed, so the game itself does not need it.
+- **Driver's seat view is very dark inside the cabin** until R2 stage (b).
+- **The scripted drive takes about 1.6 minutes in headless software rendering** with the real car (its time limit
+  was raised from 60 s to 240 s). That says the car costs more to draw than the box did; what it costs on Low on real
+  integrated graphics is unmeasured.
 - **Texture tile sizes for concrete and grass are my choice** (their sources state no real-world size).
 - **High's textures are 17 MB for three materials.** Fine against the 60 MB budget now, but R5 adds many more
   materials; normal maps (UASTC) are the bulk and are the first thing to squeeze.
@@ -179,6 +247,8 @@ calls blank. Headless e2e readings are software rendering and mean nothing (5 to
 None open. See `docs/BLOCKERS.md`.
 
 ## What the user needs to do
+0. **Judge R2 stage (a)** (list in the session summary): drive in the chase view (V), watch the wheels and the body,
+   try the paint and glass sliders in the F1 panel's new car section. Paste "Copy values" if you change any.
 1. Run `npm run dev`, press F1. Report the GPU line, and the fps and draw calls while driving on High.
 2. Press **Benchmark** (car stopped, window at the size you play at) and paste the three lines it prints.
 3. Judge R1 against the list in the session summary: brightness and contrast now that shadows and textures are in,
@@ -186,7 +256,8 @@ None open. See `docs/BLOCKERS.md`.
 4. Still useful: M1 stage A driving-feel notes, especially keyboard steering.
 
 ## Open inputs needed from the user
-- R1 verdict and frame rates on the reference machine; then the go-ahead for R2.
+- R2 stage (a) verdict, then the go-ahead for stage (b) (interior).
+- Frame rates on the reference machine (F1 panel and Benchmark), now with the real car.
 - M1 stage A playtest notes and tuning values.
 - A real SGI Class 5 score sheet (error categories, point values, automatic fails).
 - Which Saskatoon area to model.

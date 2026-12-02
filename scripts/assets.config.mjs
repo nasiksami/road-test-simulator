@@ -53,6 +53,48 @@ export const HDRIS = {
   })),
 };
 
+/** Downloaded models (the user fetches these: Sketchfab needs a login; ASSETS.md says where and what).
+    Each is rebuilt into named parts so the game can move them, and written once per texture size.
+    - `front`: which way the model's nose points in its own file. The game wants the nose along -z.
+    - `prefix`: stripped from the file's node names before they are matched below.
+    - `parts`: output part name -> source nodes. `pivot` moves the part's origin to its own centre, so it can
+      spin or turn in place. `material` gives the part its own copy of the source material under that name, without its
+      colour texture (the game sets the look, e.g. window glass).
+    - `materials`: source material name -> the name the game looks up.
+    - `drop`: source nodes left out. */
+export const MODELS = {
+  car: {
+    source: 'models/kiri_86/scene.gltf',
+    front: '+x',
+    prefix: 'kiri86_',
+    parts: {
+      body: { nodes: ['Body', 'Hood', 'Trunk_door', 'Bumper_front', 'Bumper_rear', 'Bottom', 'Bumper_Front_Inner',
+        'bumper_rear_inner', 'Trunk_door_inner', 'Suspension_front', 'Headlights_Glass', 'Taillights_Glass'] },
+      glass: { nodes: ['Windshield', 'Rear_window', 'Body_Glass', 'Glass_Driver', 'Glass_Passenger'], material: 'glass' },
+      interior: { nodes: ['Interior'] },
+      steering_wheel: { nodes: ['Steering_Wheel'], pivot: true },
+      lamp_head: { nodes: ['Headlights'] },
+      lamp_signal: { nodes: ['Blinkers'] },
+      lamp_reverse: { nodes: ['Reverse'] },
+      lamp_brake: { nodes: ['Brakelights001'] },
+      wheel_fl: { nodes: ['Wheel_FL'], pivot: true },
+      wheel_fr: { nodes: ['Wheel_FR'], pivot: true },
+      wheel_rl: { nodes: ['Wheel_RL'], pivot: true },
+      wheel_rr: { nodes: ['Wheel_RR'], pivot: true },
+    },
+    materials: {
+      kiri86_Bodymat: 'paint',
+      UCB_BOTTOM_GT: 'underbody',
+      UCB_Lights_and_Glass_Transperent: 'lamp_glass',
+      UCB_Interior_Trim: 'interior',
+      UCB_Lights_and_Glass: 'lamps',
+      RB1c_Tire_1k: 'tyre',
+    },
+    // The badge sheet imitates real makers' logos and the plates carry US state names: neither is shipped.
+    drop: ['Body_Badges', 'Numberplates_Rear', 'Numberplates_Front'],
+  },
+};
+
 /** First-load size limits from CLAUDE.md, in megabytes. The build fails if a preset goes over. */
 export const BUDGET_MB = { low: 25, medium: 60, high: 60 };
 

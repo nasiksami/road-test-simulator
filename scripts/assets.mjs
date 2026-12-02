@@ -4,8 +4,8 @@
 //
 //   assets-src/hdri/*.hdr          ->  hdri/*.hdr plus <name>.json with the sun's direction and the horizon colour
 //   texture sets in the config     ->  textures/<name>/<name>_{color,normal,orm}_{512,1024,2048}.ktx2
-//   a generated cone, and any
-//   assets-src/models/*.glb|gltf   ->  models/<name>.glb (Meshopt compression)
+//   a generated cone               ->  models/cone.glb (Meshopt compression)
+//   models in the config           ->  models/<name>_{512,1024,2048}.glb (named parts, KTX2 textures inside, Meshopt)
 //   Three.js's Basis transcoder    ->  libs/basis/ (the game decodes KTX2 with it; nothing is fetched from elsewhere)
 //   everything                     ->  manifest.json, which the game's loader reads first
 //
@@ -14,7 +14,7 @@
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { BUDGET_MB, HDRIS, PRESET_LOADS, TEXTURES, TEXTURE_SIZES } from './assets.config.mjs';
+import { BUDGET_MB, HDRIS, MODELS, PRESET_LOADS, TEXTURES, TEXTURE_SIZES } from './assets.config.mjs';
 import { buildModels } from './lib/models.mjs';
 import { buildTextureSet, findKtx } from './lib/textures.mjs';
 
@@ -173,7 +173,8 @@ function checkBudget(manifest) {
   for (const [preset, load] of Object.entries(PRESET_LOADS)) {
     const sky = manifest.hdris.find((h) => h.file.includes(`_${load.sky}.hdr`))?.bytes ?? 0;
     const textures = Object.values(manifest.textures).flatMap((t) => t.files).filter((f) => f.size === load.textureSize);
-    const bytes = sky + [...textures, ...manifest.models, ...manifest.libs].reduce((sum, f) => sum + f.bytes, 0);
+    const models = manifest.models.filter((m) => m.size === undefined || m.size === load.textureSize);
+    const bytes = sky + [...textures, ...models, ...manifest.libs].reduce((sum, f) => sum + f.bytes, 0);
     const mb = bytes / 1e6, limit = BUDGET_MB[preset];
     console.log(`first load, ${preset.padEnd(6)} ${mb.toFixed(1).padStart(5)} MB of assets   (limit ${limit} MB for the whole download)`);
     if (mb > limit) ok = false;
@@ -203,7 +204,9 @@ for (const [name, set] of Object.entries(TEXTURES)) {
   });
   manifest.textures[name] = { tileMetres: set.tileMetres, files };
 }
-manifest.models = await buildModels({ src: SRC, out: OUT });
+manifest.models = await buildModels({
+  src: SRC, out: OUT, ktx, models: MODELS, sizes: TEXTURE_SIZES, force: args.has('--force'), previous: previous.models,
+});
 writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 
 if (!checkBudget(manifest)) {
