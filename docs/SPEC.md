@@ -19,7 +19,9 @@ Each ends with something the user can drive and a short list of things to test.
 ### M0 Scaffold (1 session)
 - Vite + TypeScript + Three.js project, Vitest, Playwright, lint, GitHub Pages deploy.
 - Port `reference/sim.js` into typed modules under `src/sim` and `src/rules`. Port `reference/sim.test-drives.js`
-  to Vitest: the careful driver scores 0 and passes; the rolling-stop driver fails on points; the flat-out driver gets an automatic fail.
+  to Vitest: the careful driver scores 0 and passes; the rolling-stop driver never passes (on seeds 1 to 6 it fails on
+  points on seeds 1, 2, 4 and 6, and by an automatic fail from a collision at the intersection on seeds 3 and 5);
+  the flat-out driver gets an automatic fail for driving through the stop sign.
 - `npm run e2e` boots the page and saves a screenshot.
 - Done when: `npm run check` is green and the old scene renders from the new code.
 
