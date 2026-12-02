@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Road Test Simulator Prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&family=Overpass+Mono:wght@600&display=swap" rel="stylesheet">
+<style>
+  /* Layout idea: the 3D road fills the stage; instrument panels sit on its edges like a dashboard.
+     One visual world (asphalt and road paint), so the page is single-theme by choice. */
+  :root {
+    color-scheme: dark;
+    --asphalt: #16191d;
+    --panel: rgba(20, 24, 29, 0.84);
+    --line: rgba(255, 255, 255, 0.14);
+    --ink: #f3f4f1;
+    --muted: #a9b1b8;
+    --paint: #f2c230;      /* centre-line yellow: the accent */
+    --stop: #e0433a;       /* semantic: error / fail */
+    --go: #37c47a;         /* semantic: pass */
+    --display: "Overpass", "Helvetica Neue", Arial, sans-serif;
+    --mono: "Overpass Mono", ui-monospace, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--asphalt); color: var(--ink); font-family: var(--display); font-size: 16px; line-height: 1.45; }
+  [hidden] { display: none !important; }
+  #stage { position: relative; height: 100%; min-height: 460px; overflow: hidden; background: #a9cde6; }
+  #view { display: block; width: 100%; height: 100%; outline: none; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  button:focus-visible, #view:focus-visible { outline: 3px solid var(--paint); outline-offset: 2px; }
+  .eyebrow { font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+
+  /* ---- HUD */
+  #hud { position: absolute; inset: 0; pointer-events: none; }
+  .panel { position: absolute; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; backdrop-filter: blur(6px); }
+  .examiner { top: 16px; left: 16px; max-width: min(430px, calc(100% - 180px)); padding: 10px 14px 12px; border-left: 4px solid var(--paint); }
+  .examiner p { margin: 2px 0 0; font-size: 1.02rem; font-weight: 600; text-wrap: balance; }
+  #tally { top: 16px; right: 16px; padding: 10px 14px; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; pointer-events: auto; }
+  #tally strong { font-family: var(--mono); font-size: 2rem; line-height: 1; font-variant-numeric: tabular-nums; }
+  #tally.overLimit strong { color: var(--stop); }
+  #tally .of { font-size: 0.75rem; color: var(--muted); }
+  #endBtn { margin-top: 8px; background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; font-size: 0.82rem; }
+  #endBtn:hover { border-color: var(--ink); }
+  #toasts { position: absolute; top: 110px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; align-items: center; width: min(520px, calc(100% - 32px)); }
+  .toast { display: flex; gap: 14px; align-items: baseline; justify-content: space-between; width: 100%; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--stop); border-radius: 8px; padding: 9px 14px; font-weight: 600; animation: drop 0.25s ease-out; }
+  .toast strong { font-family: var(--mono); color: var(--stop); white-space: nowrap; }
+  .toast.auto { background: var(--stop); border-color: var(--stop); }
+  .toast.auto strong { color: #fff; }
+  @keyframes drop { from { transform: translateY(-8px); opacity: 0.4; } to { transform: none; opacity: 1; } }
+  #cluster { bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 18px; padding: 10px 20px; }
+  .sig { font-size: 1.5rem; color: rgba(255, 255, 255, 0.18); width: 1.2em; text-align: center; }
+  .sig.on { color: var(--go); text-shadow: 0 0 12px var(--go); }
+  .speed { display: flex; flex-direction: column; align-items: center; min-width: 92px; }
+  .speed strong { font-family: var(--mono); font-size: 2.7rem; line-height: 1; font-variant-numeric: tabular-nums; }
+  .speed span { font-size: 0.75rem; color: var(--muted); letter-spacing: 0.08em; }
+  #cluster.over .speed strong { color: var(--stop); }
+  .limit { background: #fff; color: #111; border: 3px solid #111; border-radius: 6px; padding: 3px 8px 1px; display: flex; flex-direction: column; align-items: center; line-height: 1; }
+  .limit span { font-size: 0.5rem; font-weight: 800; letter-spacing: 0.04em; }
+  .limit strong { font-size: 1.55rem; font-weight: 800; }
+  #gear { font-family: var(--mono); font-size: 1.2rem; border: 1px solid var(--line); border-radius: 6px; padding: 2px 9px; }
+  #lookTag { position: absolute; bottom: 104px; left: 50%; transform: translateX(-50%); background: var(--paint); color: #1b1b1b; font-weight: 800; padding: 4px 12px; border-radius: 999px; font-size: 0.85rem; }
+
+  /* ---- touch controls */
+  #touch { position: absolute; inset: 0; pointer-events: none; }
+  #touch .pad { position: absolute; bottom: 96px; display: grid; gap: 8px; pointer-events: auto; }
+  #touch .left { left: 12px; grid-template-columns: repeat(2, 64px); }
+  #touch .right { right: 12px; grid-template-columns: repeat(2, 64px); }
+  #touch button { height: 56px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); font-weight: 800; font-size: 0.8rem; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #touch button.down { background: var(--paint); color: #1b1b1b; }
+
+  /* ---- cards */
+  .card { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(640px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 24px 26px; backdrop-filter: blur(10px); }
+  .card h1 { margin: 4px 0 6px; font-size: 1.9rem; font-weight: 800; line-height: 1.1; text-wrap: balance; }
+  .card .lede { margin: 0 0 16px; color: var(--muted); max-width: 58ch; }
+  .route { margin: 0 0 18px; padding: 0; list-style: none; display: grid; gap: 6px; counter-reset: leg; }
+  .route li { counter-increment: leg; display: grid; grid-template-columns: 1.9em 1fr; align-items: baseline; }
+  .route li::before { content: counter(leg); font-family: var(--mono); color: var(--paint); }
+  .keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px 18px; margin: 0 0 18px; padding: 14px 0; border-top: 1px dashed var(--line); border-bottom: 1px dashed var(--line); }
+  .keys div { display: flex; justify-content: space-between; gap: 10px; font-size: 0.92rem; }
+  kbd { font-family: var(--mono); font-size: 0.8rem; background: rgba(255, 255, 255, 0.1); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; white-space: nowrap; }
+  .cta { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+  .go { background: var(--paint); color: #1b1b1b; border: 0; border-radius: 8px; padding: 11px 22px; font-weight: 800; font-size: 1.05rem; }
+  .go:hover { filter: brightness(1.08); }
+  .go:disabled { opacity: 0.45; cursor: not-allowed; }
+  .fine { font-size: 0.8rem; color: var(--muted); margin: 0; flex: 1 1 240px; }
+  #loadError { background: var(--stop); color: #fff; border-radius: 8px; padding: 10px 14px; margin: 0 0 14px; font-weight: 600; }
+
+  .head { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; margin-bottom: 6px; }
+  .verdict { font-size: 1.5rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; border: 3px solid currentColor; border-radius: 8px; padding: 4px 14px 2px; transform: rotate(-3deg); }
+  .verdict.pass { color: var(--go); }
+  .verdict.fail { color: var(--stop); }
+  .verdict.open { color: var(--paint); }
+  .stat { display: flex; flex-direction: column; }
+  .stat strong { font-family: var(--mono); font-size: 1.6rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .stat small { color: var(--muted); font-size: 0.75rem; }
+  .sheetWrap { overflow-x: auto; margin: 14px 0 16px; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+  th { text-align: left; font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  td.place { color: var(--muted); white-space: nowrap; }
+  td.num, th.num { text-align: right; font-family: var(--mono); white-space: nowrap; }
+  tr.auto td { color: var(--stop); font-weight: 600; }
+  td.clean { color: var(--go); font-weight: 600; }
+
+  @media (max-width: 560px) {
+    .examiner { max-width: calc(100% - 32px); right: 16px; }
+    #tally { top: auto; bottom: 104px; right: 12px; flex-direction: row; align-items: center; gap: 8px; padding: 6px 10px; }
+    #tally .of, #tally .eyebrow { display: none; }
+    #tally strong { font-size: 1.4rem; }
+    #endBtn { margin: 0; }
+    #toasts { top: 120px; }
+    #cluster { gap: 12px; padding: 8px 12px; }
+    #touch .pad { bottom: 160px; }
+    .card { padding: 18px; }
+    .card h1 { font-size: 1.5rem; }
+  }
+  @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="view" tabindex="0" aria-label="Driving view"></canvas>
+
+  <div id="hud" hidden>
+    <div class="panel examiner">
+      <span class="eyebrow">Examiner</span>
+      <p id="hint"></p>
+    </div>
+    <div class="panel" id="tally">
+      <span class="eyebrow">Demerits</span>
+      <strong id="pts">0</strong>
+      <span class="of">pass at 9 or fewer</span>
+      <button type="button" id="endBtn">End test</button>
+    </div>
+    <div id="toasts" aria-live="polite"></div>
+    <div id="lookTag" hidden></div>
+    <div class="panel" id="cluster">
+      <span class="sig" id="sigL" aria-hidden="true">&#9664;</span>
+      <span id="gear" title="Gear">D</span>
+      <div class="speed"><strong id="kmh">0</strong><span>km/h</span></div>
+      <div class="limit" title="Speed limit"><span>MAXIMUM</span><strong id="lim">50</strong></div>
+      <span class="sig" id="sigR" aria-hidden="true">&#9654;</span>
+    </div>
+  </div>
+
+  <div id="touch" hidden>
+    <div class="pad left">
+      <button type="button" data-key="KeyQ">Look L</button>
+      <button type="button" data-key="KeyE">Look R</button>
+      <button type="button" data-key="KeyZ">Signal L</button>
+      <button type="button" data-key="KeyC">Signal R</button>
+      <button type="button" data-key="KeyA">Steer L</button>
+      <button type="button" data-key="KeyD">Steer R</button>
+    </div>
+    <div class="pad right">
+      <button type="button" data-key="KeyX">D / R</button>
+      <button type="button" data-key="KeyV">Camera</button>
+      <button type="button" data-key="KeyS">Brake</button>
+      <button type="button" data-key="KeyW">Gas</button>
+    </div>
+  </div>
+
+  <section class="card" id="startCard" aria-labelledby="startTitle">
+    <span class="eyebrow">Phase 0 prototype &middot; Route 1</span>
+    <h1 id="startTitle">One stop sign, one school zone, one examiner</h1>
+    <p class="lede">Drive the route the way you would on a road test. Every error is marked, and you see the score sheet at the end.</p>
+    <p id="loadError" hidden></p>
+    <ol class="route">
+      <li>Signal, check your left shoulder, and pull out from the curb.</li>
+      <li>Stop at the stop sign. Yield to the pedestrian and to cross traffic.</li>
+      <li>Hold 30 km/h through the school zone.</li>
+      <li>Signal, check your right shoulder, and pull over at the green marker.</li>
+    </ol>
+    <div class="keys">
+      <div><span>Gas, brake</span><span><kbd>W</kbd> <kbd>S</kbd></span></div>
+      <div><span>Steer</span><span><kbd>A</kbd> <kbd>D</kbd></span></div>
+      <div><span>Shoulder check</span><span><kbd>Q</kbd> <kbd>E</kbd> hold</span></div>
+      <div><span>Signal left, right</span><span><kbd>Z</kbd> <kbd>C</kbd></span></div>
+      <div><span>Drive / reverse</span><span><kbd>X</kbd></span></div>
+      <div><span>Camera</span><span><kbd>V</kbd></span></div>
+      <div><span>Restart</span><span><kbd>R</kbd></span></div>
+      <div><span>Arrow keys also drive</span><span><kbd>Space</kbd> brakes</span></div>
+    </div>
+    <div class="cta">
+      <button type="button" class="go" id="startBtn">Start the test</button>
+      <p class="fine">Point values are placeholders until checked against a real SGI score sheet. Independent project, not affiliated with SGI.</p>
+    </div>
+  </section>
+
+  <section class="card" id="report" hidden aria-labelledby="reportTitle">
+    <span class="eyebrow" id="reportTitle">Examiner score sheet</span>
+    <div class="head">
+      <span class="verdict" id="verdict">Pass</span>
+      <div class="stat"><strong id="total">0</strong><small id="limitNote">of 9 allowed</small></div>
+      <div class="stat"><strong id="duration">0:00</strong><small>test time</small></div>
+    </div>
+    <p class="lede" id="verdictSub"></p>
+    <div class="sheetWrap">
+      <table>
+        <thead><tr><th>Where</th><th>Error</th><th class="num">Points</th></tr></thead>
+        <tbody id="sheet"></tbody>
+      </table>
+    </div>
+    <div class="cta">
+      <button type="button" class="go" id="againBtn">Drive again</button>
+      <p class="fine">Placeholder point values. Passing here does not predict a real road test result.</p>
+    </div>
+  </section>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="sim.js"></script>
+<script src="view.js"></script>
+</body>
+</html>
