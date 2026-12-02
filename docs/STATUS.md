@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-02 (R1 stages 1 and 2 built; stopped for the user to judge the lighting)
+Last updated: 2026-12-02 (R1 built, all four stages; stopped for the user to judge and measure)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -10,7 +10,7 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | --- | --- | --- |
 | M0 Scaffold | Vite, TypeScript, Vitest, Playwright, rule logic, score sheet | Done. Confirmed by the user, merged. |
 | M1 stage A | Dynamic vehicle model, eased keyboard / mouse / gamepad input, F1 tuning panel | Built and merged. **No playtest notes received yet.** |
-| R1 Rendering foundation | PBR pipeline, HDRI sky, cascaded shadows, post-processing, quality presets, asset pipeline, five camera bookmarks | **In progress.** Branch `r1-rendering`. Stages 1 (bookmarks) and 2 (lighting) built. **Stopped for the user to judge.** Stages 3 (shadows, post-processing, presets) and 4 (asset pipeline, road textures) not started. |
+| R1 Rendering foundation | PBR pipeline, HDRI sky, cascaded shadows, post-processing, quality presets, asset pipeline, five camera bookmarks | **Built. Waiting for the user to judge it and report frame rates.** Branch `r1-rendering`, not merged. |
 | R2 The car | Real car model, wheels, interior, lights, three mirrors | Not started |
 | R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | Not started |
 | R4 Sound | Engine loops by rpm and load, tyres, wind, indicator, horn, ambience | Not started |
@@ -19,42 +19,75 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | R7 Atmosphere | Time of day, night, rain, snow, grip by conditions | Not started |
 | Later | Rules and score sheet v2 with replay, Saskatoon slice from OpenStreetMap, parking | Not started |
 
-Do not start R1 stage 3 until the user has looked at stage 2 and said go.
+Do not start R2 until the user has judged R1.
 
-## R1 so far
-- **Stage 1, bookmarks.** Five fixed camera bookmarks in `src/render/bookmarks.ts` (`?shot=1` to `?shot=5` in the browser).
-  `SHOT_SET=r1 SHOT_LABEL=after npm run shots` writes `docs/shots/r1/<bookmark>-after.png`. Before and after sets are saved.
-- **Stage 2, lighting.** ACES tone mapping, sRGB output, every material physically based, one HDRI sky photograph used as
-  background, ambient light and reflections, a sun light aimed along the sun in that photograph, a ground-bounce fill
-  light, and haze coloured from the sky horizon. Eight values in a new "Lighting" section of the F1 panel:
+## R1: what was built
+- **Stage 1, bookmarks.** Five fixed camera bookmarks in `src/render/bookmarks.ts` (`?shot=1` to `?shot=5`).
+  `SHOT_SET=r1 SHOT_LABEL=after npm run shots` writes `docs/shots/r1/<bookmark>-after.png`. Bookmarks are always
+  photographed on the High preset, and the test fails if a bookmark needs 300 draw calls or more.
+- **Stage 2, lighting.** ACES tone mapping, sRGB output, physically based materials, one HDRI sky as background,
+  ambient light and reflections, sun along the sun in the photograph, ground-bounce fill, haze from the horizon colour.
+- **Stage 3, shadows, effects, presets.**
+  - Cascaded sun shadows. Shadow distance 140 m; cascades end at 9, 26 and 64 m (then 140). All in the F1 panel.
+  - Ambient occlusion (GTAO), bloom, anti-aliasing. Each has its own switch in the F1 panel's Quality section.
+  - Presets as data (`src/config/quality.ts`), chosen in the start menu or the F1 panel. Changing one feature by hand
+    turns the preset to Custom.
+  - First run: the preset is guessed from the graphics card's name, then stepped down if the measured frame rate is
+    more than 15% under the preset's target. A manual choice is kept. `?quality=low|medium|high` forces one.
+  - F1 panel: GPU name, draw calls and triangles per frame (all passes counted), and a **Benchmark** button that
+    measures Low, Medium and High in turn (about 12 s) and puts the settings back.
+  - Static scenery and car parts are merged by material, so the count stays inside the budget.
+  - Horizon haze band (the ground now fades into the sky), ambient floor light, lighter glass and tyres.
+- **Stage 4, asset pipeline.** `npm run assets` (`scripts/assets.mjs`, config in `scripts/assets.config.mjs`):
+  - textures: resized with sharp, compressed to KTX2 with the Khronos `ktx` tool at 512, 1024 and 2048 px;
+  - models: cleaned and Meshopt-compressed with gltf-transform (proven with a generated traffic cone);
+  - writes `public/assets/manifest.json` and fails if a preset's first load goes over the budget;
+  - `npm run assets -- --fetch` downloads the originals again; `-- --force` rebuilds everything.
+  - Game side: one loader module (`src/render/assets.ts`) with a progress bar on the start screen. Nothing is
+    fetched from a third-party server at run time (the KTX2 decoder is served from `public/assets/libs/`).
+  - Real CC0 textures on the road (asphalt), sidewalk and curb (concrete) and ground (grass), tiled by world
+    position at 2.1, 2.4 and 2.5 m. Lane paint, wear and decals are untouched (R5).
 
-  | Value | Default |
-  | --- | --- |
-  | Exposure | 0.8 |
-  | Sun strength | 1.9 |
-  | Sky light strength | 0.45 |
-  | Ground bounce fill | 1.2 |
-  | Sky brightness (background only) | 1.0 |
-  | Sun compass bearing | 140° (south-east) |
-  | Haze starts / fully hides | 160 m / 700 m |
+| Preset | Shadows | Ambient occlusion | Bloom | Anti-aliasing | Sky | Textures | Resolution cap |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Low | single 1024 map, 70 m | off | off | browser default | 1K | 512 px | 1.0x |
+| Medium | 2 cascades x 1024 | on | on | SMAA | 2K | 1K | 1.5x |
+| High | 4 cascades x 2048 | on | on | MSAA 4x | 2K | 2K | 2.0x |
 
-- **`npm run assets`** exists for HDRIs only: copies them from `assets-src/hdri/` and measures the sun direction
-  (elevation 47.9°) and horizon colour. Models and textures come in stage 4.
-- The F1 panel now shows draw calls, triangles and the GPU name (158 draw calls at the stop sign, budget 300).
-- First load is now about 5.5 MB of sky (the 2K file). The 1K file (1.4 MB) is shipped for the Low preset in stage 3.
+### Measured
+| What | Low | Medium | High | Budget |
+| --- | --- | --- | --- | --- |
+| Assets downloaded on first load | 3.1 MB | 10.4 MB | 23.0 MB | 25 / 60 / 60 MB |
+| Draw calls, five bookmarks | not measured | not measured | 191 to 259 | under 300 on High |
+| Draw calls, chase view at the stop sign (e2e) | 97 | not measured | (bookmark 2: 259) | |
+| Frame rate | **not measured: the user must read it from the F1 panel** | | | 30+ / 60 / 60 fps |
 
-### My critique of the stage 2 "after" shots
-Better than before: a real sky with clouds instead of a flat blue; sunlit and shaded faces now differ, so boxes read as
-solid; colours are no longer uniformly flat; the car roof and glass pick up a little sky.
-Still short of the quality bar, plainly:
-- **No shadows at all.** Trees and cars float on the ground. This is the biggest gap and is stage 3.
-- **Every surface is a flat colour.** Road, sidewalk and grass have no texture (stage 4); houses, trees and the car are
-  still boxes and blobs (R2, R5).
-- **Tree undersides and the car glass and wheels go very dark**, almost black. Ambient occlusion and real models will
-  change this, so I did not tune further around it.
-- **The horizon is a hard line** where the flat ground meets the sky, with a pale haze band in the raised view (bookmark 3).
-- **The bonnet in the driver seat view is a large pale slab** that fills the lower third of the screen (R2).
-- The menu still says "M1 driving feel".
+Code bundle: 0.9 MB of JavaScript before gzip. The High draw-call count is close to the limit when four cars are in
+view; every extra car costs about 22 calls (it is drawn once per shadow cascade and effect pass).
+
+### My critique of the final "after" shots (`docs/shots/r1/`)
+Better than "before": real sky; sun and shade; shadows now tie trees, houses and cars to the ground; the road, sidewalk
+and lawns have real surface texture; the horizon fades into haze; draw calls are measured and inside the budget.
+Still short of the quality bar in `docs/SPEC.md`, plainly:
+- **Everything standing on the ground is still a box or a ball.** Houses, trees, the car, the pedestrian. The textured
+  ground makes the flat-coloured boxes look more like toys, not less. This is R2 and R5.
+- **The ground is one flat sheet.** No curb profile beyond a 14 cm step, no driveways, no boulevard strip, no gutters,
+  no cracks or patches. The asphalt and grass repeat visibly from the raised view (bookmark 3).
+- **Lane paint is flat bright colour** laid over textured asphalt, with no wear (R5).
+- **Shadows are soft-edged but uniform**; tree shadows are blobs because trees are balls. No contact darkening under
+  the car beyond what ambient occlusion gives, which is subtle.
+- **Far side of the street reads dark** when looking toward the sun (bookmark 5): shaded tree faces are still heavy.
+- **Bloom is barely visible** at its default (0.12). Deliberate, but it means bloom is unproven until there are
+  bright things for it to act on (lights, chrome, wet road).
+- **The driver's seat view** (bookmark 1) is still a pale slab of bonnet filling the lower third (R2).
+- I cannot see temporal problems in still pictures: shadow shimmer while driving, cascade seams, texture crawl.
+  The user has to look for those.
+
+## Start in Park (done this session, by the user's decision)
+The car begins in P with the engine running and does not move or creep. Hold the brake and press the gear key (X) to
+select Drive; after that X switches Drive and Reverse. The HUD shows P / R / D1 to D4. The pull-out checks (left signal,
+left shoulder check within the last 4 s) apply at the first movement, as before. New examiner hint, scripted drivers
+and the e2e drive updated; five Vitest cases added. There is no way back to Park yet (not needed until parking, later).
 
 ## SGI score sheet
 **NOT CONFIRMED.** Every point value and the pass threshold (9) in `src/rules/packs/saskatchewan.ts` are placeholders
@@ -70,15 +103,16 @@ carried over from the Phase 0 prototype. The pack is flagged `placeholder: true`
 | Head yaw, signal and gear presses folded into the input record | R3, with the camera work |
 
 ## What exists today
-- **Simulation and rules** (`src/sim`, `src/rules`, `src/world`): pure TypeScript, deterministic, 79 Vitest cases.
+- **Simulation and rules** (`src/sim`, `src/rules`, `src/world`): pure TypeScript, deterministic. 102 Vitest cases.
   Careful driver scores 0 and passes; rolling-stop driver never passes; flat-out driver gets an automatic fail.
-- **Vehicle model** (`src/sim/vehicle.ts`): dynamic bicycle model, four-speed automatic with creep, grip-capped drive
-  and brake force, speed-sensitive rate-limited steering.
-- **Tuning** (`src/config/tuning.ts`): 41 vehicle and 18 input values, all in the F1 panel with Copy values and Reset.
+- **Vehicle model** (`src/sim/vehicle.ts`): dynamic bicycle model, four-speed automatic with Park and creep,
+  grip-capped drive and brake force, speed-sensitive rate-limited steering.
+- **Tuning** (`src/config/tuning.ts`): vehicle, input, quality and lighting/shadow/effect values, all in the F1 panel
+  with Copy values and Reset.
 - **Input**: eased keyboard, gamepad, wheel axes, mouse steer. Mouse mode switch in the menu and the panel.
-- **Rendering**: the Phase 0 box scene under the R1 stage 2 lighting. No textures, no shadows, no car model yet.
-- **e2e**: `npm run e2e` drives with real key presses and writes six screenshots to `artifacts/`. It now
-  waits on sim time, not wall-clock time, because headless software rendering runs slower with the new lighting.
+- **Rendering**: see R1 above.
+- **e2e**: `npm run e2e` drives with real key presses (Park, brake, Drive, signal, shoulder check, pull out, stop,
+  F1 panel, score sheet) and photographs the five bookmarks on High. It waits on sim time, not wall-clock time.
 
 ### Vehicle numbers (default tuning, direct input)
 | Measure | Result | Target |
@@ -94,19 +128,26 @@ Keyboard steering at standstill, key ramp and wheel rate limit combined: centre 
 back to centre 0.63 s. The panel shows these live.
 
 ## Frame rate
-Not measured on the reference machine (RTX 3050 Ti laptop). The F1 panel shows fps and frame time; the user has not
-reported numbers yet. Headless e2e readings are software rendering and mean nothing.
+**Not measured on the reference machine (RTX 3050 Ti laptop).** The user's last message left the GPU name, fps and draw
+calls blank. Headless e2e readings are software rendering and mean nothing (5 to 10 fps on Low there).
 
 ## What is broken, unverified or unfinished
-- **M1 stage A feel is unjudged.** The user has not sent playtest notes or tuning values. Defaults are my starting values.
+- **R1 is unjudged and its frame rate unmeasured.** Medium's settings in particular are my guess at what an older
+  dedicated card can hold at 60 fps; the Benchmark button is how to find out.
+- **Laptops with two graphics chips may run the browser on the integrated one.** The page asks for the fast one, but
+  the browser decides. If the F1 panel's GPU line says Intel, set the browser to "High performance" in Windows
+  Settings > Display > Graphics. The first-run choice would otherwise pick Low.
+- **KTX-Software is not in winget.** It was installed from Khronos's own signed installer (v4.4.2, signature checked)
+  into `tools/ktx/` inside the project, which is git-ignored. `npm run assets` looks there first, then on PATH.
+  A fresh clone needs it installed again before `npm run assets` can rebuild textures; the game itself does not.
+- **A `?quality=` address-bar override is saved** like any other settings change, so it stays after the visit.
+- **Cockpit view hides the car's cabin box, so its shadow loses the roof** in that view. Goes away with the R2 car.
+- **Texture tile sizes for concrete and grass are my choice** (their sources state no real-world size).
+- **High's textures are 17 MB for three materials.** Fine against the 60 MB budget now, but R5 adds many more
+  materials; normal maps (UASTC) are the bulk and are the first thing to squeeze.
+- **M1 stage A feel is unjudged.** No playtest notes or tuning values received. Defaults are my starting values.
 - **Gamepad, wheel and mouse steer are untested on real hardware.**
 - **Mouse look does nothing yet.** It is the default mouse mode, but free look arrives in R3. Q/E still do shoulder checks.
-- **Stage 2 lighting is unjudged and its frame rate unmeasured** on the reference machine.
-- **The car creeps away about 0.7 s after "Start the test"** unless the brake is held, so a player who does not signal
-  and shoulder-check at once gets a pull-out error. Found while fixing the e2e. Not changed: it is a feel and rules
-  decision for the user (options: start with the brake held, or start in Park).
-- **`assets-src/` is git-ignored**, so a fresh clone must fetch the HDRI again from the URL in `ASSETS.md` before
-  `npm run assets` can be re-run. The game itself only needs the committed `public/assets/`.
 - **Saved tuning can mask new defaults.** Slider changes live in the browser; "Reset to defaults" picks up new ones.
 - **Not pushed to GitHub.** Local branches are ahead of the remote. Pushing is rejected until the sign-in has the
   `workflow` scope: `gh auth refresh -h github.com -s workflow`.
@@ -118,15 +159,14 @@ reported numbers yet. Headless e2e readings are software rendering and mean noth
 None open. See `docs/BLOCKERS.md`.
 
 ## What the user needs to do
-1. Judge R1 stage 2: run `npm run dev`, press F1, open "Lighting". Compare `docs/shots/r1/*-before.png` with
-   `*-after.png`. Say whether brightness, contrast and sun direction look right, paste "Copy values" if you change any,
-   and report the fps, draw calls and GPU name from the panel. Then say go for stage 3.
-2. Still useful: drive M1 stage A (`npm run dev`, F1 for the panel) and send notes plus "Copy values", especially on
-   keyboard steering. Report the fps shown in the panel.
-3. Decide what to do about the car creeping away at the start (see above).
+1. Run `npm run dev`, press F1. Report the GPU line, and the fps and draw calls while driving on High.
+2. Press **Benchmark** (car stopped, window at the size you play at) and paste the three lines it prints.
+3. Judge R1 against the list in the session summary: brightness and contrast now that shadows and textures are in,
+   shadow quality while moving, texture look and tiling, the Park start. Paste "Copy values" if you move any slider.
+4. Still useful: M1 stage A driving-feel notes, especially keyboard steering.
 
 ## Open inputs needed from the user
-- R1 stage 2 verdict, fps on the reference machine, and the go-ahead for stage 3.
+- R1 verdict and frame rates on the reference machine; then the go-ahead for R2.
 - M1 stage A playtest notes and tuning values.
 - A real SGI Class 5 score sheet (error categories, point values, automatic fails).
 - Which Saskatoon area to model.

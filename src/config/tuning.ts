@@ -30,6 +30,7 @@ export const SHADOW_MODES = ['Off', 'Single map', '2 cascades', '4 cascades'] as
 export const SHADOW_MAP_SIZES = [512, 1024, 2048] as const;
 export const ANTIALIAS_MODES = ['Browser default', 'SMAA', 'MSAA 4x'] as const;
 export const SKY_SIZES = ['1K', '2K'] as const;
+export const TEXTURE_SIZE_NAMES = ['512', '1K', '2K'] as const;
 const OFF_ON = ['Off', 'On'] as const;
 
 export const TUNING_SPEC = {
@@ -116,6 +117,10 @@ export const TUNING_SPEC = {
     fogEnd: p(700, 100, 3000, 10, 'm', 'Haze fully hides'),
     ambientFloor: p(0.3, 0, 1.5, 0.05, '', 'Ambient floor (lifts the darkest surfaces)'),
     horizonHaze: p(1, 0, 1, 0.05, '', 'Horizon haze band (hides the ground edge)'),
+    // --- ground textures (R1). 1 = as scanned; these only scale the colour, they do not change the texture.
+    asphaltBrightness: p(1, 0.4, 2, 0.05, '×', 'Asphalt brightness'),
+    concreteBrightness: p(1, 0.4, 2, 0.05, '×', 'Sidewalk concrete brightness'),
+    grassBrightness: p(1.3, 0.4, 2.5, 0.05, '×', 'Grass brightness'),
     // --- shadows (R1). Distances are from the camera. Which cascades exist depends on the quality setting.
     shadowDistance: p(140, 40, 300, 5, 'm', 'Shadow distance (cascades)'),
     cascade1End: p(9, 2, 40, 0.5, 'm', 'Cascade 1 ends (sharpest, near the car)'),
@@ -142,6 +147,7 @@ export const TUNING_SPEC = {
     bloom: choice(1, 'Bloom', OFF_ON),
     antialiasing: choice(2, 'Anti-aliasing', ANTIALIAS_MODES),
     skySize: choice(1, 'Sky image', SKY_SIZES),
+    textureSize: choice(2, 'Textures', TEXTURE_SIZE_NAMES),
     maxPixelRatio: p(2, 0.5, 2, 0.25, '×', 'Resolution cap (device pixels per CSS pixel)'),
   },
 } as const satisfies Record<string, Record<string, ParamSpec>>;

@@ -1,28 +1,18 @@
 import * as THREE from 'three';
-import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import type { RenderTuning } from '../config/tuning';
+import type { Assets } from './assets';
 
 /* Sky, ambient light, reflections and the sun.
    One HDRI photograph of the sky does three jobs: it is the background, it lights every surface
    from all directions, and it is what glossy surfaces reflect. A directional light is added along
    the direction of the sun in that photograph, so direct light and shadows line up with it. */
 
-const HDRI = 'kloofendal_48d_partly_cloudy_puresky';
-const HDRI_SIZES = ['1k', '2k'] as const;   // matches SKY_SIZES in the tuning config
+export const HDRI_SIZES = ['1k', '2k'] as const;   // matches SKY_SIZES in the tuning config
 const SUN_DISTANCE = 300;
 const HAZE_RADIUS = 2400;                   // m, inside the camera's far plane
 // Height above the horizon (m at HAZE_RADIUS) and how solid the haze is there: about 7 degrees of fade.
 const HAZE_RINGS: readonly (readonly [height: number, alpha: number])[] =
   [[-500, 1], [0, 1], [50, 0.8], [120, 0.45], [210, 0.15], [320, 0]];
-
-/** Written by `npm run assets` next to each HDRI. */
-interface HdriInfo {
-  sun: { direction: [number, number, number]; elevationDeg: number };
-  /** Linear RGB of the sky just above the horizon. */
-  horizon: [number, number, number];
-}
-
-const assetUrl = (path: string): string => `${import.meta.env.BASE_URL}assets/${path}`;
 
 /** A wide band of haze around the horizon. The ground fades into the haze colour with distance, and this
     carries the same colour up into the sky, so there is no hard edge where the ground stops. */
@@ -73,7 +63,7 @@ export class Environment {
   private texture: THREE.DataTexture | null = null;
   private size = -1;
 
-  constructor(private readonly scene: THREE.Scene) {
+  constructor(private readonly scene: THREE.Scene, private readonly assets: Assets) {
     scene.fog = this.fog;
     scene.background = new THREE.Color(0xa9cde6);
     scene.add(this.sun, this.sun.target, this.bounce, this.floor);
@@ -85,15 +75,7 @@ export class Environment {
   async load(size: number, onProgress: (fraction: number) => void = () => {}): Promise<void> {
     if (size === this.size) return;
     this.size = size;
-    const name = `${HDRI}_${HDRI_SIZES[size] ?? '2k'}`;
-    const infoRequest = fetch(assetUrl(`hdri/${name}.json`)).then((r) => {
-      if (!r.ok) throw new Error(`Sky data missing (${r.status}). Run "npm run assets".`);
-      return r.json() as Promise<HdriInfo>;
-    });
-    const texture = await new HDRLoader().loadAsync(assetUrl(`hdri/${name}.hdr`), (e) => {
-      if (e.total > 0) onProgress(e.loaded / e.total);
-    });
-    const info = await infoRequest;
+    const { texture, info } = await this.assets.sky(HDRI_SIZES[size] ?? '2k', onProgress);
     if (size !== this.size) {
       texture.dispose();   // a newer request overtook this one
       return;

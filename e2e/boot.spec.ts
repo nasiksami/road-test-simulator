@@ -49,6 +49,7 @@ test('boots, drives a scripted route start, and shows the score sheet', async ({
   await expect(page.locator('#startCard')).toBeVisible();
   await expect(page.locator('#loadError')).toBeHidden();
   await expect(page.locator('#startBtn')).toBeEnabled();
+  await expect(page.locator('#loading')).toBeHidden();      // sky, textures and models are in
   await expect(page.locator('#startCard')).toContainText('not affiliated with SGI');
   // First run: the preset is chosen from the graphics adapter. Headless Chromium draws in software, so Low.
   await expect(page.locator('#quality')).toHaveValue('0');

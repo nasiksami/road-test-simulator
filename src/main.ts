@@ -95,17 +95,23 @@ async function boot(): Promise<void> {
     showQuality();
   };
 
-  // The sky is the one asset so far; the full loading screen arrives with the asset pipeline (R1 stage 4).
-  const startLabel = startBtn.textContent;
+  // Everything the scene needs is fetched before the Start button unlocks, with one progress bar.
+  const loading = byId('loading');
+  const loadProgress = byId<HTMLProgressElement>('loadProgress');
+  const loadLabel = byId('loadLabel');
   startBtn.disabled = true;
+  loading.hidden = false;
   try {
-    await view.load((fraction) => { startBtn.textContent = `Loading ${Math.round(fraction * 100)}%`; });
+    await view.load((fraction) => {
+      loadProgress.value = fraction;
+      loadLabel.textContent = `Loading sky, textures and models: ${Math.round(fraction * 100)}%`;
+    });
   } catch (err) {
     console.error('Asset loading failed', err);
-    showLoadError('The game could not load its sky image. Check your connection and reload the page.');
+    showLoadError('The game could not load its sky, textures or models. Check your connection and reload the page.');
     return;
   }
-  startBtn.textContent = startLabel;
+  loading.hidden = true;
   startBtn.disabled = false;
 
   let sim = createSim({ seed: 1, world, rules, tuning });

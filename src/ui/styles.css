@@ -101,6 +101,8 @@ select { font: inherit; color: var(--ink); background: #20252b; border: 1px soli
 .go { background: var(--paint); color: #1b1b1b; border: 0; border-radius: 8px; padding: 11px 22px; font-weight: 800; font-size: 1.05rem; }
 .go:hover { filter: brightness(1.08); }
 .go:disabled { opacity: 0.45; cursor: not-allowed; }
+.loading { flex: 1 1 100%; display: flex; align-items: center; gap: 10px; font-size: 0.85rem; color: var(--muted); }
+.loading progress { flex: 0 0 220px; height: 8px; accent-color: var(--paint); }
 .fine { font-size: 0.8rem; color: var(--muted); margin: 0; flex: 1 1 240px; }
 #loadError { background: var(--stop); color: #fff; border-radius: 8px; padding: 10px 14px; margin: 0 0 14px; font-weight: 600; }
 

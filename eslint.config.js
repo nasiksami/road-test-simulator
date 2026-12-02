@@ -7,7 +7,7 @@ const browserGlobals = [
 ].map((name) => ({ name, message: 'src/sim and src/rules must run in plain Node with no DOM or timers.' }));
 
 export default tseslint.config(
-  { ignores: ['dist/', 'node_modules/', 'artifacts/', 'test-results/', 'playwright-report/', 'reference/'] },
+  { ignores: ['dist/', 'node_modules/', 'artifacts/', 'test-results/', 'playwright-report/', 'reference/', 'tools/', 'public/', 'assets-src/'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -29,7 +29,7 @@ export default tseslint.config(
   {
     // Build scripts run in Node.
     files: ['scripts/**/*.mjs'],
-    languageOptions: { globals: { console: 'readonly', process: 'readonly' } },
+    languageOptions: { globals: { console: 'readonly', process: 'readonly', fetch: 'readonly', Buffer: 'readonly' } },
   },
   {
     // Architecture rule 4: rendering reads sim state and never steps or scores it.

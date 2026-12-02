@@ -2,25 +2,28 @@ import * as THREE from 'three';
 import type { World } from '../world/types';
 import { box, flat, lam, mergeStatic, paint, put, sceneryRng } from './helpers';
 import { addSign } from './signs';
+import { setWorldUvs, surfaceMaterial } from './surfaces';
 
 /* The static placeholder scene from the Phase 0 prototype: ground, two crossing roads, markings,
    signs, box houses, ball trees and a box school. Road geometry and signs come from the world data;
    the decoration (houses, trees, school) is a fixed layout that M2 replaces. */
 
-const SIDEWALK = 0xb9bdc0;
 const HOUSE_COLORS = [0xd9cbb0, 0xc7b299, 0xb8c4c9, 0xd6d1c4, 0xa9b7a1, 0xc9a98a];
 
 function buildRoads(scene: THREE.Object3D, world: World): void {
   const L = world.road.legLength, H = world.road.halfWidth;
-  flat(scene, 4000, 4000, lam(0x6f9a58, 1, 0, { noCast: true }), 0, 0, -0.05);
-  const asphalt = lam(0x3b3e43, 0.9, 0, { noCast: true });
+  // Road, sidewalk and ground use the three textured surface materials (see surfaces.ts).
+  flat(scene, 4000, 4000, surfaceMaterial('grass'), 0, 0, -0.05);
+  const asphalt = surfaceMaterial('asphalt');
+  const slab = (w: number, d: number, x: number, z: number): THREE.Mesh =>
+    put(new THREE.Mesh(new THREE.BoxGeometry(w, 0.14, d), surfaceMaterial('concrete')), x, 0.07, z, scene);
   flat(scene, H * 2, L * 2, asphalt, 0, 0, 0);
   flat(scene, L * 2, H * 2, asphalt, 0, 0, 0.004);
 
   // Sidewalks in the four quadrants.
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    put(box(2, 0.14, L - H, SIDEWALK), sx * (H + 1), 0.07, sz * (H + (L - H) / 2), scene);
-    put(box(L - H - 2, 0.14, 2, SIDEWALK), sx * (H + 2 + (L - H - 2) / 2), 0.07, sz * (H + 1), scene);
+    slab(2, L - H, sx * (H + 1), sz * (H + (L - H) / 2));
+    slab(L - H - 2, 2, sx * (H + 2 + (L - H - 2) / 2), sz * (H + 1));
   }
 
   const yellow = paint(0xf2c230), white = paint(0xf4f4f0);
@@ -97,5 +100,10 @@ export function buildScenery(world: World): THREE.Group {
   for (const sign of world.signs) addSign(parts, sign);
   buildPullOverMarker(parts, world);
   buildDecoration(parts, world);
-  return mergeStatic(parts);
+  const merged = mergeStatic(parts);
+  // Textured surfaces tile by world position, so their texture coordinates are set after merging.
+  merged.traverse((o) => {
+    if (o instanceof THREE.Mesh && (o.material as THREE.Material).userData.surface) setWorldUvs(o.geometry as THREE.BufferGeometry);
+  });
+  return merged;
 }

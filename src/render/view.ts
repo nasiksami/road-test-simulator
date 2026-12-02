@@ -3,11 +3,13 @@ import { SHADOW_MAP_SIZES, type QualityTuning, type RenderTuning, type Tuning } 
 import type { SimState } from '../sim/types';
 import type { World } from '../world/types';
 import { AI_COLORS, PLAYER_COLOR, makeCar, makePedestrian, type CarMesh } from './actors';
+import { Assets, Progress } from './assets';
 import type { Vec3 } from './bookmarks';
-import { Environment } from './environment';
+import { Environment, HDRI_SIZES } from './environment';
 import { PostFx } from './postfx';
 import { buildScenery } from './scenery';
 import { Shadows } from './shadows';
+import { Surfaces } from './surfaces';
 
 /* Draws the sim state. Reads it, never changes it. */
 
@@ -26,7 +28,12 @@ export class View {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(DEFAULT_FOV, 1, 0.2, 3000);
-  private readonly environment = new Environment(this.scene);
+  private readonly assets: Assets;
+  private readonly environment: Environment;
+  private readonly surfaces: Surfaces;
+  private textureSizes: readonly number[] = [];
+  /** Texture size last asked for, or -1 before the first load. */
+  private textureSize = -1;
   private readonly shadows: Shadows;
   private readonly post: PostFx;
   private readonly focus = new THREE.Vector3();
@@ -56,6 +63,9 @@ export class View {
     this.renderer.info.autoReset = false;
     this.camera.rotation.order = 'YXZ';
 
+    this.assets = new Assets(this.renderer);
+    this.environment = new Environment(this.scene, this.assets);
+    this.surfaces = new Surfaces(this.assets);
     this.shadows = new Shadows(this.renderer, this.scene, this.camera);
     this.post = new PostFx(this.renderer, this.scene, this.camera, this.environment.overlay);
 
@@ -66,10 +76,37 @@ export class View {
     this.applyQuality();
   }
 
-  /** Fetch the sky and anything else the scene needs. Rejects if an asset is missing. */
-  load(onProgress?: (fraction: number) => void): Promise<void> {
+  /** Fetch the sky, the ground textures and the models, at the sizes the quality settings ask for.
+      `onProgress` gets 0 to 1 across all of them. Rejects if an asset is missing. */
+  async load(onProgress: (fraction: number) => void = () => {}): Promise<void> {
+    const manifest = await this.assets.init();
+    this.textureSizes = manifest.textureSizes;
     this.skySize = this.quality.skySize;
-    return this.environment.load(this.skySize, onProgress);
+    this.textureSize = this.quality.textureSize;
+    const progress = new Progress(onProgress);
+    await Promise.all([
+      this.environment.load(this.skySize, progress.item(this.assets.skyBytes(HDRI_SIZES[this.skySize] ?? '2k'))),
+      this.surfaces.load(this.textureSize, this.textureSizes, progress),
+      this.addCones(progress.item(this.assets.modelBytes('cone'))),
+    ]);
+    onProgress(1);
+  }
+
+  /** Two traffic cones marking the ends of the pull-over zone. They are the asset pipeline's test model:
+      generated, compressed and loaded the same way real models will be, and drawn as instances. */
+  private async addCones(onProgress: (fraction: number) => void): Promise<void> {
+    const model = await this.assets.model('cone', onProgress);
+    model.updateMatrixWorld(true);
+    let source: THREE.Mesh | undefined;
+    model.traverse((o) => { if (o instanceof THREE.Mesh) source ??= o; });
+    if (!source) throw new Error('The cone model has no mesh');
+    const x = this.world.road.halfWidth + 0.35;
+    const spots = [this.world.pullOver.nearZ, this.world.pullOver.farZ];
+    const cones = new THREE.InstancedMesh(source.geometry, source.material, spots.length);
+    const place = new THREE.Matrix4();
+    spots.forEach((z, i) => cones.setMatrixAt(i, place.makeTranslation(x, 0.14, z).multiply(source!.matrixWorld)));
+    this.shadows.register(cones);
+    this.scene.add(cones);
   }
 
   /** Name of the graphics adapter the browser is drawing with, if it will say. */
@@ -120,6 +157,10 @@ export class View {
       this.skySize = q.skySize;
       this.environment.load(q.skySize).catch((err: unknown) => console.warn('Sky reload failed', err));
     }
+    if (this.textureSize !== -1 && q.textureSize !== this.textureSize) {
+      this.textureSize = q.textureSize;
+      this.surfaces.load(q.textureSize, this.textureSizes).catch((err: unknown) => console.warn('Texture reload failed', err));
+    }
   }
 
   /** Move meshes and the camera to match the sim, then draw. dt is real frame time, for easing only. */
@@ -161,6 +202,7 @@ export class View {
     this.renderer.toneMappingExposure = this.render.exposure;
     this.environment.update(this.render, this.focus.set(c.x, 0, c.z), this.camera.position, this.shadows.active);
     this.shadows.update(this.render, this.environment.sunDirection, this.environment.sun.color);
+    this.surfaces.update(this.render);
 
     this.renderer.info.reset();
     this.renderer.shadowMap.needsUpdate = true;   // once per frame; later passes reuse the maps
