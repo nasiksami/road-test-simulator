@@ -153,6 +153,8 @@ export class Houses {
   private textures: HouseTextures | null = null;
   private sizeIndex = -1;
   layout: Layout | null = null;
+  /** The house file's models (footprints), once loaded. */
+  models: HouseModelInfo[] = [];
 
   constructor(private readonly world: World) {
     this.material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
@@ -218,6 +220,7 @@ export class Houses {
       geometries.set(info.name, g);
       geometries.set(`${info.name}~mirror`, mirrored(g));
     });
+    this.models = models;
     const layout = layoutLots(this.world, models);
     this.layout = layout;
     for (const g of layout.garages) {

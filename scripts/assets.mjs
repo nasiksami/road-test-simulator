@@ -7,6 +7,7 @@
 //   a generated cone               ->  models/cone.glb (Meshopt compression)
 //   the house pack                 ->  models/houses.glb (one mesh per house, no textures)
 //   house wall and roof textures   ->  textures/house/house_{color,normal,orm}_{512,1024}.ktx2 (texture arrays)
+//   the tree and shrub packs       ->  models/trees.glb and textures/trees/{bark,cards,billboards}_{size}.ktx2
 //   models in the config           ->  models/<name>_{512,1024,2048}.glb (named parts, KTX2 textures inside, Meshopt)
 //   Three.js's Basis transcoder    ->  libs/basis/ (the game decodes KTX2 with it; nothing is fetched from elsewhere)
 //   everything                     ->  manifest.json, which the game's loader reads first
@@ -19,10 +20,11 @@ import { basename, dirname, join } from 'node:path';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptEncoder } from 'meshoptimizer';
-import { BUDGET_MB, HDRIS, HOUSE_LAYERS, HOUSE_PACK, HOUSE_TEXTURE_SIZES, MODELS, PRESET_LOADS, TEXTURES, TEXTURE_SIZES } from './assets.config.mjs';
+import { BUDGET_MB, HDRIS, HOUSE_LAYERS, HOUSE_PACK, HOUSE_TEXTURE_SIZES, MODELS, PRESET_LOADS, TEXTURES, TEXTURE_SIZES, TREE_PACK, TREE_TEXTURE_SIZES } from './assets.config.mjs';
 import { buildHouses } from './lib/houses.mjs';
 import { buildModels } from './lib/models.mjs';
 import { buildTextureSet, findKtx } from './lib/textures.mjs';
+import { buildTrees } from './lib/trees.mjs';
 
 const SRC = 'assets-src';
 const OUT = 'public/assets';
@@ -181,6 +183,12 @@ function checkBudget(manifest) {
     const textures = Object.values(manifest.textures).flatMap((t) => t.files).filter((f) => f.size === load.textureSize);
     const houseSize = Math.min(load.textureSize, Math.max(...manifest.houseTextures.files.map((f) => f.size)));
     textures.push(...manifest.houseTextures.files.filter((f) => f.size === houseSize));
+    // Tree arrays: Low loads each array's first size, the other presets its last.
+    const low = load.textureSize === TEXTURE_SIZES[0];
+    for (const set of [manifest.treeTextures.bark, manifest.treeTextures.cards, manifest.treeTextures.billboards]) {
+      const sizes = [...new Set(set.files.map((f) => f.size))].sort((a, b) => a - b);
+      textures.push(...set.files.filter((f) => f.size === (low ? sizes[0] : sizes[sizes.length - 1])));
+    }
     const models = manifest.models.filter((m) => m.size === undefined || m.size === load.textureSize);
     const bytes = sky + [...textures, ...models, ...manifest.libs].reduce((sum, f) => sum + f.bytes, 0);
     const mb = bytes / 1e6, limit = BUDGET_MB[preset];
@@ -205,7 +213,7 @@ if (!ktx) {
 
 const manifestPath = join(OUT, 'manifest.json');
 const previous = existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, 'utf8')) : { textures: {} };
-const manifest = { textureSizes: TEXTURE_SIZES, hdris: processHdris(), textures: {}, houseTextures: null, models: [], libs: copyTranscoder() };
+const manifest = { textureSizes: TEXTURE_SIZES, hdris: processHdris(), textures: {}, houseTextures: null, treeTextures: null, models: [], libs: copyTranscoder() };
 for (const [name, set] of Object.entries(TEXTURES)) {
   const files = await buildTextureSet(name, set, TEXTURE_SIZES, {
     src: SRC, out: OUT, ktx, force: args.has('--force'), previous: previous.textures?.[name]?.files,
@@ -221,6 +229,12 @@ const houses = await buildHouses({
 });
 manifest.models.push(houses.model);
 manifest.houseTextures = houses.textures;
+const trees = await buildTrees({
+  src: SRC, out: OUT, ktx, pack: TREE_PACK, sizes: TREE_TEXTURE_SIZES, force: args.has('--force'),
+  io: new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder }),
+});
+manifest.models.push(trees.model);
+manifest.treeTextures = trees.textures;
 writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 
 if (!checkBudget(manifest)) {

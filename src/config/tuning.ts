@@ -238,6 +238,19 @@ export const TUNING_SPEC = {
     houseRoughness: p(1, 0.3, 1.5, 0.05, '×', 'House surfaces roughness'),
     houseGlassRoughness: p(0.08, 0.02, 0.5, 0.01, '', 'Window glass roughness (lower = sharper reflections)'),
     houseGlassReflection: p(0.6, 0, 1, 0.05, '', 'Window glass reflection of the sky (0 = dark, 1 = mirror)'),
+    // --- trees and shrubs (R5 stage (c)). One bark and one leaf material for all of them. Detail level by distance
+    // from the camera, scaled by each tree's size (a 20 m elm switches later than a 3 m lilac).
+    treeLodNear: p(32, 10, 120, 1, 'm', 'Trees: full detail out to (for a 10 m tree)'),
+    treeLodFar: p(90, 30, 300, 5, 'm', 'Trees: middle detail out to, then the far version'),
+    treeShrubRange: p(160, 40, 600, 10, 'm', 'Shrubs and hedges drawn out to'),
+    treeWind: p(1, 0, 3, 0.05, '×', 'Trees: wind sway strength (needs "Tree sway" on in Quality)'),
+    treeFlutter: p(1, 0, 3, 0.05, '×', 'Trees: leaf flutter'),
+    treeWindDirDeg: p(250, 0, 360, 5, '°', 'Trees: wind from (compass bearing)'),
+    treeLeafBrightness: p(1, 0.3, 2, 0.05, '×', 'Leaves brightness'),
+    treeLeafSaturation: p(1, 0, 1.6, 0.05, '×', 'Leaves saturation'),
+    treeBarkBrightness: p(0.75, 0.3, 2, 0.05, '×', 'Bark brightness'),
+    treeAlphaCut: p(0.42, 0.1, 0.9, 0.01, '', 'Leaves: alpha cut-off (higher = thinner leaves)'),
+    treeMipAlpha: p(0.3, 0, 1, 0.05, '', 'Leaves: thicken alpha with distance (keeps far crowns full)'),
     // --- shadows (R1). Distances are from the camera. Which cascades exist depends on the quality setting.
     shadowDistance: p(140, 40, 300, 5, 'm', 'Shadow distance (cascades)'),
     cascade1End: p(9, 2, 40, 0.5, 'm', 'Cascade 1 ends (sharpest, near the car)'),
@@ -316,6 +329,7 @@ export const TUNING_SPEC = {
     skySize: choice(1, 'Sky image', SKY_SIZES),
     textureSize: choice(2, 'Textures', TEXTURE_SIZE_NAMES),
     headlightBeams: choice(1, 'Headlight beams light the road', OFF_ON),
+    treeSway: choice(1, 'Tree sway in the wind', OFF_ON),
     mirrorRear: choice(1, 'Rear-view mirror', OFF_ON),
     mirrorLeft: choice(1, 'Left door mirror', OFF_ON),
     mirrorRight: choice(1, 'Right door mirror', OFF_ON),

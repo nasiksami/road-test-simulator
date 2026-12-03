@@ -23,6 +23,23 @@ export interface PostSettings {
   antialiasing: number;
 }
 
+/** The ambient occlusion pass draws the scene's normals and depth with one plain material, so see-through leaf cards
+    would count as solid boards. It already hides points and lines while it does; objects marked `userData.noAO` are
+    hidden the same way (and shown again by the pass). */
+function hideFromAo(pass: GTAOPass, scene: THREE.Scene): void {
+  const inner = pass as unknown as { _overrideVisibility: () => void; _visibilityCache: THREE.Object3D[] };
+  const own = inner._overrideVisibility.bind(pass);
+  inner._overrideVisibility = () => {
+    own();
+    scene.traverse((o) => {
+      if (o.userData.noAO === true && o.visible) {
+        o.visible = false;
+        inner._visibilityCache.push(o);
+      }
+    });
+  };
+}
+
 export class PostFx {
   private composer: EffectComposer | null = null;
   private gtao: GTAOPass | null = null;
@@ -62,6 +79,7 @@ export class PostFx {
     composer.addPass(overlayPass);
     if (s.ambientOcclusion) {
       this.gtao = new GTAOPass(this.scene, this.camera, w, h);
+      hideFromAo(this.gtao, this.scene);
       composer.addPass(this.gtao);
     }
     if (s.bloom) {

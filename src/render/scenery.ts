@@ -1,13 +1,12 @@
 import * as THREE from 'three';
 import type { Lot, World } from '../world/types';
-import { box, flat, lam, mergeStatic, put, sceneryRng } from './helpers';
+import { box, flat, mergeStatic, put } from './helpers';
 import { addSign } from './signs';
 import { streetSurfaces } from './street';
 import { setWorldUvs, surfaceMaterial } from './surfaces';
 
-/* The static scene: the ground, the street from the road mesh generator (R5 stage (a)), signs, the pull-over marker,
-   the school's flagpole, and placeholder trees on the lots. The houses are in houses.ts (R5 stage (b)); trees arrive
-   in stage (c) and until then are balls on sticks, in the right places. */
+/* The static scene: the ground, the street from the road mesh generator (R5 stage (a)), signs, the pull-over marker
+   and the school's flagpole. The houses are in houses.ts (R5 stage (b)), the trees and shrubs in trees.ts (stage (c)). */
 
 /** Ground sheet: overall size, the size of the finely tiled middle, and its height (m). */
 const GROUND_SIZE = 4000, GROUND_Y = -0.05;
@@ -56,53 +55,18 @@ function lotFrame(lot: Lot): { alongZ: boolean; inX: number; inZ: number; front:
   }
 }
 
-function buildPlaceholders(scene: THREE.Object3D, world: World): void {
-  const trunkGeo = new THREE.CylinderGeometry(0.18, 0.24, 2.4, 6);
-  const leafGeo = new THREE.SphereGeometry(1.7, 8, 6);
-  const trunkMat = lam(0x6b4a2f);
-  const leafMats = [lam(0x4a8a44), lam(0x5a9a50), lam(0x427a3e)];
+/** The school's flagpole by the front walk, toward one end of the school's frontage. */
+function buildFlagpole(scene: THREE.Object3D, world: World): void {
   const G = world.road.grassHeight;
-  const boulevardMid = world.road.halfWidth + world.road.curb.top + world.road.boulevard / 2;
-  const setback = world.lotPlan.setback;
-
-  const tree = (x: number, z: number, rnd: () => number): void => {
-    put(new THREE.Mesh(trunkGeo, trunkMat), x, G + 1.2, z, scene);
-    const s = 0.8 + rnd() * 0.6;
-    const leaf = new THREE.Mesh(leafGeo, leafMats[Math.floor(rnd() * 3)]);
-    leaf.scale.set(s, s, s);
-    put(leaf, x, G + 3.1 + s * 0.5, z, scene);
-  };
-  // Keep trees off sign posts and the pull-over marker's post (east boulevard, middle of the zone).
-  const posts = [...world.signs.map((s) => [s.x, s.z]), [boulevardMid, (world.pullOver.nearZ + world.pullOver.farZ) / 2]];
-  const clearOfSigns = (x: number, z: number): boolean => posts.every(([px, pz]) => Math.hypot(px! - x, pz! - z) > 3);
-
   for (const lot of world.lots) {
-    const rnd = sceneryRng(lot.seed);
+    if (lot.kind !== 'school') continue;
     const f = lotFrame(lot);
     const frontage = f.a1 - f.a0;
-    const at = (into: number, along: number): [number, number] =>
-      f.alongZ ? [f.front + f.inX * into, along] : [along, f.front + f.inZ * into];
-
-    if (lot.kind === 'school') {
-      // The flagpole by the front walk, toward one end of the school's frontage.
-      const mid = (f.a0 + f.a1) / 2;
-      const [fx, fz] = at(4, mid + Math.min(23, frontage / 2 - 6));
-      put(box(0.1, 9, 0.1, 0xd0d4d6), fx, G + 4.5, fz, scene);
-      put(box(0.05, 0.9, 1.6, 0xc4161c), fx, G + 8.4, fz + 0.8, scene);
-      continue;
-    }
-
-    // A boulevard tree in front of the lot, clear of the driveway, and one in the back yard.
-    let along = (f.a0 + f.a1) / 2;
-    if (lot.driveway && along > lot.driveway.from - 2.5 && along < lot.driveway.to + 2.5) {
-      along = lot.driveway.from - f.a0 > f.a1 - lot.driveway.to ? (f.a0 + lot.driveway.from) / 2 : (lot.driveway.to + f.a1) / 2;
-    }
-    const sx = f.alongZ ? Math.sign(f.inX) : 0, sz = f.alongZ ? 0 : Math.sign(f.inZ);
-    const bx = f.alongZ ? sx * boulevardMid : along, bz = f.alongZ ? along : sz * boulevardMid;
-    if (clearOfSigns(bx, bz)) tree(bx, bz, rnd);
-    // Behind the house (the deepest is about 10 m) and short of a garage at the back (from about 27 m in).
-    const [tx, tz] = at(setback + 13 + rnd() * 4, f.a0 + frontage * (0.25 + rnd() * 0.5));
-    tree(tx, tz, rnd);
+    const mid = (f.a0 + f.a1) / 2;
+    const along = mid + Math.min(23, frontage / 2 - 6), into = 4;
+    const [fx, fz] = f.alongZ ? [f.front + f.inX * into, along] : [along, f.front + f.inZ * into];
+    put(box(0.1, 9, 0.1, 0xd0d4d6), fx, G + 4.5, fz, scene);
+    put(box(0.05, 0.9, 1.6, 0xc4161c), fx, G + 8.4, fz + 0.8, scene);
   }
 }
 
@@ -114,7 +78,7 @@ export function buildScenery(world: World): THREE.Group {
   for (const mesh of street.surfaces) parts.add(mesh);
   for (const sign of world.signs) addSign(parts, sign);
   buildPullOverMarker(parts, world);
-  buildPlaceholders(parts, world);
+  buildFlagpole(parts, world);
   const merged = mergeStatic(parts);
   // Textured surfaces tile by world position, so their texture coordinates are set after merging.
   merged.traverse((o) => {

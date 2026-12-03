@@ -284,6 +284,84 @@
       }
     ]
   },
+  "treeTextures": {
+    "cardLayers": 5,
+    "bark": {
+      "layers": [
+        "elm",
+        "spruce",
+        "maple",
+        "lilac"
+      ],
+      "files": [
+        {
+          "size": 256,
+          "file": "textures/trees/bark_256.ktx2",
+          "bytes": 77349
+        },
+        {
+          "size": 512,
+          "file": "textures/trees/bark_512.ktx2",
+          "bytes": 232477
+        }
+      ]
+    },
+    "cards": {
+      "layers": [
+        "elm",
+        "spruce",
+        "spruce-twig",
+        "maple",
+        "lilac"
+      ],
+      "files": [
+        {
+          "size": 512,
+          "file": "textures/trees/cards_512.ktx2",
+          "bytes": 238586
+        },
+        {
+          "size": 1024,
+          "file": "textures/trees/cards_1024.ktx2",
+          "bytes": 599635
+        }
+      ]
+    },
+    "billboards": {
+      "layers": [
+        "elm-baked-z",
+        "elm-baked-x",
+        "spruce-baked-z",
+        "spruce-baked-x",
+        "Acer_large_1_Billboard_Mat",
+        "Acer_large_3_Billboard_Mat",
+        "Acer_medium_1_Billboard_Mat",
+        "Acer_medium_2_Billboard_Mat",
+        "Acer_medium_3_Billboard_Mat",
+        "Acer_small_1_Billboard_Mat",
+        "Acer_small_2_Billboard_Mat",
+        "Acer_small_3_Billboard_Mat",
+        "Lilac_bush_1_Billboard_Mat",
+        "Lilac_bush_2_Billboard_Mat",
+        "Lilac_bush_3_Billboard_Mat",
+        "Lilac_small_bush_1_Billboard_Mat",
+        "Lilac_small_bush_2_Billboard_Mat",
+        "Lilac_small_bush_3_Billboard_Mat"
+      ],
+      "files": [
+        {
+          "size": 256,
+          "file": "textures/trees/billboards_256.ktx2",
+          "bytes": 346173
+        },
+        {
+          "size": 512,
+          "file": "textures/trees/billboards_512.ktx2",
+          "bytes": 1058437
+        }
+      ]
+    }
+  },
   "models": [
     {
       "name": "cone",
@@ -319,6 +397,11 @@
       "name": "houses",
       "file": "models/houses.glb",
       "bytes": 227636
+    },
+    {
+      "name": "trees",
+      "file": "models/trees.glb",
+      "bytes": 1598684
     }
   ],
   "libs": [

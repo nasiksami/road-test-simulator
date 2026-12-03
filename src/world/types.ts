@@ -102,6 +102,43 @@ export interface LotPlan {
   };
 }
 
+/** How the renderer plants trees and shrubs (R5 stage (c)). Positions are worked out from this, the lots and the
+    houses; nothing is placed by hand. Distances in metres. */
+export interface TreePlan {
+  seed: number;
+  /** Elms on the boulevards: gap range between trunks, how far along each road from the centre, the height range,
+      crown spread range, and the clear distance from a driveway or lane edge to a trunk. */
+  boulevard: { spacing: [number, number]; extent: number; height: [number, number]; spread: [number, number]; drivewayClear: number };
+  /** Clear-vision triangle at each corner of the intersection: legs this long along both curbs from where the curb
+      lines cross. No trunk and no crown lower than `sight.height` inside it. */
+  cornerLeg: number;
+  sight: {
+    /** Anything whose crown starts lower than this blocks a line of sight (eye and target heights are about 1.2 m;
+        sign faces up to 2.5 m). */
+    height: number;
+    /** Cross traffic from the stop line: driver eye this far behind the stop line, looking to points on the cross
+        road's lanes out to `crossRange`. */
+    eyeBack: number;
+    crossRange: number;
+    /** Each sign must be visible from its approach lane between these distances before it. */
+    signRange: [number, number];
+    /** Gap kept between a trunk and a sight line. */
+    trunkClear: number;
+  };
+  pullOverClear: number;
+  /** Chance of a front-yard tree on a lot, and how many back-yard trees (range). */
+  frontChance: number;
+  backCount: [number, number];
+  /** Lilacs beside houses (range per house) and the chance of a lilac hedge along a front side line. */
+  shrubCount: [number, number];
+  hedgeChance: number;
+  /** The block fills (back yards of the next streets, which have no houses yet): trees per hectare on a jittered
+      grid, within `extent` of the centre. They fill the skyline behind the houses. */
+  fill: { density: number; extent: number };
+  /** Size range per species, as a multiple of the model's own size. */
+  scale: { spruce: [number, number]; maple: [number, number]; mapleLarge: [number, number]; lilac: [number, number]; lilacSmall: [number, number] };
+}
+
 export interface World {
   id: string;
   road: RoadCrossSection;
@@ -117,6 +154,7 @@ export interface World {
   routeSections: RouteSection[];
   /** How `npm run world` lays out the lots. The renderer reads `setback` and `depth`. */
   lotPlan: LotPlan;
+  treePlan: TreePlan;
   lots: Lot[];
   /** Back lanes behind the lots. */
   lanes: Rect[];

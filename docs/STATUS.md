@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-03 (R5 stage (a) accepted and fixed; stage (b), houses, built. Waiting for the user's verdict before stage (c), trees.)
+Last updated: 2026-12-03 (R5 stage (b) accepted, stair fix done; stage (c), trees and shrubs, built. Waiting for the user's verdict before stage (d).)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -14,14 +14,101 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | R2 The car | Real car model, wheels, interior, lights, three mirrors | Done. All four stages accepted by the user, merged into master. Generic Sedan (scaled to 0.9) as the player's car; the Kiri '86 is kept for traffic in R6. **Frame rate on the reference machine still not reported.** |
 | R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | Done. All three stages accepted, merged into master. Smaller HUD in the bonnet view too (the user's last fix). **Frame rate on the reference machine still not reported.** |
 | R4 Sound | Engine loops by rpm and load, tyres, wind, indicator, horn, ambience | Not started |
-| R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | **In progress.** Done before R4 by the user's decision. Branch `r5-street`, stages (a) to (e), a stop after each. Stage (a) road mesh accepted, with fixes done. **Stage (b) houses built, waiting for the user's verdict.** |
+| R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | **In progress.** Done before R4 by the user's decision. Branch `r5-street`, stages (a) to (e), a stop after each. Stage (a) road mesh accepted, with fixes done. Stage (b) houses accepted. **Stage (c) trees and shrubs built, waiting for the user's verdict.** |
 | R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | Not started |
 | R7 Atmosphere | Time of day, night, rain, snow, grip by conditions | Not started |
 | Later | Rules and score sheet v2 with replay, Saskatoon slice from OpenStreetMap, parking | Not started |
 
 R2 was built in four stages with a stop after each; all four were accepted.
 
-## R5 stage (b): houses (2026-12-03, waiting for the user's verdict)
+## R5 stage (c): trees and shrubs (2026-12-03, waiting for the user's verdict)
+Shots: `docs/shots/r5c/`. "Before" is stage (b) with the stair fix; "after" has the trees. Same bookmarks, seed and
+preset (High).
+
+### Stage (b) check: the "planks" on the front steps (commit f647d7e)
+The steps that read as a slanted stack of planks were on the raised bilevel (house model Cube.006, lot S-E-04), the
+first brick house on the right past the start. The geometry was right (a stepped stoop); the house pack paints the
+step faces with its cladding material, so each riser showed siding boards at an angle. The build now repaints every
+cladding or accent face in front of that model's front wall as concrete (`reslot` in `scripts/assets.config.mjs`).
+Still odd on that house: one porch column stays sided, and the entry is dark.
+
+### What was built
+- **Species and roles.** Elm on every boulevard (315 trees in 8 rows, one each side of each road leg). Maple (eight
+  pack variants, small to large) and spruce in front yards (66), back yards (201) and the block fills behind the next
+  streets (456). Lilac as shrubs beside houses (101) and hedges along side lines (92). 1,231 plants, laid out from
+  `treePlan` in the world JSON and the lots and houses; nothing is placed by hand. The layout takes 0.1 s at load.
+- **Variety.** Every plant gets its own height, crown spread (stretched across, not up), turn about the vertical and
+  leaf tint. Along a boulevard row, each tree is at least 6% taller or shorter than the one before **and** turned at
+  least 50 degrees from it; gaps between trunks are 9.5 to 12.5 m. Yards avoid repeating the neighbour's variant.
+- **Kept clear** (Vitest checks all of it on the real layout):
+  - clear-vision triangles of 18 m legs at all four corners;
+  - every sign, seen from its approach lane between 10 and 70 m;
+  - cross traffic from the stop line out to 80 m both ways (only crowns lower than 2.6 m block it, so elm trunks
+    are allowed);
+  - boulevard trunks at least 1.8 m plus the trunk's radius from every driveway and back lane;
+  - yard trunks off driveways, parking pads and buildings;
+  - nothing within 4 m of the pull-over zone.
+- **Leaves.** Each leaf picture's brightness is brought to a common level (the maple's was near black beside the elm's).
+  Colour is spread into the see-through parts so mipmaps never fade an edge toward white or black. Alpha is thickened
+  per mip level so far crowns keep their fill. Alpha-to-coverage softens edges where MSAA is on (High).
+  Leaf normals are turned outward from the crown, so a crown shades as one mass.
+- **Shadows.** Trees cast leaf-shaped shadows on the road and sidewalks: the shadow pass alpha-tests the leaf
+  texture. Foliage is left out of the AO normal pass, so the AO does not outline every card.
+- **Wind.** A sway of the whole tree, growing with height, plus a leaf flutter (F1: `treeWind`, `treeFlutter`,
+  `treeWindDirDeg`). It runs on High and Medium; Low has still trees (`treeSway` in the quality preset).
+- **Instancing and detail levels.** Two batched meshes (bark, leaves) hold every tree. Each tree switches level by its
+  own distance, scaled by its height. Near: the full model. Middle (beyond 32 m x height factor): the packs' LOD2, or
+  for elm and spruce a level made here with 60% of the cards. Far (beyond 90 m x height factor): the packs' billboards
+  for maple and lilac. **Elm and spruce had no far version, so one is baked at build time**: the full tree is drawn
+  from two sides into the billboard texture array and shown on two crossed quads. That is 8 triangles instead of the
+  770 of the earlier thinned crown. Shrubs are hidden beyond 160 m. All three distances are in the F1 panel.
+- **Download:** trees.glb 1.6 MB, tree textures 0.4 MB (Low) to 1.9 MB (High). First load: Low 7.4 MB, Medium
+  21.1 MB, High 36.3 MB.
+
+### Numbers (High, bookmarks 1 to 5; headless software renderer, so counts only, no frame rates)
+| Bookmark | Draw calls before | after | Triangles before | after |
+| --- | --- | --- | --- | --- |
+| 1 Driver's seat | 221 | 202 | 1,667,114 | 2,563,669 |
+| 2 Chase, stop sign | 202 | 189 | 989,103 | 1,645,690 |
+| 3 Raised corner | 218 | 205 | 1,012,748 | 1,669,575 |
+| 4 School zone | 163 | 150 | 898,853 | 1,473,940 |
+| 5 Pull-over | 164 | 151 | 1,105,619 | 1,729,565 |
+
+Triangles count every pass: the main view, each shadow cascade, and on bookmark 1 the three mirrors. Draw calls fell by
+13 everywhere, because the placeholder balls were separate meshes. Before the far billboards were baked, bookmark 2 was
+at 3.22 million triangles; the elm and spruce far levels were most of that.
+
+### My critique
+- **Good:** the elms line both roads and close into a canopy over the street, like an older prairie neighbourhood.
+  Corners and signs are open. Leaf shadows dapple the road in bookmarks 2 and 4. I see no card edges or white fringes
+  in any shot, and the far rows join the near trees without a visible seam.
+- **One elm model.** Height, spread, turn and tint vary, but every boulevard tree has the same branch pattern. At
+  street level the repetition shows from about the fourth tree on. A second elm model would fix it; I have not looked
+  for one.
+- **The spruce is thin.** The pack's spruce is sparse and pine-like, not the dense blue-green spruce of Saskatoon front
+  yards. It is 12% of the fill and 40% of front-yard trees. Replacing it is the next asset to look for.
+- **Leaf edges are pixel-hard** in the shots. Alpha-to-coverage needs MSAA, and the headless renderer may not apply it,
+  so I cannot tell whether it works. Please look at a near crown against the sky on High.
+- **Detail levels pop.** There is no cross-fade between levels, and switching happens at 32 m and 90 m (x the height
+  factor), inside a 6% band. Watch for crowns changing while you drive.
+- **Billboards from above:** the far crossed quads look narrow and X-shaped from high up (the 60 m overhead). That is
+  not a driving view, but it shows in the orbit camera.
+- Crown tops facing the sky are a little pale and yellow next to their shaded undersides.
+- The block fills are a loose scatter of single trees on open lawn. They fill the skyline, but from the orbit camera
+  they read as a park, not back yards. They become real yards with the Saskatoon slice.
+- Not judged: wind (stills show nothing), frame rate.
+
+### What to judge
+1. **Frame rate on High** (F1 panel), driving the length of both streets. This stage added about 0.6 million
+   triangles per view, most of it in shadow cascades. If it falls short, `treeLodNear` and `treeLodFar` in F1 are
+   the first things to lower.
+2. **Wind:** sway and flutter on High and Medium; still on Low. Is it gentle enough? (`treeWind` 1, `treeFlutter` 1.)
+3. **Density:** too many trees, too few, or right? Leaf colour?
+4. **Popping** of detail levels while driving.
+5. **Leaf edges** on High, close up.
+6. Whether a second elm model and a denser spruce are worth looking for now or later.
+
+## R5 stage (b): houses (2026-12-03, accepted; stair fix done above)
 Shots: `docs/shots/r5b/`. "Before" is stage (a) with the fixes below; "after" has the houses. Same bookmarks, seed and
 preset (High).
 

@@ -126,6 +126,67 @@ export const HOUSE_PACK = {
   },
 };
 
+/** Trees and shrubs (R5 stage (c)), from four CC BY packs (ASSETS.md). All of them become one model file, one mesh per
+    species variant, detail level and part (`<variant>/<lod>/bark` and `<variant>/<lod>/leaves`), and three texture
+    arrays: bark colour, leaf cards (RGBA) and far billboards (RGBA). Each vertex carries `_LAYER`, its layer in the
+    bark array (bark) or in the leaf arrays (leaves: cards first, then billboards), so every tree in the street is one
+    bark and one leaf draw call per pass.
+    - `sources`: the pack files.
+    - `bark` / `cards`: texture layers, by source and material name. A card's `level` is the average brightness
+      (linear) its leaves are brought to, hue kept: the packs differ fourfold (the maple's clusters are near black next
+      to the elm's), so species would not match side by side. Billboards take the level of their source's card.
+    - `variants`: what is built. A pack variant takes the pack's own detail levels by node-name prefix (`levels`: the
+      part of each mesh name after the prefix); its billboard is a level too. A variant with `generated` levels is
+      thinned here: `bark` keeps that share of the bark triangles (meshoptimizer), `cards` keeps that share of the leaf
+      cards, each grown by `grow` about its middle so the crown stays as full. `{ billboard: true }` bakes a far level
+      for packs that have none: two crossed quads, each showing the full tree drawn from that side.
+    - `bend`: how far leaf normals are turned outward from the crown's middle (0 = as the cards face, 1 = a ball),
+      which shades a crown as one soft mass instead of a noise of card facings. */
+export const TREE_PACK = {
+  sources: {
+    elm: 'models/elm_tree/scene.gltf',
+    spruce: 'models/spruce/scene.gltf',
+    maple: 'models/maple_trees_pack_lowpoly_game_ready_lods/scene.gltf',
+    lilac: 'models/lilac_bush_pack_12_vars_lods_game_ready/scene.gltf',
+  },
+  bark: [
+    { name: 'elm', source: 'elm', material: 'bark07_0Mat' },
+    { name: 'spruce', source: 'spruce', material: 'bark08_0Mat' },
+    { name: 'maple', source: 'maple', material: 'Bark_Mat' },
+    { name: 'lilac', source: 'lilac', material: 'Bark_mat' },
+  ],
+  cards: [
+    { name: 'elm', source: 'elm', material: 'elm_leaf_1Mat', level: 0.15 },
+    { name: 'spruce', source: 'spruce', material: 'spruce_branch_1Mat', level: 0.1 },
+    { name: 'spruce-twig', source: 'spruce', material: 'branch06_2Mat' },
+    { name: 'maple', source: 'maple', material: 'Cluster_Mat', level: 0.13 },
+    { name: 'lilac', source: 'lilac', material: 'Brunches_mat', level: 0.15 },
+  ],
+  bend: 0.7,
+  // Baked billboards: bark colour multiplier, as the bark shader applies it (tint 0.8, 0.72, 0.64 x brightness 0.75).
+  billboardBark: [0.6, 0.54, 0.48],
+  variants: {
+    elm: { source: 'elm', kind: 'elm', generated: [{ bark: 1, cards: 1, grow: 1 }, { bark: 0.35, cards: 0.6, grow: 1.22 }, { billboard: true }] },
+    spruce: { source: 'spruce', kind: 'spruce', generated: [{ bark: 1, cards: 1, grow: 1 }, { bark: 0.25, cards: 0.6, grow: 1.2 }, { billboard: true }] },
+    'maple-l1': { source: 'maple', kind: 'maple', size: 'large', prefix: 'Acer_large_1_', levels: ['LOD1', 'LOD2', 'Billboard_LOD3'] },
+    'maple-l3': { source: 'maple', kind: 'maple', size: 'large', prefix: 'Acer_large_3_', levels: ['LOD1', 'LOD2', 'Billboard_LOD3'] },
+    'maple-m1': { source: 'maple', kind: 'maple', size: 'medium', prefix: 'Acer_medium_1_', levels: ['LOD1', 'LOD2', 'Billboard_LOD3'] },
+    'maple-m2': { source: 'maple', kind: 'maple', size: 'medium', prefix: 'Acer_medium_2_', levels: ['LOD1', 'LOD2', 'Billboard_LOD3'] },
+    'maple-m3': { source: 'maple', kind: 'maple', size: 'medium', prefix: 'Acer_medium_3_', levels: ['LOD1', 'LOD2', 'Billboard_LOD3'] },
+    'maple-s1': { source: 'maple', kind: 'maple', size: 'small', prefix: 'Acer_small_1_', levels: ['LOD0', 'LOD2', 'Billboard_LOD3'] },
+    'maple-s2': { source: 'maple', kind: 'maple', size: 'small', prefix: 'Acer_small_2_', levels: ['LOD0', 'LOD2', 'Billboard_LOD3'] },
+    'maple-s3': { source: 'maple', kind: 'maple', size: 'small', prefix: 'Acer_small_3_', levels: ['LOD0', 'LOD2', 'Billboard_LOD3'] },
+    'lilac-b1': { source: 'lilac', kind: 'lilac', size: 'large', prefix: 'Lilac_bush_1_', levels: ['LOD1', 'LOD2', 'LOD3'] },
+    'lilac-b2': { source: 'lilac', kind: 'lilac', size: 'large', prefix: 'Lilac_bush_2_', levels: ['LOD1', 'LOD2', 'LOD3'] },
+    'lilac-b3': { source: 'lilac', kind: 'lilac', size: 'large', prefix: 'Lilac_bush_3_', levels: ['LOD1', 'LOD2', 'LOD3'] },
+    'lilac-s1': { source: 'lilac', kind: 'lilac', size: 'small', prefix: 'Lilac_small_bush_1_', levels: ['LOD1', 'LOD2', 'LOD3'] },
+    'lilac-s2': { source: 'lilac', kind: 'lilac', size: 'small', prefix: 'Lilac_small_bush_2_', levels: ['LOD1', 'LOD2', 'LOD3'] },
+    'lilac-s3': { source: 'lilac', kind: 'lilac', size: 'small', prefix: 'Lilac_small_bush_3_', levels: ['LOD1', 'LOD2', 'LOD3'] },
+  },
+};
+/** Texture sizes per tree array: Low gets the first, Medium and High the last. Billboards are only seen far away. */
+export const TREE_TEXTURE_SIZES = { bark: [256, 512], cards: [512, 1024], billboards: [256, 512] };
+
 /** HDRI skies, fetched as they are. */
 export const HDRIS = {
   fetch: ['1k', '2k'].map((size) => ({

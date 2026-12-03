@@ -8,6 +8,7 @@ import type { Vec3 } from './bookmarks';
 import { PlayerCar } from './car';
 import { Environment, HDRI_SIZES } from './environment';
 import { Houses } from './houses';
+import { Trees } from './trees';
 import { Mirrors, type MirrorName } from './mirrors';
 import { PostFx } from './postfx';
 import { CameraRig, type CameraMode, type Head } from './rig';
@@ -38,6 +39,7 @@ export class View {
   private readonly environment: Environment;
   private readonly surfaces: Surfaces;
   private readonly houses: Houses;
+  private readonly trees: Trees;
   private textureSizes: readonly number[] = [];
   /** Texture size last asked for, or -1 before the first load. */
   private textureSize = -1;
@@ -86,11 +88,12 @@ export class View {
     this.environment = new Environment(this.scene, this.assets);
     this.surfaces = new Surfaces(this.assets);
     this.houses = new Houses(world);
+    this.trees = new Trees(world);
     this.shadows = new Shadows(this.renderer, this.scene, this.camera);
     this.post = new PostFx(this.renderer, this.scene, this.camera, this.environment.overlay);
     this.mirrors = new Mirrors(this.renderer, this.scene);
 
-    this.scene.add(buildScenery(world), this.houses.group);
+    this.scene.add(buildScenery(world), this.houses.group, this.trees.group);
     this.scene.add(this.player.group, this.pedestrian);
     this.shadows.register(this.scene);
     this.applyQuality();
@@ -106,14 +109,18 @@ export class View {
     setDecalQuality(this.textureSize);
     const carSize = this.textureSizes[this.textureSize];
     const progress = new Progress(onProgress);
+    const treeProgress = progress.item(this.assets.modelBytes('trees') + this.assets.treeTextureBytes(this.textureSize));
     await Promise.all([
       this.environment.load(this.skySize, progress.item(this.assets.skyBytes(HDRI_SIZES[this.skySize] ?? '2k'))),
       this.surfaces.load(this.textureSize, this.textureSizes, progress),
       this.addCones(progress.item(this.assets.modelBytes('cone'))),
       this.loadCar(this.textureSize, progress.item(this.assets.modelBytes('car', carSize))),
-      this.houses.load(this.assets, this.textureSize, progress.item(this.assets.modelBytes('houses') + this.assets.houseTextureBytes(this.textureSize))),
+      this.houses.load(this.assets, this.textureSize, progress.item(this.assets.modelBytes('houses') + this.assets.houseTextureBytes(this.textureSize))).then(() =>
+        // Trees are planted round the houses, so they wait for the house layout.
+        this.trees.load(this.assets, this.textureSize, this.houses.layout!, this.houses.models, treeProgress)),
     ]);
     this.shadows.register(this.houses.group);
+    this.shadows.register(this.trees.group);
     onProgress(1);
   }
 
@@ -229,6 +236,7 @@ export class View {
       this.surfaces.load(q.textureSize, this.textureSizes).catch((err: unknown) => console.warn('Texture reload failed', err));
       this.loadCar(q.textureSize).catch((err: unknown) => console.warn('Car reload failed', err));
       this.houses.loadTextures(this.assets, q.textureSize).catch((err: unknown) => console.warn('House texture reload failed', err));
+      this.trees.loadTextures(this.assets, q.textureSize).catch((err: unknown) => console.warn('Tree texture reload failed', err));
     }
   }
 
@@ -278,6 +286,7 @@ export class View {
     this.shadows.update(this.render, this.environment.sunDirection, this.environment.sun.color);
     this.surfaces.update(this.render);
     this.houses.update(this.render);
+    this.trees.update(this.render, this.quality, this.camera.position, sim.t);
     updateDecals(this.render);
 
     this.renderer.info.reset();
