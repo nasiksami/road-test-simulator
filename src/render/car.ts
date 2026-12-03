@@ -3,7 +3,7 @@ import type { CarTuning } from '../config/tuning';
 import type { Car } from '../sim/types';
 
 /* The player's car, built from the model that `npm run assets` writes as named parts
-   (scripts/assets.config.mjs lists them): body, glass, interior, steering_wheel, lamps, wheel_fl, wheel_fr, wheel_rear.
+   (scripts/assets.config.mjs lists them): body, glass, steering_wheel, lamps, wheel_fl, wheel_fr, wheel_rear.
    Parts that never move apart share a mesh, because every mesh is a draw call in every pass.
    The model faces -z with its origin on the ground under the middle of the car.
 
@@ -13,10 +13,10 @@ import type { Car } from '../sim/types';
 const DEG = Math.PI / 180;
 /** Height the body leans about (m). Roughly axle height: the tyres stay planted while the body moves. */
 const LEAN_HEIGHT = 0.3;
-/** Materials that cast no shadow of their own. The one caster is the underbody: an inner shell that follows the
-    whole body, roof and pillars included, so the painted panels lying on it add nothing to the shadow. Every
-    caster is drawn again for each shadow cascade, so one caster instead of two saves four draw calls. */
-const NO_SHADOW = new Set(['paint', 'glass', 'lamp_glass', 'lamps', 'interior', 'tyre']);
+/** The one material that casts a shadow: the painted shell, which is the car's whole outline. Everything else sits
+    inside it, flush against it or tucked under it. Every caster is drawn again for each shadow cascade, so one
+    caster keeps the car inside the draw budget. */
+const CASTS_SHADOW = new Set(['paint']);
 const GLASS_TINT = 0x0d1417;
 
 interface Wheel {
@@ -76,7 +76,7 @@ export class PlayerCar {
     this.group.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
       const material = o.material as THREE.MeshStandardMaterial;
-      if (NO_SHADOW.has(material.name)) material.userData.noCast = true;
+      if (!CASTS_SHADOW.has(material.name)) material.userData.noCast = true;
       if (material.name === 'paint' && material instanceof THREE.MeshPhysicalMaterial) this.paint = material;
       if (material.name === 'glass') this.glass = material;
     });
@@ -84,7 +84,7 @@ export class PlayerCar {
       this.glass.color.set(GLASS_TINT);
       this.glass.transparent = true;
       this.glass.depthWrite = false;   // glass must not hide the interior or the far windows behind it
-      this.glass.roughness = 0.05;
+      this.glass.roughness = 0.2;   // spreads the sun's glint on the windscreen so bloom does not turn it into a white blob
       this.glass.metalness = 0;
     }
     if (this.wheels.length !== 3) console.warn(`Car model has ${this.wheels.length} wheel parts, expected 3 (two front, one rear pair)`);
@@ -113,6 +113,7 @@ export class PlayerCar {
     if (this.paint) {
       this.paint.color.setHSL(t.paintHue / 360, t.paintSaturation, t.paintLightness, THREE.SRGBColorSpace);
       this.paint.roughness = t.paintRoughness;
+      this.paint.metalness = t.paintMetalness;
       this.paint.clearcoat = t.clearcoat;
       this.paint.clearcoatRoughness = t.clearcoatRoughness;
     }

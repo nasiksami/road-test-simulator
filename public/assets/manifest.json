@@ -233,22 +233,25 @@
       "name": "car",
       "size": 512,
       "file": "models/car_512.glb",
-      "bytes": 627164,
-      "source": "models/kiri_86/scene.gltf"
+      "bytes": 605184,
+      "triangles": 25919,
+      "source": "models/generic_sedan_car/scene.gltf"
     },
     {
       "name": "car",
       "size": 1024,
       "file": "models/car_1024.glb",
-      "bytes": 1255976,
-      "source": "models/kiri_86/scene.gltf"
+      "bytes": 1640708,
+      "triangles": 60321,
+      "source": "models/generic_sedan_car/scene.gltf"
     },
     {
       "name": "car",
       "size": 2048,
       "file": "models/car_2048.glb",
-      "bytes": 2743936,
-      "source": "models/kiri_86/scene.gltf"
+      "bytes": 4584496,
+      "triangles": 60321,
+      "source": "models/generic_sedan_car/scene.gltf"
     }
   ],
   "libs": [

@@ -19,7 +19,7 @@ const LOOK_EASE = 10;              // 1/s
 const DEFAULT_FOV = 68;
 /** Driver's eye in the car's own frame (m): left of centre, behind the car's middle, above the road.
     Provisional: R2 stage (b) sets the eye point properly against the dashboard and mirrors. */
-const EYE = { left: 0.33, back: 0.2, up: 1.08 };
+const EYE = { left: 0.34, back: -0.03, up: 1.11 };
 
 export interface ViewOptions {
   /** Third-person camera behind the car, not the driver's seat. */

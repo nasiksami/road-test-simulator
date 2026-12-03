@@ -2,16 +2,19 @@
 // - A traffic cone generated here, which proved the pipeline before real models arrived.
 // - Downloaded models listed under MODELS in assets.config.mjs. Each is rebuilt into a flat list of named parts
 //   (body, wheel_fl, steering_wheel, ...) facing the game's way, with its textures resized and compressed to KTX2
-//   inside the file. One file is written per texture size, so each quality preset downloads only its own.
+//   inside the file. One file is written per texture size, so each quality preset downloads only its own; the
+//   config can also give each size its own level of geometric detail.
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Document, NodeIO } from '@gltf-transform/core';
-import { ALL_EXTENSIONS, KHRTextureBasisu } from '@gltf-transform/extensions';
-import { dedup, getBounds, joinPrimitives, listTextureSlots, meshopt, prune, transformMesh, weld } from '@gltf-transform/functions';
-import { MeshoptEncoder } from 'meshoptimizer';
+import { ALL_EXTENSIONS, KHRMaterialsClearcoat, KHRTextureBasisu } from '@gltf-transform/extensions';
+import {
+  dedup, getBounds, joinPrimitives, listTextureSlots, meshopt, prune, simplifyPrimitive, transformMesh, weld, weldPrimitive,
+} from '@gltf-transform/functions';
+import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
 import { ENCODE } from './textures.mjs';
 
@@ -69,6 +72,7 @@ const multiply = (a, b) => {
   return out;
 };
 const translation = (x, y, z) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
+const scaling = (s) => [s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, 0, 0, 0, 1];
 /** Turns about the vertical that bring a model's nose to -z (the game's "ahead" for a heading of 0). */
 const FACE_FORWARD = {
   '-z': translation(0, 0, 0),
@@ -77,72 +81,281 @@ const FACE_FORWARD = {
   '-x': [0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 0, 1],
 };
 
+const matches = (key, patterns) => patterns.some((p) => (p instanceof RegExp ? p.test(key) : p === key));
+const triangles = (primitive) => (primitive.getIndices() ? primitive.getIndices().getCount() : primitive.getAttribute('POSITION').getCount()) / 3;
+const toSrgb = (v) => Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055));
+
+/** The name a mesh is matched by in the config.
+    With `prefix`: the outermost ancestor whose name starts with it, prefix removed (the mesh nodes repeat it).
+    Without: the nearest ancestor that is not an exporter's "Object_12" wrapper, with any trailing "_12" removed. */
+function sourceKey(node, name, spec) {
+  if (spec.prefix) {
+    let owner = null;
+    for (let n = node; n; n = n.getParentNode()) if (n.getName().startsWith(spec.prefix)) owner = n;
+    if (!owner) throw new Error(`${name}: mesh "${node.getName()}" is not under a "${spec.prefix}" node`);
+    return owner.getName().slice(spec.prefix.length);
+  }
+  let owner = node;
+  while (owner.getParentNode() && /^Object_\d+$/.test(owner.getName())) owner = owner.getParentNode();
+  return owner.getName().replace(/_\d+$/, '');
+}
+
+/** One material for every plain, untextured surface. Each look (colour, roughness, metalness) is one cell of two
+    tiny textures, and a surface points all its texture coordinates at its cell. So any number of plain materials
+    cost one draw call per mesh, not one each. */
+class Palette {
+  static CELLS = 8;   // per side
+  static CELL = 8;    // pixels per cell
+
+  constructor(doc) {
+    this.doc = doc;
+    this.looks = new Map();
+    this.material = doc.createMaterial('trim').setRoughnessFactor(1).setMetallicFactor(1).setDoubleSided(true);
+  }
+
+  /** Texture coordinate of the cell for `key`, added on first use. */
+  uv(key, look) {
+    if (!this.looks.has(key)) {
+      if (this.looks.size === Palette.CELLS ** 2) throw new Error('trim palette is full');
+      this.looks.set(key, { index: this.looks.size, ...look });
+    }
+    const { index } = this.looks.get(key);
+    return [(index % Palette.CELLS + 0.5) / Palette.CELLS, (Math.floor(index / Palette.CELLS) + 0.5) / Palette.CELLS];
+  }
+
+  /** Point every texture coordinate of `primitive` at one cell, and use the shared material. */
+  apply(primitive, key, look) {
+    const [u, v] = this.uv(key, look);
+    const count = primitive.getAttribute('POSITION').getCount();
+    const array = new Float32Array(count * 2);
+    for (let i = 0; i < count; i++) { array[i * 2] = u; array[i * 2 + 1] = v; }
+    const buffer = this.doc.getRoot().listBuffers()[0];
+    primitive.setAttribute('TEXCOORD_0', this.doc.createAccessor().setType('VEC2').setArray(array).setBuffer(buffer));
+    primitive.setMaterial(this.material);
+  }
+
+  /** Paint the two textures. Call once every look is known. */
+  async finish() {
+    if (this.looks.size === 0) return this.material.dispose();
+    const side = Palette.CELLS * Palette.CELL;
+    const color = Buffer.alloc(side * side * 3), surface = Buffer.alloc(side * side * 3, 255);
+    for (const look of this.looks.values()) {
+      const cx = look.index % Palette.CELLS, cy = Math.floor(look.index / Palette.CELLS);
+      for (let y = cy * Palette.CELL; y < (cy + 1) * Palette.CELL; y++) for (let x = cx * Palette.CELL; x < (cx + 1) * Palette.CELL; x++) {
+        const at = (y * side + x) * 3;
+        for (let c = 0; c < 3; c++) color[at + c] = toSrgb(look.color[c]);
+        surface[at + 1] = Math.round(look.rough * 255);   // glTF: roughness in green, metalness in blue
+        surface[at + 2] = Math.round(look.metal * 255);
+      }
+    }
+    const png = (raw) => sharp(raw, { raw: { width: side, height: side, channels: 3 } }).png().toBuffer();
+    this.material
+      .setBaseColorTexture(this.doc.createTexture('trim_color').setImage(await png(color)).setMimeType('image/png'))
+      .setMetallicRoughnessTexture(this.doc.createTexture('trim_surface').setImage(await png(surface)).setMimeType('image/png'));
+  }
+}
+
+/** A box as one primitive, already in the game's axes. `yaw` turns it about the vertical, `pitch` tips it. */
+function boxPrimitive(doc, { size, at, yaw = 0, pitch = 0 }) {
+  const half = size.map((v) => v / 2);
+  // [normal axis, sign, u axis, v axis] with u x v = normal, so the corners run anticlockwise seen from outside.
+  const faces = [[0, 1, 1, 2], [0, -1, 2, 1], [1, 1, 2, 0], [1, -1, 0, 2], [2, 1, 0, 1], [2, -1, 1, 0]];
+  const cp = Math.cos(pitch), sp = Math.sin(pitch), cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const turn = ([x, y, z]) => {
+    const y1 = y * cp - z * sp, z1 = y * sp + z * cp;
+    return [x * cy + z1 * sy, y1, -x * sy + z1 * cy];
+  };
+  const positions = [], normals = [], indices = [];
+  for (const [n, sign, u, v] of faces) {
+    const normal = [0, 0, 0];
+    normal[n] = sign;
+    const base = positions.length / 3;
+    for (const [su, sv] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      const corner = [0, 0, 0];
+      corner[n] = sign * half[n];
+      corner[u] = su * half[u];
+      corner[v] = sv * half[v];
+      positions.push(...turn(corner).map((value, i) => value + at[i]));
+      normals.push(...turn(normal));
+    }
+    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+  const buffer = doc.getRoot().listBuffers()[0];
+  const accessor = (type, array) => doc.createAccessor().setType(type).setArray(array).setBuffer(buffer);
+  return doc.createPrimitive()
+    .setAttribute('POSITION', accessor('VEC3', new Float32Array(positions)))
+    .setAttribute('NORMAL', accessor('VEC3', new Float32Array(normals)))
+    .setIndices(accessor('SCALAR', new Uint16Array(indices)));
+}
+
+/** Work out vertex normals again from the triangles as they now are. Thinning a mesh leaves each kept vertex with
+    the normal it had before, which can belong to a face that no longer exists (a door's folded edge, say), and
+    the panel then shines in streaks. Corners sharper than about 40 degrees stay sharp. */
+function recomputeNormals(primitive) {
+  const position = primitive.getAttribute('POSITION'), indices = primitive.getIndices();
+  if (!indices || !primitive.getAttribute('NORMAL')) return;
+  const count = position.getCount();
+  const own = new Float32Array(count * 3);   // area-weighted sum of the normals of each vertex's own triangles
+  const p = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  for (let t = 0; t < indices.getCount(); t += 3) {
+    const v = [indices.getScalar(t), indices.getScalar(t + 1), indices.getScalar(t + 2)];
+    for (let k = 0; k < 3; k++) position.getElement(v[k], p[k]);
+    const a = [p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]], b = [p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]];
+    const n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    for (const i of v) for (let c = 0; c < 3; c++) own[i * 3 + c] += n[c];
+  }
+  const unit = (x, y, z) => { const l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; };
+  const dirs = [];
+  const groups = new Map();   // vertices at the same place (split there for texture seams or sharp edges)
+  for (let i = 0; i < count; i++) {
+    dirs.push(unit(own[i * 3], own[i * 3 + 1], own[i * 3 + 2]));
+    const key = position.getElement(i, p[0]).map((value) => Math.round(value * 1e5)).join(',');
+    groups.set(key, [...(groups.get(key) ?? []), i]);
+  }
+  const normals = new Float32Array(count * 3);
+  for (const group of groups.values()) {
+    for (const i of group) {
+      const sum = [0, 0, 0];
+      for (const j of group) {
+        if (dirs[i][0] * dirs[j][0] + dirs[i][1] * dirs[j][1] + dirs[i][2] * dirs[j][2] < 0.77) continue;
+        for (let c = 0; c < 3; c++) sum[c] += own[j * 3 + c];
+      }
+      normals.set(unit(...sum), i * 3);
+    }
+  }
+  primitive.getAttribute('NORMAL').setArray(normals);
+}
+
+const hasTexture = (material) => Boolean(material.getBaseColorTexture() || material.getNormalTexture() ||
+  material.getMetallicRoughnessTexture() || material.getOcclusionTexture() || material.getEmissiveTexture());
+
 /** Rebuild a downloaded model as named parts under the scene root. Each part is an empty node (the handle the
-    game moves) holding one child node with the part's mesh, one primitive per material. */
-function rebuildAsParts(doc, name, spec) {
+    game moves) holding one child node with the part's mesh, one primitive per material.
+    `size` is the texture size being built: it picks the level of detail from `spec.detail`.
+    Returns the triangle count. */
+async function rebuildAsParts(doc, name, spec, size) {
   const root = doc.getRoot();
   const scene = root.getDefaultScene() ?? root.listScenes()[0];
   const turn = FACE_FORWARD[spec.front];
   if (!turn) throw new Error(`${name}: unknown "front" ${spec.front}`);
+  const place = multiply(scaling(spec.scale ?? 1), turn);
+
+  // Put posed joints back (a rigged car saved with its front wheels turned, say) before anything is measured.
+  for (const [nodeName, rotation] of Object.entries(spec.pose ?? {})) {
+    const node = root.listNodes().find((n) => n.getName() === nodeName);
+    if (!node) throw new Error(`${name}: no node "${nodeName}" to pose`);
+    node.setRotation(rotation);
+  }
 
   // Find which named source node each mesh hangs under.
   const sources = new Map();
   scene.traverse((node) => {
     if (!node.getMesh()) return;
-    // The outermost prefixed node is the part; the mesh node under it repeats the prefix with the material name added.
-    let owner = null;
-    for (let n = node; n; n = n.getParentNode()) if (n.getName().startsWith(spec.prefix)) owner = n;
-    if (!owner) throw new Error(`${name}: mesh "${node.getName()}" is not under a "${spec.prefix}" node`);
-    const key = owner.getName().slice(spec.prefix.length);
+    const key = sourceKey(node, name, spec);
     sources.set(key, [...(sources.get(key) ?? []), node]);
   });
-  const wanted = new Set([...spec.drop, ...Object.values(spec.parts).flatMap((p) => p.nodes)]);
+  const claimed = [...spec.drop, ...Object.values(spec.parts).flatMap((p) => p.nodes)];
   for (const key of sources.keys()) {
-    if (!wanted.has(key)) throw new Error(`${name}: source node "${key}" is not listed under parts or drop`);
+    if (!matches(key, claimed)) throw new Error(`${name}: source node "${key}" is not listed under parts or drop`);
   }
 
+  // Edit pictures that cannot ship as they are, or that the game needs in another form.
+  for (const texture of root.listTextures()) {
+    const fix = spec.textures?.[texture.getURI()];
+    if (fix) texture.setImage(await fix(Buffer.from(texture.getImage()), sharp));
+  }
+
+  const palette = new Palette(doc);
+  const trims = new Map();   // source material -> its look in the trim palette
   for (const material of root.listMaterials()) {
-    const renamed = spec.materials[material.getName()];
-    if (renamed) material.setName(renamed);
-    // The specular-colour add-on brings three more textures for a difference nobody would see on this car.
+    const rule = spec.materials[material.getName()];
+    if (typeof rule === 'string') material.setName(rule);
+    if (rule && typeof rule === 'object') {
+      const factor = material.getBaseColorFactor();
+      trims.set(material, {
+        key: material.getName(),
+        color: rule.color ?? factor.slice(0, 3),
+        rough: rule.rough ?? material.getRoughnessFactor(),
+        metal: rule.metal ?? material.getMetallicFactor(),
+      });
+    }
+    // The specular-colour add-on brings three more textures for a difference nobody would see on a car.
     material.getExtension('KHR_materials_specular')?.dispose();
+    if (spec.clearcoat?.includes(material.getName())) {
+      const coat = doc.createExtension(KHRMaterialsClearcoat).createClearcoat().setClearcoatFactor(1).setClearcoatRoughnessFactor(0.05);
+      // The coat must follow the same normal map as the paint under it, or it shines off the raw polygons
+      // (seen as silver streaks along panel edges whose shading the normal map corrects).
+      if (material.getNormalTexture()) coat.setClearcoatNormalTexture(material.getNormalTexture());
+      material.setExtension('KHR_materials_clearcoat', coat);
+    }
   }
   root.listExtensionsUsed().find((e) => e.extensionName === 'KHR_materials_specular')?.dispose();
 
+  const renamed = new Map();   // a part's own material, by name: made once and shared
+  const detail = spec.detail?.[size] ?? { error: 0.01, rules: [] };
   const built = [];
+  let total = 0;
   for (const [partName, part] of Object.entries(spec.parts)) {
     // Bake every source mesh into the game's axes, then group the pieces by material.
     const byMaterial = new Map();
-    for (const key of part.nodes) {
-      const nodes = sources.get(key);
-      if (!nodes) throw new Error(`${name}: no source node "${key}" for part "${partName}"`);
+    const collect = (primitive) => {
+      const material = primitive.getMaterial();
+      // Only what every piece has, so pieces can be joined: tangents and extra sets are rebuilt or unused in the game.
+      for (const semantic of primitive.listSemantics()) {
+        const keep = semantic === 'POSITION' || semantic === 'NORMAL' || (semantic === 'TEXCOORD_0' && (material === palette.material || hasTexture(material)));
+        if (!keep) primitive.setAttribute(semantic, null);
+      }
+      byMaterial.set(material, [...(byMaterial.get(material) ?? []), primitive]);
+    };
+    for (const [key, nodes] of sources) {
+      if (!matches(key, part.nodes)) continue;
+      const [, ratio = 1, error = detail.error] = detail.rules.find(([pattern]) => pattern.test(key)) ?? [];
       for (const node of nodes) {
         const mesh = node.getMesh().clone();
-        // Each mesh needs vertex data of its own before it is moved: clone() shares the buffers.
+        // Each mesh needs vertex data of its own before it is changed: clone() shares the buffers.
         for (const primitive of mesh.listPrimitives()) {
           for (const semantic of primitive.listSemantics()) primitive.setAttribute(semantic, primitive.getAttribute(semantic).clone());
           if (primitive.getIndices()) primitive.setIndices(primitive.getIndices().clone());
-        }
-        transformMesh(mesh, multiply(turn, node.getWorldMatrix()));
-        for (const primitive of mesh.listPrimitives()) {
-          let material = primitive.getMaterial();
-          if (part.material) {
-            material = root.listMaterials().find((m) => m.getName() === part.material) ??
-              material.clone().setName(part.material).setBaseColorTexture(null);
-            primitive.setMaterial(material);
+          if (ratio < 1) {
+            weldPrimitive(primitive, {});
+            // lockBorder: open edges stay put, or gaps open between panels.
+            simplifyPrimitive(primitive, { simplifier: MeshoptSimplifier, ratio, error, lockBorder: true });
+            recomputeNormals(primitive);
           }
-          byMaterial.set(material, [...(byMaterial.get(material) ?? []), primitive]);
+        }
+        transformMesh(mesh, multiply(place, node.getWorldMatrix()));
+        for (const primitive of mesh.listPrimitives()) {
+          if (triangles(primitive) === 0) continue;
+          const material = primitive.getMaterial();
+          const trim = trims.get(material);
+          if (part.material) {
+            if (!renamed.has(part.material)) renamed.set(part.material, material.clone().setName(part.material).setBaseColorTexture(null));
+            primitive.setMaterial(renamed.get(part.material));
+          } else if (trim) {
+            palette.apply(primitive, trim.key, trim);
+          }
+          collect(primitive);
         }
       }
     }
+    // Pieces made here, such as a mirror housing the model lacks. Given in the game's axes and metres.
+    for (const extra of (spec.add ?? []).filter((a) => a.part === partName)) {
+      const primitive = boxPrimitive(doc, extra.box);
+      palette.apply(primitive, extra.name, extra.look);
+      collect(primitive);
+    }
+    if (byMaterial.size === 0) throw new Error(`${name}: part "${partName}" matched no source node`);
     const merged = doc.createMesh(partName);
     for (const primitives of byMaterial.values()) {
-      merged.addPrimitive(primitives.length === 1 ? primitives[0] : joinPrimitives(primitives));
+      const primitive = primitives.length === 1 ? primitives[0] : joinPrimitives(primitives);
+      total += triangles(primitive);
+      merged.addPrimitive(primitive);
     }
     const holder = doc.createNode(`${partName}_mesh`).setMesh(merged);
     const handle = doc.createNode(partName).addChild(holder);
     built.push({ handle, merged, pivot: part.pivot === true });
   }
+  await palette.finish();
 
   // Replace the original scene graph with the parts.
   for (const child of scene.listChildren()) scene.removeChild(child);
@@ -154,6 +367,7 @@ function rebuildAsParts(doc, name, spec) {
     transformMesh(merged, translation(-centre[0], -centre[1], -centre[2]));
     handle.setTranslation(centre);
   }
+  return total;
 }
 
 /** Resize every texture to at most `size` pixels a side and compress it to KTX2 inside the document. */
@@ -162,12 +376,14 @@ async function compressTextures(doc, size, ktx) {
   let index = 0;
   for (const texture of doc.getRoot().listTextures()) {
     const slots = listTextureSlots(texture);
-    const kind = slots.some((slot) => /baseColor|emissive/i.test(slot)) ? 'color' : 'orm';
+    const kind = slots.some((slot) => /baseColor|emissive/i.test(slot)) ? 'color' : slots.some((slot) => /normal/i.test(slot)) ? 'normal' : 'orm';
     const meta = await sharp(texture.getImage()).metadata();
     const side = Math.min(size, Math.max(meta.width, meta.height));
     const stem = join(tmpdir(), `rts-model-${process.pid}-${index++}`);
-    await sharp(texture.getImage()).resize(side, side, { kernel: 'lanczos3', fit: 'fill' }).removeAlpha().toColourspace('srgb')
-      .png().toFile(`${stem}.png`);
+    // Small pictures (the trim palette) are exact cells of flat colour: resizing would only blur them.
+    const picture = side === meta.width && side === meta.height ? sharp(texture.getImage())
+      : sharp(texture.getImage()).resize(side, side, { kernel: 'lanczos3', fit: 'fill' });
+    await picture.removeAlpha().toColourspace('srgb').png().toFile(`${stem}.png`);
     execFileSync(ktx, ['create', ...ENCODE[kind], '--generate-mipmap', `${stem}.png`, `${stem}.ktx2`], { stdio: ['ignore', 'ignore', 'inherit'] });
     texture.setImage(readFileSync(`${stem}.ktx2`)).setMimeType('image/ktx2');
     rmSync(`${stem}.png`);
@@ -181,9 +397,10 @@ const newerThanAll = (target, sources) => existsSync(target) && sources.every((s
     A downloaded model is rebuilt only when its source, these scripts or the config are newer than the output. */
 export async function buildModels({ src, out, ktx, models, sizes, force, previous = [] }) {
   await MeshoptEncoder.ready;
+  await MeshoptSimplifier.ready;
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
   mkdirSync(join(out, 'models'), { recursive: true });
-  const compress = () => [dedup(), weld(), prune(), meshopt({ encoder: MeshoptEncoder, level: 'medium' })];
+  const compress = () => [dedup({ keepUniqueNames: true }), weld(), prune(), meshopt({ encoder: MeshoptEncoder, level: 'medium' })];
   const entries = [];
 
   const cone = generatedCone();
@@ -194,23 +411,25 @@ export async function buildModels({ src, out, ktx, models, sizes, force, previou
 
   const scripts = ['scripts/lib/models.mjs', 'scripts/lib/textures.mjs', 'scripts/assets.config.mjs'];
   for (const [name, spec] of Object.entries(models)) {
+    if (spec.build === false) continue;   // kept in the config for a later milestone
     const source = join(src, spec.source);
     if (!existsSync(source)) throw new Error(`Missing ${source}. ASSETS.md says where to download it (it needs a login).`);
     for (const size of sizes) {
       const file = `models/${name}_${size}.glb`;
       const target = join(out, file);
-      const known = previous.some((e) => e.file === file && e.source === spec.source);
+      const known = previous.find((e) => e.file === file && e.source === spec.source && e.triangles);
+      let triangleCount = known?.triangles;
       if (force || !known || !newerThanAll(target, [source, ...scripts])) {
         const doc = await io.read(source);
-        rebuildAsParts(doc, name, spec);
-        await doc.transform(dedup(), prune());   // drops the left-out parts' textures before any are compressed
+        triangleCount = await rebuildAsParts(doc, name, spec, size);
+        await doc.transform(dedup({ keepUniqueNames: true }), prune());   // drops the left-out parts' textures before any are compressed
         await compressTextures(doc, size, ktx);
         await doc.transform(...compress());
         await io.write(target, doc);
       }
       const bytes = statSync(target).size;
-      console.log(`model    ${name.padEnd(9)} ${String(size).padStart(4)} px  ${(bytes / 1e6).toFixed(2)} MB`);
-      entries.push({ name, size, file, bytes, source: spec.source });
+      console.log(`model    ${name.padEnd(9)} ${String(size).padStart(4)} px  ${(bytes / 1e6).toFixed(2)} MB  ${triangleCount} triangles`);
+      entries.push({ name, size, file, bytes, triangles: triangleCount, source: spec.source });
     }
   }
   return entries;

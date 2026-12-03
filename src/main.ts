@@ -40,8 +40,16 @@ function pickSeed(): number {
 
 /** `?shot=3` shows a screenshot bookmark: a frozen, repeatable scene with no menu or HUD. */
 function bookmarkFromUrl(): Bookmark | undefined {
-  const id = Number(new URLSearchParams(window.location.search).get('shot'));
-  return Number.isInteger(id) ? findBookmark(id) : undefined;
+  const params = new URLSearchParams(window.location.search);
+  const id = Number(params.get('shot'));
+  const bookmark = Number.isInteger(id) ? findBookmark(id) : undefined;
+  // For looking closely at something: ?shot=5&cam=x,y,z,lookX,lookY,lookZ,fov moves that bookmark's camera.
+  const cam = params.get('cam')?.split(',').map(Number);
+  if (bookmark && cam?.length === 7 && cam.every(Number.isFinite)) {
+    const [x, y, z, lx, ly, lz, fov] = cam as [number, number, number, number, number, number, number];
+    return { ...bookmark, camera: { position: [x, y, z], lookAt: [lx, ly, lz], fov } };
+  }
+  return bookmark;
 }
 
 function showLoadError(message: string): void {
@@ -192,6 +200,8 @@ async function boot(): Promise<void> {
   new ResizeObserver(resize).observe(stage);
   resize();
 
+  // Development only: lets a debugging script reach the renderer and scene from the browser console.
+  if (import.meta.env.DEV) (window as unknown as { __view: unknown }).__view = view;
   window.__rts = { get sim() { return sim; }, get draw() { return view.stats(); }, quality: tuning.quality, showCar: (visible) => view.showPlayer(visible) };
 
   const bookmark = bookmarkFromUrl();

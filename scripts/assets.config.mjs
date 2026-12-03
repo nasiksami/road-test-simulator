@@ -56,14 +56,119 @@ export const HDRIS = {
 /** Downloaded models (the user fetches these: Sketchfab needs a login; ASSETS.md says where and what).
     Each is rebuilt into named parts so the game can move them, and written once per texture size.
     - `front`: which way the model's nose points in its own file. The game wants the nose along -z.
-    - `prefix`: stripped from the file's node names before they are matched below.
-    - `parts`: output part name -> source nodes. `pivot` moves the part's origin to its own centre, so it can
-      spin or turn in place. `material` gives the part its own copy of the source material under that name, without its
-      colour texture (the game sets the look, e.g. window glass).
-    - `materials`: source material name -> the name the game looks up.
-    - `drop`: source nodes left out. */
+    - `scale`: applied to the whole model.
+    - `prefix`: if the file's part nodes share a prefix, it is stripped before names are matched below. Without it a
+      mesh is matched by its nearest named parent, with the exporter's trailing "_12" removed.
+    - `pose`: node name -> rotation (quaternion), to undo a pose the file was saved in.
+    - `parts`: output part name -> source nodes (names or patterns). `pivot` moves the part's origin to its own
+      centre, so it can spin or turn in place. `material` gives the part its own copy of the source material under
+      that name, without its colour texture (the game sets the look, e.g. window glass).
+    - `materials`: source material name -> the name the game looks up, or an object to fold it into the one shared
+      "trim" material (a palette of plain looks: `color` in linear RGB, `rough`, `metal`; the source material's own
+      values where not given). Every mesh is a draw call in every pass, so plain materials are folded together.
+    - `clearcoat`: output materials given a clear coat (the game's paint sliders expect one).
+    - `textures`: file -> function that edits the picture before it is compressed.
+    - `add`: boxes made here for something the model lacks, in the game's axes and metres, after scaling.
+    - `detail`: texture size -> how far to thin the geometry: the first rule whose pattern matches a source node gives
+      the share of its triangles to keep (and, as a third value, its own error limit); `error` is how far the
+      surface may move, as a share of the part's size.
+    - `drop`: source nodes left out.
+    - `build: false`: kept for a later milestone, not built or shipped now. */
+const PAINTED = /^(bumper-(front|rear)|door-(front|rear)-[lr]|fender-front-[lr]|hood|sedan-unibody|trunk|side-mirror-[lr])$/;
+// Doors and front wings have thin folded edges that thinning damages first, so on Medium and High they keep every
+// triangle.
+const THIN_PANELS = /^(door-(front|rear)-[lr]|fender-front-[lr])$/;
+const WIPERS = /^Windshield Wiper/;
+const STRAIGHT = [-0.012, 0, 0, 0.99993];   // the rear wheels' own rotation in the file
+const plain = {};
+
+/** The rear-view mirror the sedan lacks: a housing on a short stalk at the top of the windscreen, turned toward
+    the driver. The glass shows nothing yet; the mirror image is R2 stage (d). */
+const MIRROR = { yaw: -0.3, pitch: 0.08 };
+const DARK_PLASTIC = { color: [0.012, 0.012, 0.014], rough: 0.5, metal: 0 };
+
 export const MODELS = {
   car: {
+    source: 'models/generic_sedan_car/scene.gltf',
+    front: '+z',
+    scale: 0.9,   // 4.98 x 1.94 m in the file; the sim's car is 4.4 x 1.8 m
+    // Saved with the front wheels turned about 26 degrees.
+    pose: { 'DEF-Wheel.Ft.L_124': STRAIGHT, 'DEF-Wheel.Ft.R_128': STRAIGHT },
+    parts: {
+      body: { nodes: [PAINTED, WIPERS, /^brake-(caliper|disc)-/, 'bumper-front-grill-frame', 'front-grill', /^honeycomb-grill-pattern/,
+        'frame-middle', 'center-console', 'column-wheel', 'dashboard', /^door-(front|rear)-interior-panel-[lr]$/, /^(front|rear)-seat/,
+        'roof-pillars-interior', /^headlights-(cover|frame|led-trim)-[lr]$/, /^headlight-projector-trim-[lr]$/,
+        /^taillight-(back|trim)/, /^side-mirror-trim-[lr]$/, /^wheel-fender-[lr]$/, 'windshield-grill'] },
+      glass: { nodes: [/^door-(front|rear)-(window|trim)-glass-[lr]$/, 'glass-rear', 'windshield'], material: 'glass' },
+      steering_wheel: { nodes: ['steering-wheel'], pivot: true },
+      // Everything that lights up, in one mesh: each separate mesh is a draw call in every pass.
+      lamps: { nodes: [/^headlight-projector-[lr]$/, /^headlights-drl/, /^headlights-led-[lr]$/, /^taillight-(led|lens)/] },
+      wheel_fl: { nodes: ['generic-tire-low', 'generic-wheel'], pivot: true },
+      wheel_fr: { nodes: ['generic-tire-low.001', 'generic-wheel.001'], pivot: true },
+      // The rear wheels share an axle and never steer, so they are one mesh turning about the axle's middle.
+      wheel_rear: { nodes: ['generic-tire-low.002', 'generic-wheel.002', 'generic-tire-low.003', 'generic-wheel.003'], pivot: true },
+    },
+    materials: {
+      'Car_Paint_-_All_Colors': 'paint',
+      interior: 'interior',
+      'Glass_-_Clear': 'lamp_glass',
+      Plastic_ext_matt: plain,
+      Plastic_ext_gloss: plain,
+      'Metal-dark': plain,
+      Headlight_Metal: plain,
+      'Glass_-_Clear_-_Bumps': plain,
+      'Glass_-_Red_-_Rough': plain,
+      'Glass_-_Red': plain,
+      'Metal_-_Black_-_Rough_0.2': plain,
+      'Rubber_-_Black': plain,
+      // These had textures that were one flat colour, or detail too small to see from any game camera.
+      'Metal_-_Chrome_-_Rough': { color: [0.55, 0.58, 0.58] },
+      MetalStainlessSteelBrushedElongated005_2K: { color: [0.55, 0.58, 0.58], rough: 0.25, metal: 1 },   // wheel rims
+      'suspension-pipe-brakes': { color: [0.3, 0.31, 0.33], rough: 0.4, metal: 1 },                      // discs and calipers
+      'car-bottom': { color: [0.03, 0.03, 0.03], rough: 0.9, metal: 0 },                                 // floor pan
+      // Tyres: plain rubber. The tyre texture carried small sidewall marks; none of it is shipped.
+      'tire-low': { color: [0.02, 0.02, 0.022], rough: 0.85, metal: 0 },
+      // The grille meshes were see-through pictures on two flat cards: now plain dark panels.
+      'honeycomb-grill-pattern': { color: [0.01, 0.01, 0.01], rough: 0.6, metal: 0 },
+      'honeycomb-grill-pattern-small': { color: [0.01, 0.01, 0.01], rough: 0.6, metal: 0 },
+    },
+    clearcoat: ['paint'],
+    textures: {
+      // The body colour is one flat grey-blue with black trim painted in. Divided by that colour it becomes white
+      // with black trim, so the game's paint colour tints the body and leaves the trim black.
+      'textures/Car_Paint_-_All_Colors_baseColor.png': async (image, sharp) => {
+        const { data } = await sharp(image).removeAlpha().extract({ left: 8, top: 8, width: 1, height: 1 }).raw().toBuffer({ resolveWithObject: true });
+        return sharp(image).removeAlpha().linear([255 / data[0], 255 / data[1], 255 / data[2]], [0, 0, 0]).png().toBuffer();
+      },
+      // Roughness in that file is 0.1 on the paint, a mirror. Scaled so paint is 1.0: the game's roughness slider
+      // then sets the real value, and the clear coat on top supplies the gloss.
+      'textures/Car_Paint_-_All_Colors_metallicRoughness.png': async (image, sharp) => {
+        const { data } = await sharp(image).removeAlpha().extract({ left: 8, top: 8, width: 1, height: 1 }).raw().toBuffer({ resolveWithObject: true });
+        return sharp(image).removeAlpha().linear([1, 255 / data[1], 1], [0, 0, 0]).png().toBuffer();
+      },
+      // The centre screen showed a grid of phone-style app icons that imitate real apps: painted over, dark.
+      'textures/interior_baseColor.png': (image, sharp) => sharp(image).removeAlpha().composite([{
+        input: { create: { width: 100, height: 60, channels: 3, background: { r: 9, g: 10, b: 12 } } }, left: 476, top: 1651,
+      }]).png().toBuffer(),
+    },
+    add: [
+      { part: 'body', name: 'mirror housing', look: DARK_PLASTIC, box: { size: [0.2, 0.06, 0.03], at: [0, 1.19, -0.45], ...MIRROR } },
+      { part: 'body', name: 'mirror housing', look: DARK_PLASTIC, box: { size: [0.025, 0.07, 0.025], at: [0, 1.245, -0.47] } },
+      { part: 'body', name: 'mirror glass', look: { color: [0.03, 0.035, 0.04], rough: 0.1, metal: 0 },
+        box: { size: [0.185, 0.047, 0.004], at: [-0.005, 1.189, -0.435], ...MIRROR } },
+    ],
+    detail: {
+      512: { error: 0.05, rules: [[WIPERS, 0.04], [PAINTED, 0.22], [/^generic-wheel/, 0.2], [/^generic-tire/, 0.6], [/(seat|interior|dashboard|console|steering|column)/, 0.5], [/./, 0.3]] },
+      1024: { error: 0.01, rules: [[WIPERS, 0.08], [THIN_PANELS, 1], [PAINTED, 0.4, 0.004], [/^generic-wheel/, 0.5], [/(seat|interior|dashboard|console|steering|column|generic-tire)/, 1], [/./, 0.65]] },
+      2048: { error: 0.01, rules: [[WIPERS, 0.08], [THIN_PANELS, 1], [PAINTED, 0.4, 0.004], [/^generic-wheel/, 0.5], [/(seat|interior|dashboard|console|steering|column|generic-tire)/, 1], [/./, 0.65]] },
+    },
+    // What the player never sees: engine, exhaust, suspension and the frame under the bonnet and boot.
+    drop: [/^engine-/, 'escape-pipes', 'frame-front', 'frame-rear', 'radiator', /^shock-absorber/, /^spring/, /^suspension-/],
+  },
+
+  // The first player car (R2 stage (a), first pass). Kept for traffic in R6; not built or shipped until then.
+  kiri86: {
+    build: false,
     source: 'models/kiri_86/scene.gltf',
     front: '+x',
     prefix: 'kiri86_',
@@ -73,11 +178,9 @@ export const MODELS = {
       glass: { nodes: ['Windshield', 'Rear_window', 'Body_Glass', 'Glass_Driver', 'Glass_Passenger'], material: 'glass' },
       interior: { nodes: ['Interior'] },
       steering_wheel: { nodes: ['Steering_Wheel'], pivot: true },
-      // One mesh for every lamp: each separate mesh is a draw call in every pass.
       lamps: { nodes: ['Headlights', 'Blinkers', 'Reverse', 'Brakelights001'] },
       wheel_fl: { nodes: ['Wheel_FL'], pivot: true },
       wheel_fr: { nodes: ['Wheel_FR'], pivot: true },
-      // The rear wheels share an axle and never steer, so they are one mesh turning about the axle's middle.
       wheel_rear: { nodes: ['Wheel_RL', 'Wheel_RR'], pivot: true },
     },
     materials: {
