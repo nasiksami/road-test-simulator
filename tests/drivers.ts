@@ -74,6 +74,8 @@ export function runDrive(seed: number, mode: DriverMode, options: DriveOptions =
       }
     } else if (mode === 'flatOut') {
       inp.throttle = 1;
+      // Pulls straight out into the lane (the parked cars ahead are solid) and keeps it; nothing else.
+      inp.steer = clampSteer((W.road.laneOffset - c.x) * 0.25 - c.h * 2);
     } else if (mode === 'rolling') {
       // Slows to about 6 km/h at the line, never stops, never signals or checks.
       let target = (fz > W.stopLineZ && fz < W.stopLineZ + 25)

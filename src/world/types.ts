@@ -5,16 +5,25 @@
    through road at the origin). The cross-section, the lots and everything along the streets are data; the
    four-way shape itself is assumed. A general road graph replaces it with the Saskatoon slice. */
 
-export type SignKind = 'stop' | 'max50' | 'school';
+/** Canadian-style signs (TAC manual shapes and colours). max50: maximum speed (the town limit, `speedLimitKmh`).
+    school: school zone (fluorescent yellow-green pentagon) over a white tab with the zone's limit and hours; the
+    zone ends at a max50. playground: playground ahead (yellow-green diamond). noParking: no parking, with an arrow
+    along the curb toward the zone; these face the road, parallel to the curb, so the arrow reads along it. */
+export type SignKind = 'stop' | 'max50' | 'school' | 'playground' | 'noParking';
 
 export interface WorldSign {
   kind: SignKind;
   x: number;
   z: number;
+  /** Size of the main plate (m). */
   width: number;
   height: number;
   /** True if the sign face points south, toward a northbound driver. */
   faceSouth: boolean;
+  /** No-parking signs: which way the zone runs, as the driver facing the sign sees it. */
+  arrow?: 'left' | 'right' | 'both';
+  /** Street name blades on top of this sign's post, one for each road. */
+  blades?: boolean;
 }
 
 export interface RouteSection {
@@ -152,12 +161,61 @@ export interface TreePlan {
   scale: { spruce: [number, number]; maple: [number, number]; mapleLarge: [number, number]; lilac: [number, number]; lilacSmall: [number, number] };
 }
 
+/** Street furniture (R5 stage (d)). Positions are worked out from this and the lots by src/world/furniture.ts;
+    nothing is placed by hand. Distances in metres; "along" is measured from the intersection centre. */
+export interface FurniturePlan {
+  seed: number;
+  /** Street lights on the boulevards, staggered: each side of each road gets one every `spacing` m, the two sides
+      offset by half that. `setback`: pole centre behind the curb face. Plus one at two diagonal corners. */
+  lights: { spacing: number; extent: number; setback: number; height: number; arm: number };
+  /** Fire hydrants: one near two diagonal corners and then every `spacing` m along alternating sides. */
+  hydrants: { spacing: number; extent: number; setback: number; cornerAlong: number };
+  /** Community mailboxes: on a road ('ns' or 'ew'), side (+1 = east or south), this far along (+ = south or east). */
+  mailboxes: Array<{ road: 'ns' | 'ew'; side: 1 | -1; along: number }>;
+  /** Garbage and recycling carts at the curb beside this share of driveways (black garbage, blue recycling, now and
+      then a green organics cart). */
+  cartChance: number;
+  /** Wooden fences on the side line between neighbouring back yards: the chance per pair, and where the fence starts
+      (m from the front property line). */
+  fences: { chance: number; from: number; height: number };
+  /** Wooden power poles along each back lane, `setback` m inside its east or west edge, with three wires. */
+  poles: { spacing: number; extent: number; setback: number; height: number };
+  /** How close furniture may come to a driveway edge, and to a sign post. */
+  drivewayClear: number;
+  signClear: number;
+}
+
+/** Cars parked at the curb (R5 stage (d)): laid out by src/world/parking.ts. They are solid to the simulation. */
+export interface ParkingPlan {
+  seed: number;
+  /** Chance each free stretch of curb holds a car, and the gap range between parked cars (m). */
+  chance: number;
+  gap: [number, number];
+  extent: number;
+  /** Models the renderer has (length and width measured by `npm run assets`; a test checks they match the file). */
+  models: Array<{ id: string; length: number; width: number }>;
+  /** Paint colours (sRGB hex). */
+  colours: string[];
+  /** Gap kept from the curb face to the car's side. */
+  curbGap: number;
+  /** Clearances along the curb: past a driveway or lane edge; either side of a hydrant; before and after the pull-over
+      zone; ahead of and behind the start. At the intersection (Saskatoon Traffic Bylaw 7200): `crosswalkBefore` m on
+      the approach to a marked crosswalk and `crosswalkAfter` m past any crossing, marked or not, both from the
+      crossing's outer edge (`crosswalk.nearZ` from the intersection centre); and `corner` m from the end of the corner
+      curve. A car is on the approach when traffic on its side flows toward the intersection. */
+  clear: { driveway: number; hydrant: number; corner: number; crosswalkBefore: number; crosswalkAfter: number; pullOverBefore: number; pullOverAfter: number; startAhead: number; startBehind: number };
+  /** Stretches of curb with no parking, signed at each end: road, side (+1 = east or south), along range. */
+  noParking: Array<{ road: 'ns' | 'ew'; side: 1 | -1; from: number; to: number }>;
+}
+
 export interface World {
   id: string;
   road: RoadCrossSection;
   /** z of the northbound stop line. */
   stopLineZ: number;
-  crosswalk: { nearZ: number; farZ: number };
+  /** The crossings on every leg, from farZ to nearZ m from the intersection centre. `marked`: the roads whose
+      crossings are painted (the others are unmarked crossings at the corner). */
+  crosswalk: { nearZ: number; farZ: number; marked: Array<'ns' | 'ew'> };
   speedLimitKmh: number;
   schoolZone: { startZ: number; endZ: number; halfWidth: number; limitKmh: number };
   pullOver: { nearZ: number; farZ: number };
@@ -168,6 +226,10 @@ export interface World {
   /** How `npm run world` lays out the lots. The renderer reads `setback` and `depth`. */
   lotPlan: LotPlan;
   treePlan: TreePlan;
+  furniturePlan: FurniturePlan;
+  parkingPlan: ParkingPlan;
+  /** Street names on the corner blades, and the blades' colours (sRGB hex). */
+  streets: { ns: string; ew: string; blade: string; bladeText: string };
   lots: Lot[];
   /** Back lanes behind the lots. */
   lanes: Rect[];

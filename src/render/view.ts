@@ -9,6 +9,9 @@ import { PlayerCar } from './car';
 import { Environment, HDRI_SIZES } from './environment';
 import { Houses } from './houses';
 import { Trees } from './trees';
+import { Furniture } from './furniture';
+import { Parked } from './parked';
+import { Signs } from './signs';
 import { Mirrors, type MirrorName } from './mirrors';
 import { PostFx } from './postfx';
 import { CameraRig, type CameraMode, type Head } from './rig';
@@ -40,6 +43,9 @@ export class View {
   private readonly surfaces: Surfaces;
   private readonly houses: Houses;
   private readonly trees: Trees;
+  private readonly signs: Signs;
+  private readonly furniture: Furniture;
+  private readonly parked: Parked;
   private textureSizes: readonly number[] = [];
   /** Texture size last asked for, or -1 before the first load. */
   private textureSize = -1;
@@ -98,11 +104,14 @@ export class View {
     this.surfaces = new Surfaces(this.assets);
     this.houses = new Houses(world);
     this.trees = new Trees(world);
+    this.signs = new Signs(world);
+    this.furniture = new Furniture(world);
+    this.parked = new Parked(world);
     this.shadows = new Shadows(this.renderer, this.scene, this.camera);
     this.post = new PostFx(this.renderer, this.scene, this.camera, this.environment.overlay);
     this.mirrors = new Mirrors(this.renderer, this.scene);
 
-    this.scene.add(buildScenery(world), this.houses.group, this.trees.group);
+    this.scene.add(buildScenery(world), this.houses.group, this.trees.group, this.signs.group, this.furniture.group, this.parked.group);
     this.scene.add(this.player.group, this.pedestrian);
     this.shadows.register(this.scene);
     this.applyQuality();
@@ -123,6 +132,8 @@ export class View {
       this.environment.load(this.skySize, progress.item(this.assets.skyBytes(HDRI_SIZES[this.skySize] ?? '2k'))),
       this.surfaces.load(this.textureSize, this.textureSizes, progress),
       this.addCones(progress.item(this.assets.modelBytes('cone'))),
+      this.signs.load(this.assets, this.textureSize, progress.item(this.assets.signBytes(this.textureSize))),
+      this.parked.load(this.assets, progress.item(this.assets.modelBytes('parked'))),
       this.loadCar(this.textureSize, progress.item(this.assets.modelBytes('car', carSize))),
       this.houses.load(this.assets, this.textureSize, progress.item(this.assets.modelBytes('houses') + this.assets.houseTextureBytes(this.textureSize))).then(() =>
         // Trees are planted round the houses, so they wait for the house layout.
@@ -130,6 +141,8 @@ export class View {
     ]);
     this.shadows.register(this.houses.group);
     this.shadows.register(this.trees.group);
+    this.shadows.register(this.signs.group);
+    this.shadows.register(this.parked.group);
     onProgress(1);
   }
 
@@ -170,6 +183,12 @@ export class View {
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     const name: unknown = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
     return typeof name === 'string' ? name : 'unknown';
+  }
+
+  /** The drawing buffer in device pixels, the canvas in CSS pixels, and the pixel ratio in use (for the benchmark). */
+  resolution(): { buffer: [number, number]; css: [number, number]; pixelRatio: number } {
+    const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    return { buffer: [size.x, size.y], css: [this.width, this.height], pixelRatio: this.renderer.getPixelRatio() };
   }
 
   /** Draw calls and triangles in the last frame, shadow and effect passes included; `shadowTriangles` is the part
@@ -247,6 +266,7 @@ export class View {
       this.loadCar(q.textureSize).catch((err: unknown) => console.warn('Car reload failed', err));
       this.houses.loadTextures(this.assets, q.textureSize).catch((err: unknown) => console.warn('House texture reload failed', err));
       this.trees.loadTextures(this.assets, q.textureSize).catch((err: unknown) => console.warn('Tree texture reload failed', err));
+      this.signs.loadTextures(this.assets, q.textureSize).catch((err: unknown) => console.warn('Sign atlas reload failed', err));
     }
   }
 
@@ -297,6 +317,8 @@ export class View {
     this.surfaces.update(this.render);
     this.houses.update(this.render);
     this.trees.update(this.render, this.quality, this.camera, sim.t, this.environment.sunDirection, this.shadows.cascadeInfo());
+    this.furniture.update(this.render, this.quality, this.camera);
+    this.parked.update(this.render, this.quality, this.camera);
     updateDecals(this.render);
 
     this.renderer.info.reset();

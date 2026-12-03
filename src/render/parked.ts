@@ -1,0 +1,153 @@
+import * as THREE from 'three';
+import type { QualityTuning, RenderTuning } from '../config/tuning';
+import { parkedCars, type ParkedCar } from '../world/parking';
+import type { World } from '../world/types';
+import type { Assets } from './assets';
+
+/* Parked cars (R5 stage (d)): the Kiri '86 and the station wagon from models/parked.glb, each at three detail
+   levels, all in one BatchedMesh (one draw call per pass). Where they stand is the same list the simulation makes
+   solid (src/world/parking.ts), so what you see is what you can hit.
+
+   Every vertex says which surface it is (_mat, see MAT): paint takes the car's own colour (its instance colour),
+   the rest keep their vertex colour and get their own roughness and shine. The glass is opaque and dark, which hides
+   the cabin the build left out. */
+
+/** Surface classes in `_mat`. Must match MAT_IDS in scripts/lib/parked.mjs. */
+const MAT = { paint: 0, glass: 1, trim: 2, metal: 3, lens: 4 } as const;
+
+const VERTEX_DECLARE = /* glsl */ `
+attribute float _mat;
+varying float vParkedMat;
+`;
+// Only paint takes the instance colour; everything else keeps the colour the build baked in.
+const VERTEX_COLOUR = /* glsl */ `
+vParkedMat = _mat;
+if ( _mat > 0.5 ) vColor.xyz = color.xyz;
+#ifdef USE_COLOR_ALPHA
+vColor.a = 1.0;
+#endif
+`;
+const FRAGMENT_DECLARE = /* glsl */ `
+uniform vec2 parkedLook;    // paint roughness, glass reflection (metalness)
+varying float vParkedMat;
+`;
+const FRAGMENT_ROUGHNESS = /* glsl */ `
+{
+  int pm = int( vParkedMat + 0.5 );
+  roughnessFactor = pm == ${MAT.paint} ? parkedLook.x : pm == ${MAT.glass} ? 0.06 : pm == ${MAT.metal} ? 0.28 : pm == ${MAT.lens} ? 0.18 : 0.78;
+}
+`;
+const FRAGMENT_METALNESS = /* glsl */ `
+{
+  int pm = int( vParkedMat + 0.5 );
+  metalnessFactor = pm == ${MAT.glass} ? parkedLook.y : pm == ${MAT.metal} ? 1.0 : 0.0;
+}
+`;
+
+interface Level { geometry: number }
+
+export class Parked {
+  readonly group = new THREE.Group();
+  readonly cars: ParkedCar[];
+  private readonly material: THREE.MeshStandardMaterial;
+  private readonly uniforms = { parkedLook: { value: new THREE.Vector2(0.32, 0.55) } };
+  private mesh: THREE.BatchedMesh | null = null;
+  /** Geometry ids per model, by detail level. */
+  private levels: Level[][] = [];
+  private instances: Array<{ id: number; car: ParkedCar; level: number }> = [];
+
+  constructor(private readonly world: World) {
+    this.cars = parkedCars(world);
+    this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0 });
+    this.material.userData.patch = (shader: { uniforms: Record<string, unknown>; vertexShader: string; fragmentShader: string }): void => {
+      Object.assign(shader.uniforms, this.uniforms);
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>\n${VERTEX_DECLARE}`)
+        .replace('#include <color_vertex>', `#include <color_vertex>\n${VERTEX_COLOUR}`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>\n${FRAGMENT_DECLARE}`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${FRAGMENT_ROUGHNESS}`)
+        .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${FRAGMENT_METALNESS}`);
+    };
+    this.material.customProgramCacheKey = () => 'parked';
+  }
+
+  async load(assets: Assets, onProgress: (fraction: number) => void = () => {}): Promise<void> {
+    const scene = await assets.model('parked', onProgress);
+    scene.updateMatrixWorld(true);
+    const ids = this.world.parkingPlan.models.map((m) => m.id);
+    const found: THREE.BufferGeometry[][] = ids.map(() => []);
+    scene.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      const { car, level } = o.userData as { car: string; level: number };
+      const index = ids.indexOf(car);
+      if (index >= 0) found[index]![level] = unpack(o.geometry as THREE.BufferGeometry, o.matrixWorld);
+    });
+    found.forEach((levels, i) => {
+      if (levels.length === 0 || levels.some((g) => !g)) throw new Error(`parked.glb has no "${ids[i]}" model or is missing a level. Run "npm run assets".`);
+    });
+
+    let vertices = 0, indices = 0;
+    for (const levels of found) for (const g of levels) { vertices += g.getAttribute('position').count; indices += g.getIndex()!.count; }
+    const mesh = new THREE.BatchedMesh(this.cars.length, vertices, indices, this.material);
+    mesh.name = 'parked';
+    this.levels = found.map((levels) => levels.map((g) => ({ geometry: mesh.addGeometry(g) })));
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
+    const colour = new THREE.Color();
+    for (const car of this.cars) {
+      const id = mesh.addInstance(this.levels[car.model]![0]!.geometry);
+      // Heading 0 = north (-z), clockwise; the models face -z.
+      mesh.setMatrixAt(id, m.compose(v.set(car.x, 0, car.z), q.setFromAxisAngle(up, -car.heading), one));
+      mesh.setColorAt(id, colour.set(this.world.parkingPlan.colours[car.colour] ?? '#888888'));
+      this.instances.push({ id, car, level: 0 });
+    }
+    mesh.computeBoundingBox();
+    mesh.computeBoundingSphere();
+    for (const levels of found) for (const g of levels) g.dispose();
+    this.mesh = mesh;
+    this.group.add(mesh);
+    onProgress(1);
+  }
+
+  /** Pick each car's detail level by its distance from the camera. */
+  update(t: RenderTuning, q: QualityTuning, camera: THREE.Camera): void {
+    this.uniforms.parkedLook.value.set(t.parkedPaintRoughness, t.parkedGlassReflection);
+    const mesh = this.mesh;
+    if (!mesh) return;
+    const cx = camera.position.x, cz = camera.position.z;
+    for (const inst of this.instances) {
+      const d = Math.hypot(inst.car.x - cx, inst.car.z - cz);
+      const levels = this.levels[inst.car.model]!;
+      const r = q.detailRange;
+      const level = Math.min(levels.length - 1, d < t.parkedLodNear * r ? 0 : d < t.parkedLodFar * r ? 1 : 2);
+      if (level !== inst.level) {
+        mesh.setGeometryIdAt(inst.id, levels[level]!.geometry);
+        inst.level = level;
+      }
+    }
+  }
+}
+
+/** A loaded mesh's geometry in plain float attributes with its node transform applied (the file stores them packed).
+    Keeps position, normal, color and _mat. */
+function unpack(source: THREE.BufferGeometry, matrix: THREE.Matrix4): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  const pos = source.getAttribute('position'), nrm = source.getAttribute('normal'), col = source.getAttribute('color'), mat = source.getAttribute('_mat');
+  if (!pos || !nrm || !col || !mat) throw new Error('parked.glb: a mesh is missing position, normal, colour or _mat');
+  const p = new Float32Array(pos.count * 3), n = new Float32Array(pos.count * 3), c = new Float32Array(pos.count * 3), s = new Float32Array(pos.count);
+  const vec = new THREE.Vector3(), normalMatrix = new THREE.Matrix3().getNormalMatrix(matrix);
+  for (let i = 0; i < pos.count; i++) {
+    vec.fromBufferAttribute(pos, i).applyMatrix4(matrix);
+    p.set([vec.x, vec.y, vec.z], i * 3);
+    vec.fromBufferAttribute(nrm, i).applyMatrix3(normalMatrix).normalize();
+    n.set([vec.x, vec.y, vec.z], i * 3);
+    c.set([col.getX(i), col.getY(i), col.getZ(i)], i * 3);
+    s[i] = mat.getX(i);
+  }
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(n, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  g.setAttribute('_mat', new THREE.BufferAttribute(s, 1));
+  g.setIndex(Array.from(source.getIndex()!.array));
+  return g;
+}

@@ -46,6 +46,9 @@ export interface Decal {
   kind: DecalKind;
   region: DecalRegion;
   corners: [Vec3, Vec3, Vec3, Vec3];
+  /** Part of the region's u range to use, as fractions (default all of it). Short marks take a short slice, so the
+      worn-paint pattern keeps its scale and a bar is not covered in a long line's worth of worn patches. */
+  span?: [number, number];
 }
 
 export interface StreetGeometry {
@@ -60,6 +63,8 @@ const CURB_TRANSITION = 0.6;
 /** Longest piece of a curved strip. */
 const ARC_STEP = 0.5;
 /** Painted dash and gap lengths and line widths (m). */
+/** Metres of line the worn-paint strip in the decal atlas stands for. */
+const PAINT_STRIP = 12;
 const DASH = 3, GAP = 6, CENTRE_WIDTH = 0.15, STOP_WIDTH = 0.45, CROSS_EDGE = 0.2, CROSS_BAR = 0.5, CROSS_BAR_GAP = 0.6;
 const JOINT_SPACING = 1.5, JOINT_WIDTH = 0.05;
 /** Longest edge of a flat ground piece: long thin triangles lose depth precision from a low eye point. */
@@ -502,9 +507,14 @@ function buildPaint(world: World, decals: Decal[]): void {
     line(farZ, farZ + CROSS_EDGE);
     line(nearZ - CROSS_EDGE, nearZ);
     const inner = Math.min(edgeAt(farZ + CROSS_EDGE), edgeAt(nearZ - CROSS_EDGE)) - 0.3;
-    for (let x = -inner; x + CROSS_BAR <= inner + 1e-9; x += CROSS_BAR + CROSS_BAR_GAP) {
-      const z0 = sign * (farZ + CROSS_EDGE + 0.15), z1 = sign * (nearZ - CROSS_EDGE - 0.15);
-      decals.push({ kind: 'crosswalk', region: 'white', corners: [[x, 0, z0], [x + CROSS_BAR, 0, z0], [x + CROSS_BAR, 0, z1], [x, 0, z1]] });
+    // Every bar the same: a slice of the paint strip as long as the bar (the strip stands for PAINT_STRIP m of line),
+    // so both crossings read as solid bars from any distance, not broken by worn patches.
+    const z0 = sign * (farZ + CROSS_EDGE + 0.15), z1 = sign * (nearZ - CROSS_EDGE - 0.15);
+    const share = Math.min(1, Math.abs(z1 - z0) / PAINT_STRIP);
+    let i = 0;
+    for (let x = -inner; x + CROSS_BAR <= inner + 1e-9; x += CROSS_BAR + CROSS_BAR_GAP, i++) {
+      const start = ((i * 0.37) % 1) * (1 - share);
+      decals.push({ kind: 'crosswalk', region: 'white', corners: [[x, 0, z0], [x + CROSS_BAR, 0, z0], [x + CROSS_BAR, 0, z1], [x, 0, z1]], span: [start, start + share] });
     }
   }
 }
@@ -526,7 +536,9 @@ export function bakeDecals(decals: Decal[]): MeshData & { uvs: number[] } {
   const b = new Builder();
   const uvs: number[] = [];
   for (const decal of decals) {
-    const [u0, v0, u1, v1] = DECAL_REGIONS[decal.region];
+    const [r0, v0, r1, v1] = DECAL_REGIONS[decal.region];
+    const [s0, s1] = decal.span ?? [0, 1];
+    const u0 = r0 + (r1 - r0) * s0, u1 = r0 + (r1 - r0) * s1;
     const [a, bb, c, d] = decal.corners;
     const before = b.positions.length;
     b.polygon([a, bb, c, d], UP);

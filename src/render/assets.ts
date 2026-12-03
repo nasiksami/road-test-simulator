@@ -15,7 +15,9 @@ export interface Manifest {
   hdris: (FileEntry & { info: string })[];
   textures: Record<string, { tileMetres: number; files: TextureFile[] }>;
   /** `size` is the texture size inside the file; models without textures have one file and no size. */
-  models: (FileEntry & { name: string; size?: number })[];
+  models: (FileEntry & { name: string; size?: number; cars?: { id: string; length: number; width: number; height: number }[] })[];
+  /** Every sign face in one atlas (R5 stage (d)): each cell as [u0, v0, u1, v1], v measured from the top. */
+  signs: { cells: Record<string, [number, number, number, number]>; files: (FileEntry & { size: number })[] };
   /** The houses' wall and roof textures: one texture array per map, a layer per material (R5 stage (b)). */
   houseTextures: { layers: HouseLayer[]; files: TextureFile[] };
   /** Tree and shrub texture arrays (R5 stage (c)): bark colour, leaf cards and far billboards, each with its own
@@ -223,6 +225,28 @@ export class Assets {
     };
     const [bark, cards, billboards] = await Promise.all([load(files.bark, true), load(files.cards, false), load(files.billboards, false)]);
     return { bark, cards, billboards, cardLayers: this.list.treeTextures.cardLayers };
+  }
+
+  /** Low (0) takes the smallest sign atlas, the other presets the largest. */
+  private signFile(sizeIndex: number): FileEntry {
+    const sorted = [...this.list.signs.files].sort((a, b) => a.size - b.size);
+    return (sizeIndex === 0 ? sorted[0] : sorted[sorted.length - 1])!;
+  }
+
+  signBytes(sizeIndex: number): number {
+    return this.signFile(sizeIndex).bytes;
+  }
+
+  get signCells(): Manifest['signs']['cells'] {
+    return this.list.signs.cells;
+  }
+
+  async signAtlas(sizeIndex: number, onProgress: (fraction: number) => void = () => {}): Promise<THREE.Texture> {
+    const texture = await this.ktx2.loadAsync(assetUrl(this.signFile(sizeIndex).file), track(onProgress));
+    texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
+    texture.anisotropy = Math.min(sizeIndex === 0 ? 2 : 8, this.maxAnisotropy);
+    onProgress(1);
+    return texture;
   }
 
   private modelEntry(name: string, textureSize?: number): Manifest['models'][number] | undefined {

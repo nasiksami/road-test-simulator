@@ -1,4 +1,8 @@
 import type { Rect, World } from '../world/types';
+import { distToRect, distToSegment, inCornerTriangle, sightLines, type P2 } from '../world/sight';
+import { distToFences, FURNITURE_RADIUS, streetFurniture } from '../world/furniture';
+
+export { sightLines, type SightLine } from '../world/sight';
 import { footprint, lotFrame, type HouseModelInfo, type Layout } from './houseLayout';
 import { lotPads } from './streetGeometry';
 
@@ -53,17 +57,6 @@ export interface TreePlacement {
   row: string | null;
 }
 
-type P2 = [number, number];
-
-/** A straight line of sight on the ground plan. */
-export interface SightLine {
-  a: P2;
-  b: P2;
-  label: string;
-  /** Trunks must keep off it too (signs); otherwise only crowns below eye level (cross traffic). */
-  trunks: boolean;
-}
-
 function rng(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
@@ -78,46 +71,6 @@ export function treeSize(p: Pick<TreePlacement, 'scale' | 'spread'> & { stretch?
   // The widest way across, for clearances.
   const wide = p.spread * Math.max(p.stretch ?? 1, 1 / (p.stretch ?? 1));
   return { trunk: s.trunkRadius * p.scale * wide, crown: s.crownRadius * p.scale * wide, crownBase: s.crownBase * p.scale, height: s.height * p.scale };
-}
-
-function distToSegment(x: number, z: number, [ax, az]: P2, [bx, bz]: P2): number {
-  const dx = bx - ax, dz = bz - az;
-  const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
-  return Math.hypot(x - (ax + t * dx), z - (az + t * dz));
-}
-
-function distToRect(x: number, z: number, r: Rect): number {
-  const dx = Math.max(r.x0 - x, 0, x - r.x1), dz = Math.max(r.z0 - z, 0, z - r.z1);
-  return Math.hypot(dx, dz);
-}
-
-/** The lines of sight trees must keep out of: from each stop line along the cross road both ways, and from each
-    sign's approach lane to the sign. (The four-way layout: signs stand beside the north-south road.) */
-export function sightLines(world: World): SightLine[] {
-  const s = world.treePlan.sight, lane = world.road.laneOffset;
-  const lines: SightLine[] = [];
-  for (const sign of world.signs) {
-    // A sign facing south is read by northbound drivers, who come from +z in the lane at +laneOffset.
-    const dir = sign.faceSouth ? 1 : -1;
-    const eyeX = dir * lane;
-    for (let d = s.signRange[0]; d <= s.signRange[1] + 1e-9; d += 5) {
-      lines.push({ a: [eyeX, sign.z + dir * d], b: [sign.x, sign.z], label: `${sign.kind} sign at z ${sign.z} from ${d} m`, trunks: true });
-    }
-    if (sign.kind !== 'stop') continue;
-    // The stop line is just in front of the sign; the driver's eye sits `eyeBack` behind it.
-    const eye: P2 = [eyeX, sign.z - dir * 0.6 + dir * s.eyeBack];
-    for (let d = 10; d <= s.crossRange + 1e-9; d += 5) {
-      for (const side of [-1, 1]) for (const l of [-lane, lane]) lines.push({ a: eye, b: [side * d, l], label: `cross traffic from the stop at z ${sign.z}, ${side * d} m`, trunks: false });
-    }
-  }
-  return lines;
-}
-
-/** Inside a corner's clear-vision triangle (a disc of radius r touching it counts). */
-function inCornerTriangle(world: World, x: number, z: number, r: number): boolean {
-  const H = world.road.halfWidth, L = world.treePlan.cornerLeg;
-  const u = Math.abs(x) - H, v = Math.abs(z) - H;
-  return u > -r && v > -r && u + v < L + r * Math.SQRT2;
 }
 
 /** What a placed tree breaks, if anything: corner triangles and lines of sight. For the layout and for tests. */
@@ -163,6 +116,14 @@ export function layoutTrees(world: World, houses: Layout, houseModels: HouseMode
   for (const g of houses.garages) buildings.push(footprint(g, -g.width / 2 - 0.4, g.width / 2 + 0.4, -g.depth - 0.3, 0.3));
   if (houses.school) { const s = houses.school; buildings.push(footprint(s, -s.width / 2, s.width / 2, -s.depth - 1.1, 3.8)); }
   const pads: Rect[] = world.lots.flatMap((l) => lotPads(world, l));
+  // Street furniture (stage (d)): posts, hydrants, mailboxes and carts as discs, fences as lines.
+  const furniture = streetFurniture(world);
+  const R = FURNITURE_RADIUS;
+  const posts = [
+    ...furniture.lights.map((p) => ({ ...p, r: R.light })), ...furniture.hydrants.map((p) => ({ ...p, r: R.hydrant })),
+    ...furniture.mailboxes.map((p) => ({ ...p, r: R.mailbox })), ...furniture.carts.map((p) => ({ ...p, r: R.cart })),
+    ...furniture.poles.map((p) => ({ ...p, r: R.pole })),
+  ];
   // The pull-over zone, its boulevard and the marker post (east side of the north-south road).
   const pullOver: Rect = { x0: 0, x1: H + road.curb.top + road.boulevard + 0.5, z0: world.pullOver.farZ - plan.pullOverClear, z1: world.pullOver.nearZ + plan.pullOverClear };
 
@@ -175,6 +136,9 @@ export function layoutTrees(world: World, houses: Layout, houseModels: HouseMode
     for (const line of lines) if ((low || line.trunks) && distToSegment(x, z, line.a, line.b) < clear) return false;
     if (distToRect(x, z, pullOver) < (low ? size.crown : size.trunk)) return false;
     for (const b of buildings) if (distToRect(x, z, b) < Math.max(size.trunk + 0.5, size.crown * (low ? 0.85 : 0.35))) return false;
+    // A crown may hang over a post or a fence; a trunk or a low bush may not stand on one.
+    for (const f of posts) if (Math.hypot(f.x - x, f.z - z) < f.r + (low ? size.crown * 0.6 : size.trunk + 0.6)) return false;
+    if (distToFences(furniture.fences, x, z) < (low ? size.crown * 0.5 : size.trunk + 0.3)) return false;
     if (!opts.boulevard) for (const pad of pads) if (distToRect(x, z, pad) < (low ? size.crown * 0.7 : size.trunk + 0.8)) return false;
     for (const d of discs) {
       const gap = Math.hypot(d.x - x, d.z - z);

@@ -5,6 +5,7 @@ import { detectPullOut } from '../rules/detectors/pullOut';
 import { detectSpeed } from '../rules/detectors/speed';
 import { detectStopSign } from '../rules/detectors/stopSign';
 import { detectTrafficConflicts } from '../rules/detectors/traffic';
+import { detectParkedCollision } from '../rules/detectors/parked';
 import { wrapAngle } from './math';
 import { updateHeadChecks } from './checks';
 import { planPedestrian, retirePedestrian, stepPedestrian } from './pedestrian';
@@ -72,6 +73,9 @@ export function step(s: SimState, inp: Input, dt: number = FIXED_DT): void {
   detectPedestrianYield(s, tick);
 
   detectTrafficConflicts(s, stepTraffic(s, tick));
+  if (s.autoFail) return endSim(s, 'failed');
+
+  detectParkedCollision(s);
   if (s.autoFail) return endSim(s, 'failed');
 
   detectLanePosition(s, tick);

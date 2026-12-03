@@ -243,6 +243,7 @@ export const TUNING_SPEC = {
     treeLodNear: p(32, 10, 120, 1, 'm', 'Trees: full detail out to (for a 10 m tree)'),
     treeLodFar: p(90, 30, 300, 5, 'm', 'Trees: middle detail out to, then the far version'),
     treeLodFade: p(8, 0, 30, 1, 'm', 'Trees: cross-fade between detail levels over (for a 10 m tree; 0 = snap)'),
+    treeRange: p(600, 100, 1200, 10, 'm', 'Trees drawn out to (beyond this, none at all)'),
     treeShrubRange: p(160, 40, 600, 10, 'm', 'Shrubs and hedges drawn out to'),
     treeWind: p(1, 0, 3, 0.05, '×', 'Trees: wind sway strength (needs "Tree sway" on in Quality)'),
     treeFlutter: p(1, 0, 3, 0.05, '×', 'Trees: leaf flutter'),
@@ -253,6 +254,12 @@ export const TUNING_SPEC = {
     treeBarkBrightness: p(0.75, 0.3, 2, 0.05, '×', 'Bark brightness'),
     treeAlphaCut: p(0.42, 0.1, 0.9, 0.01, '', 'Leaves: alpha cut-off (higher = thinner leaves)'),
     treeMipAlpha: p(0.3, 0, 1, 0.05, '', 'Leaves: thicken alpha with distance (keeps far crowns full)'),
+    // --- parked cars and street furniture (R5 stage (d))
+    parkedLodNear: p(22, 5, 80, 1, 'm', 'Parked cars: full detail out to'),
+    parkedLodFar: p(60, 20, 200, 5, 'm', 'Parked cars: middle detail out to, then the far version'),
+    parkedPaintRoughness: p(0.32, 0.05, 1, 0.01, '', 'Parked cars: paint roughness'),
+    parkedGlassReflection: p(0.55, 0, 1, 0.05, '', 'Parked cars: how much sky the glass reflects'),
+    furnitureRange: p(170, 60, 400, 10, 'm', 'Street furniture drawn out to (lights, poles, fences, carts...)'),
     // --- shadows (R1). Distances are from the camera. Which cascades exist depends on the quality setting.
     shadowDistance: p(140, 40, 300, 5, 'm', 'Shadow distance (cascades)'),
     cascade1End: p(9, 2, 40, 0.5, 'm', 'Cascade 1 ends (sharpest, near the car)'),
@@ -340,6 +347,7 @@ export const TUNING_SPEC = {
     mirrorSize: choice(2, 'Mirror resolution (width)', ['128 px', '256 px', '512 px']),
     mirrorRate: choice(0, 'Mirror update', ['Every frame', 'Every 2nd frame', 'Every 3rd frame']),
     maxPixelRatio: p(2, 0.5, 2, 0.25, '×', 'Resolution cap (device pixels per CSS pixel)'),
+    detailRange: p(1, 0.4, 1, 0.05, '×', 'Detail distance: scales how far trees, shrubs, furniture and parked-car detail reach'),
   },
 } as const satisfies Record<string, Record<string, ParamSpec>>;
 

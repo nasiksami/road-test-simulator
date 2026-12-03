@@ -391,6 +391,58 @@ export const MODELS = {
   },
 };
 
+/** Sign faces (R5 stage (d)): scripts/lib/signs.mjs draws them into one atlas per size. What they say comes from the
+    world file; the school zone's hours are not part of the rules yet, so they are set here. */
+export const SIGN_PACK = {
+  world: 'src/world/phase0-intersection.json',
+  schoolHours: '7:00 - 19:00',
+  sizes: [512, 1024],
+  pxPerMm: 0.42,
+  pad: 4,
+  preview: process.env.SIGN_PREVIEW ?? null,
+};
+
+/** Parked cars (R5 stage (d)): scripts/lib/parked.mjs flattens each into models/parked.glb at three detail levels.
+    rules: [pattern on "node name|material name", surface class or 'drop', optional fixed colour (sRGB hex)]; the first
+    match wins and every part must match one. Classes: paint (the parked car's own colour), glass, trim, metal, lens. */
+export const PARKED_PACK = {
+  output: 'models/parked.glb',
+  // Each level's share of the source triangles and the most the surface may move (fraction of the car's size).
+  levels: [{ ratio: 0.6, error: 0.002 }, { ratio: 0.16, error: 0.01 }, { ratio: 0.03, error: 0.1, sloppy: true }],
+  cars: {
+    kiri86: {
+      source: 'models/kiri_86/scene.gltf',
+      front: '+x',
+      rules: [
+        // The badge sheet imitates real makers' logos and the plates carry US state names: neither is shipped.
+        [/Body_Badges|Numberplates/, 'drop'],
+        [/_Interior_|Steering_Wheel/, 'drop'],
+        [/(Windshield|Rear_window|Body_Glass|Glass_Driver|Glass_Passenger)/, 'glass', '#1a1f25'],
+        [/Lights_and_Glass/, 'lens'],
+        [/Bodymat/, 'paint'],
+        [/RB1c_Tire|UCB_BOTTOM_GT/, 'trim'],
+      ],
+    },
+    wagon: {
+      source: 'models/generic_usaeu_station_wagon/scene.gltf',
+      front: '-z',
+      // The node names are not readable text, so the parts go by material. Its rims share the body's material:
+      // paint inside each wheel disc (measured from the tyres) is made silver.
+      wheels: [{ to: 'metal', colour: '#b7b8b5', y: 0.33, z: [-1.40, 1.28], r: 0.26, outside: 0.6 }],
+      rules: [
+        [/\|\.002$/, 'paint'],
+        [/\|\.003$/, 'lens', '#8e0f0b'],
+        [/\|\.00[47]$/, 'glass', '#1a1f25'],
+        // Bumpers, grille and window trim: plain dark-grey plastic, not chrome.
+        [/\|material$/, 'trim'],
+        [/\|Material$/, 'lens', '#d9d8d0'],
+        [/\|material_0$/, 'drop'],
+        [/\|\.00[16]$/, 'trim'],
+      ],
+    },
+  },
+};
+
 /** First-load size limits from CLAUDE.md, in megabytes. The build fails if a preset goes over. */
 export const BUDGET_MB = { low: 25, medium: 60, high: 60 };
 

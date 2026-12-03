@@ -21,7 +21,8 @@
   "stopLineZ": 11.8,
   "crosswalk": {
     "nearZ": 10.6,
-    "farZ": 7.6
+    "farZ": 7.6,
+    "marked": ["ns"]
   },
   "speedLimitKmh": 50,
   "schoolZone": {
@@ -45,11 +46,17 @@
     "width": 1.8
   },
   "signs": [
-    {"kind":"stop","x":6.9,"z":12.4,"width":1.1,"height":1.1,"faceSouth":true},
-    {"kind":"stop","x":-6.9,"z":-12.4,"width":1.1,"height":1.1,"faceSouth":false},
-    {"kind":"max50","x":6.9,"z":96,"width":0.9,"height":1.2,"faceSouth":true},
-    {"kind":"school","x":6.9,"z":-38.5,"width":0.9,"height":1.65,"faceSouth":true},
-    {"kind":"max50","x":6.9,"z":-111,"width":0.9,"height":1.2,"faceSouth":true}
+    {"kind":"stop","x":6.9,"z":12.4,"width":0.75,"height":0.75,"faceSouth":true,"blades":true},
+    {"kind":"stop","x":-6.9,"z":-12.4,"width":0.75,"height":0.75,"faceSouth":false,"blades":true},
+    {"kind":"max50","x":6.9,"z":96,"width":0.6,"height":0.75,"faceSouth":true},
+    {"kind":"school","x":6.9,"z":-38.5,"width":0.75,"height":0.75,"faceSouth":true},
+    {"kind":"max50","x":6.9,"z":-111,"width":0.6,"height":0.75,"faceSouth":true},
+    {"kind":"school","x":-6.9,"z":-111.5,"width":0.75,"height":0.75,"faceSouth":false},
+    {"kind":"max50","x":-6.9,"z":-38,"width":0.6,"height":0.75,"faceSouth":false},
+    {"kind":"playground","x":-6.9,"z":-165,"width":0.75,"height":0.75,"faceSouth":false},
+    {"kind":"noParking","x":-6.2,"z":-104,"width":0.3,"height":0.45,"faceSouth":false,"arrow":"left"},
+    {"kind":"noParking","x":-6.2,"z":-71,"width":0.3,"height":0.45,"faceSouth":false,"arrow":"both"},
+    {"kind":"noParking","x":-6.2,"z":-44,"width":0.3,"height":0.45,"faceSouth":false,"arrow":"right"}
   ],
   "routeSections": [
     {"label":"Start","minZ":60},
@@ -139,6 +146,29 @@
       "lilacSmall": [0.8, 1.1]
     }
   },
+  "furniturePlan": {
+    "seed": 20261205,
+    "lights": {"spacing": 90, "extent": 300, "setback": 0.6, "height": 9, "arm": 2.2},
+    "hydrants": {"spacing": 120, "extent": 300, "setback": 0.75, "cornerAlong": 14},
+    "mailboxes": [{"road": "ew", "side": 1, "along": -34}, {"road": "ns", "side": -1, "along": 64}],
+    "cartChance": 0.2,
+    "fences": {"chance": 0.55, "from": 15, "height": 1.8},
+    "poles": {"spacing": 38, "extent": 300, "setback": 0.6, "height": 11},
+    "drivewayClear": 1.0,
+    "signClear": 2.0
+  },
+  "parkingPlan": {
+    "seed": 20261206,
+    "chance": 0.45,
+    "gap": [1.5, 7],
+    "extent": 300,
+    "models": [{"id": "kiri86", "length": 4.312, "width": 1.761}, {"id": "wagon", "length": 4.776, "width": 1.824}],
+    "colours": ["#8d9196", "#1d2b45", "#ecece8", "#5e1b1b", "#2b3b2c", "#151617", "#a99f88", "#6b6f74"],
+    "curbGap": 0.2,
+    "clear": {"driveway": 1.0, "hydrant": 5, "corner": 10, "crosswalkBefore": 15, "crosswalkAfter": 10, "pullOverBefore": 18, "pullOverAfter": 8, "startAhead": 14, "startBehind": 2},
+    "noParking": [{"road": "ns", "side": -1, "from": -104, "to": -44}]
+  },
+  "streets": {"ns": "WILLOW AVE", "ew": "PRAIRIE ST", "blade": "#0d6b3c", "bladeText": "#ffffff"},
   "lots": [
     {"id":"N-E-01","x0":9.65,"x1":45.65,"z0":-24.85,"z1":-9.65,"faces":"west","kind":"twoStorey","garage":"front","seed":207907138,"driveway":{"from":-23.85,"to":-18.35},"garageRect":null},
     {"id":"N-E-02","x0":9.65,"x1":45.65,"z0":-40.05,"z1":-24.85,"faces":"west","kind":"bungalow","garage":"drive","seed":72543907,"driveway":{"from":-28.85,"to":-25.85},"garageRect":{"x0":37.45,"x1":44.15,"z0":-29.65,"z1":-25.65}},

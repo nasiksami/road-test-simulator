@@ -3,6 +3,7 @@ import { isPass, makeRuleBook } from '../rules/scoring';
 import { defaultTuning, type Tuning } from '../config/tuning';
 import type { RulePack } from '../rules/types';
 import type { World } from '../world/types';
+import { parkedCars } from '../world/parking';
 import { makeRng } from './rng';
 import { FRONT_OFFSET, newCar } from './vehicle';
 import type { Outcome, SimState } from './types';
@@ -23,6 +24,7 @@ export function createSim({ seed, world, rules, tuning = defaultTuning() }: SimO
   const spawnW = 3 + rng() * 5;
   return {
     world,
+    parked: parkedCars(world),
     rules: makeRuleBook(rules),
     tuning,
     seed,

@@ -269,12 +269,12 @@ export class Trees {
     const a2c = q.antialiasing === 2;
     if (this.leafMaterial.alphaToCoverage !== a2c) { this.leafMaterial.alphaToCoverage = a2c; this.leafMaterial.needsUpdate = true; }
     this.cascades = cascades;
-    this.updateLevels(t, camera, towardSun);
+    this.updateLevels(t, camera, towardSun, q.detailRange);
   }
 
   /** Levels, fades and shadow cascades for every tree. Cheap (a few arithmetic steps per tree), so it runs every
       frame; meshes and the colour texture are only touched where something changed. */
-  private updateLevels(t: RenderTuning, camera: THREE.Camera, towardSun: THREE.Vector3): void {
+  private updateLevels(t: RenderTuning, camera: THREE.Camera, towardSun: THREE.Vector3, range: number): void {
     const bark = this.bark, leaves = this.leaves;
     if (!bark || !leaves) return;
     const cam = camera.position;
@@ -287,9 +287,10 @@ export class Trees {
     for (const inst of this.instances) {
       const p = inst.placement;
       const d = Math.hypot(p.x - cam.x, p.z - cam.z);
-      const visible = !inst.shrub || d < t.treeShrubRange;
-      // Distances are for a 10 m tree; a taller tree keeps its detail further out, a shrub drops it sooner.
-      const k = Math.max(0.45, Math.sqrt(inst.height / 10));
+      const visible = d < t.treeRange * range && (!inst.shrub || d < t.treeShrubRange * range);
+      // Distances are for a 10 m tree; a taller tree keeps its detail further out, a shrub drops it sooner. The quality
+      // preset's detail range scales them all.
+      const k = Math.max(0.45, Math.sqrt(inst.height / 10)) * range;
       const { level, next, share } = detailLevel(d, [t.treeLodNear * k, t.treeLodFar * k], t.treeLodFade * k, inst.levels.length);
       // View depth of the trunk, and how far along the view its shadow reaches.
       const depth = (p.x - cam.x) * forward.x + (p.z - cam.z) * forward.z - cam.y * forward.y;

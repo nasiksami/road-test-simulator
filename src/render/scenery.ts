@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import type { Lot, World } from '../world/types';
 import { box, flat, mergeStatic, put } from './helpers';
-import { addSign } from './signs';
 import { streetSurfaces } from './street';
 import { setWorldUvs, surfaceMaterial } from './surfaces';
 
-/* The static scene: the ground, the street from the road mesh generator (R5 stage (a)), signs, the pull-over marker
-   and the school's flagpole. The houses are in houses.ts (R5 stage (b)), the trees and shrubs in trees.ts (stage (c)). */
+/* The static scene: the ground, the street from the road mesh generator (R5 stage (a)), the pull-over marker
+   and the school's flagpole. The houses are in houses.ts (R5 stage (b)), the trees and shrubs in trees.ts (stage (c)),
+   signs, street furniture and parked cars in signs.ts, furniture.ts and parked.ts (stage (d)). */
 
 /** Ground sheet: overall size, the size of the finely tiled middle, and its height (m). */
 const GROUND_SIZE = 4000, GROUND_Y = -0.05;
@@ -76,7 +76,6 @@ export function buildScenery(world: World): THREE.Group {
   buildGround(parts);
   const street = streetSurfaces(world);
   for (const mesh of street.surfaces) parts.add(mesh);
-  for (const sign of world.signs) addSign(parts, sign);
   buildPullOverMarker(parts, world);
   buildFlagpole(parts, world);
   const merged = mergeStatic(parts);
