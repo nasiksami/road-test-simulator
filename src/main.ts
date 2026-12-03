@@ -1,7 +1,8 @@
 import './ui/styles.css';
 import { CUSTOM, HIGH, applyPreset, matchingPreset, parsePreset, type PresetIndex } from './config/quality';
-import { MOUSE_STEER } from './config/tuning';
 import { BOOKMARK_SEED, findBookmark, type Bookmark } from './render/bookmarks';
+import type { Tuning } from './config/tuning';
+import { CAMERA_MODES, type CameraMode } from './render/rig';
 import { View, type ViewOptions } from './render/view';
 import { saskatchewan } from './rules/packs/saskatchewan';
 import { FIXED_DT, MS_TO_KMH, NO_INPUT, createSim, endSim, setSignal, startSim, step, toggleGear, toggleLowBeam, type SimState } from './sim';
@@ -20,7 +21,7 @@ import { phase0World } from './world';
 declare global {
   interface Window {
     /** Read-only handle for the Playwright scripted drive. Not an API. */
-    __rts?: { readonly sim: SimState; readonly draw: { calls: number; triangles: number; mirrors: Record<string, number> }; readonly quality: Readonly<Record<string, number>>; readonly relayClicks: number; showCar(visible: boolean): void };
+    __rts?: { readonly sim: SimState; readonly draw: { calls: number; triangles: number; mirrors: Record<string, number> }; readonly quality: Readonly<Record<string, number>>; readonly relayClicks: number; readonly tuning: Readonly<Tuning>; showCar(visible: boolean): void; mouseLook(dx: number, dy: number): void; recentre(): void };
   }
 }
 
@@ -124,7 +125,7 @@ async function boot(): Promise<void> {
   startBtn.disabled = false;
 
   let sim = createSim({ seed: 1, world, rules, tuning });
-  let chase = false;
+  let camera: CameraMode = 'cockpit';
   const hud = new Hud();
   const touchUI = window.matchMedia('(pointer: coarse)').matches;
   const touchPad = byId('touch');
@@ -137,7 +138,6 @@ async function boot(): Promise<void> {
   const mouseMode = byId<HTMLSelectElement>('mouseMode');
   const syncMouseMode = (): void => {
     mouseMode.value = String(tuning.input.mouseMode);
-    if (tuning.input.mouseMode !== MOUSE_STEER) releaseMouse();
   };
   const panel = new DebugPanel(stage, tuning, () => { syncMouseMode(); qualityEdited(); }, view.gpuName());
   panel.onBenchmark = () => qualityControl.startBenchmark();
@@ -167,7 +167,7 @@ async function boot(): Promise<void> {
       else if (action === 'signalRight') setSignal(sim, 1);
       else if (action === 'toggleGear') toggleGear(sim);
       else if (action === 'toggleLowBeam') toggleLowBeam(sim);
-      else if (action === 'toggleCamera') chase = !chase;
+      else if (action === 'toggleCamera') camera = CAMERA_MODES[(CAMERA_MODES.indexOf(camera) + 1) % CAMERA_MODES.length] ?? 'cockpit';
       else if (action === 'toggleDebug') panel.toggle();
       else if (action === 'restart' && sim.phase !== 'ready') begin();
     },
@@ -208,7 +208,7 @@ async function boot(): Promise<void> {
 
   // Development only: lets a debugging script reach the renderer and scene from the browser console.
   if (import.meta.env.DEV) (window as unknown as { __view: unknown }).__view = view;
-  window.__rts = { get sim() { return sim; }, get draw() { return view.stats(); }, quality: tuning.quality, get relayClicks() { return relay.clicks; }, showCar: (visible) => view.showPlayer(visible) };
+  window.__rts = { get sim() { return sim; }, get draw() { return view.stats(); }, quality: tuning.quality, get relayClicks() { return relay.clicks; }, showCar: (visible) => view.showPlayer(visible), tuning, mouseLook: (dx, dy) => input.mouseLook(dx, dy), recentre: () => input.recentre() };
 
   const bookmark = bookmarkFromUrl();
   if (bookmark) {
@@ -227,8 +227,8 @@ async function boot(): Promise<void> {
     for (let i = 0; i < b.settleTicks; i++) step(sim, hold, FIXED_DT);
 
     const options: ViewOptions = typeof b.camera === 'string'
-      ? { chase: b.camera === 'chase' }
-      : { chase: false, fixed: b.camera };
+      ? { camera: b.camera }
+      : { camera: 'cockpit', fixed: b.camera };
     let frames = 0;
     let previous = performance.now();
     const draw = (now: number): void => {
@@ -261,7 +261,7 @@ async function boot(): Promise<void> {
       if (sim.phase !== 'driving') finish();
     }
     hud.update(sim);
-    view.draw(sim, { chase }, dt);
+    view.draw(sim, { camera }, dt);
     qualityControl.frame(frameMs);
     panel.frame(now, frameMs, sim, input.telemetry, view.stats());
     requestAnimationFrame(frame);

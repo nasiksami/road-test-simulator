@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-02 (R2 complete and merged into master. R3 Views: plan proposed on branch `r3-views`, waiting for the user's OK.)
+Last updated: 2026-12-03 (R3 Views, stage (a) head and checks, built on branch `r3-views`. Waiting for the user's verdict.)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -12,7 +12,7 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | M1 stage A | Dynamic vehicle model, eased keyboard / mouse / gamepad input, F1 tuning panel | Built and merged. **No playtest notes received yet.** |
 | R1 Rendering foundation | PBR pipeline, HDRI sky, cascaded shadows, post-processing, quality presets, asset pipeline, five camera bookmarks | Done. Accepted by the user and merged. **Frame rate on the reference machine still not reported.** |
 | R2 The car | Real car model, wheels, interior, lights, three mirrors | Done. All four stages accepted by the user, merged into master. Generic Sedan (scaled to 0.9) as the player's car; the Kiri '86 is kept for traffic in R6. **Frame rate on the reference machine still not reported.** |
-| R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | **Planning.** Branch `r3-views`. Plan proposed, waiting for the user's OK before any code. |
+| R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | **In progress.** Branch `r3-views`, stages (a) to (c). **Stage (a) head and checks built, waiting for the user's verdict.** |
 | R4 Sound | Engine loops by rpm and load, tyres, wind, indicator, horn, ambience | Not started |
 | R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | Not started |
 | R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | Not started |
@@ -86,6 +86,60 @@ Still short of the quality bar in `docs/SPEC.md`, plainly:
 - **The driver's seat view** (bookmark 1) is still a pale slab of bonnet filling the lower third (R2).
 - I cannot see temporal problems in still pictures: shadow shimmer while driving, cascade seams, texture crawl.
   The user has to look for those.
+
+## R3 stage (a): head and checks (2026-12-03, waiting for the user's verdict)
+Shots: `docs/shots/r3a/`: five bookmarks (before = R2, after = this stage; they should look the same, as the head
+is straight ahead in all of them); `extra-*.png` from the real game (`e2e/head.spec.ts`, High preset): Q in the
+driver's seat, a look at each mirror, look-back, and the chase view before and during E.
+
+### The user's decisions, as built
+| Decision | Built as |
+| --- | --- |
+| Shoulder check | Head turned 70° or more, held 0.35 s. Tuning, "Driver checks". |
+| Mirror checks | Head pointed within 10° of a mirror for 0.3 s. Recorded (`sim.checks`, `sim.lastMirror`) and shown on the HUD; no rule ids, no points. |
+| Recentre | Mouse look eases back to straight ahead after 0.6 s without movement (6/s); **the right mouse button straightens it at once**; releasing the mouse (Esc) straightens it too. |
+| Sensitivity | 0.12° per pixel: about 580 px (2 cm at 800 dpi) reaches 70°. |
+| Q and E in every view | They turn the driver's head 75°, so they count whatever the camera. In the chase view the camera swings round the car to that side and looks back along the flank (the bonnet and bumper views arrive in stage (b)). |
+| Never turns head | Test: the careful driver without head turns gets exactly `pullOut.noShoulderCheck` and `pullOver.noShoulderCheck` and finishes (seeds 1 to 3). |
+| View independence | Test: the careful driver's input log replayed with the camera rig running in each view (and switching every second) gives an identical sim, events and points. |
+
+### What was done
+- **Input carries the head, not a look button**: `headYaw` and `headPitch` in radians. The sim records them, and the
+  cockpit camera points exactly where the sim's head points, so what counts as a check is what the player sees.
+- **Detection** (`src/sim/checks.ts`): shoulder checks by yaw and hold; mirror checks by the angle between the gaze
+  and each mirror's direction (measured from the R2 car; tunable). A head turned far enough for a shoulder check is
+  looking past the right door mirror (61°), so it does not also count as a mirror check.
+- **Head control** (`HeadControl`, `src/ui/inputMapping.ts`, pure): Q and E turn 75° at 400°/s; **B looks back 160°
+  over the right shoulder**; mouse look (click the view to capture, both mouse modes) with limits of 150° to a side,
+  40° down, 30° up; gamepad right stick sets the head angle (110° at full stick) and letting go recentres; right-stick
+  click looks back. Every number is in the tuning config (F1, "Input and head turn").
+- **Camera rig** (`src/render/rig.ts`): the cameras' placement as plain numbers, so it runs in Node beside the
+  tests. Chase camera values moved into a new "Cameras" tuning section.
+- **HUD**: five pills (left shoulder, left mirror, rear-view, right mirror, right shoulder) light green for 3 s after
+  each check, yellow while being looked at; the tag above the speed shows what is being checked. F1 shows the head
+  angle and what the driver is looking at.
+
+### My critique
+- **The mirror pictures are now big enough to read** when the head turns to a mirror. They still show what stage (d) found:
+  no shadows behind, and a silver lip on the door mirrors.
+- **The 75° shoulder view shows the side window, not the blind spot.** From the driver's seat a 75° turn looks
+  out of the driver's window; a real shoulder check also leans the head forward and round, showing the rear side
+  window. A head offset (lean) when turned far would show more of what is behind. Not done; say if you want it.
+- **The chase swing works but is abrupt to look at in a still**: at 135° the camera hangs over the sidewalk and the
+  car sits in the lower right. You need to drive it to judge; the swing (1.8×), reach (8 m) and ease (8/s) are in F1.
+- **The cockpit camera moves at the sim's 60 Hz.** On a faster monitor, mouse look may look slightly stepped. If you see it,
+  I will draw the head from the input directly (the sim would still score the same values).
+- **The mirror directions are measured for this car.** A different car would need new values (R6 traffic is not
+  affected).
+- Bookmark shots: byte sizes differ slightly before and after, including the fixed-camera bookmarks this stage does
+  not touch (render noise); they look the same.
+
+### What to judge
+1. **Feel**: mouse-look sensitivity (0.12°/px), the 0.6 s recentre and its speed, the right button, Q/E speed
+   (400°/s), look-back (B). I cannot judge any of these.
+2. **Checks**: do shoulder and mirror checks register when you mean them to, and not otherwise? The pills show it.
+3. **Chase view with Q and E**: does the swing show what the check is for?
+4. Gamepad, if you have one: right stick and right-stick click.
 
 ## R2 stage (d): mirrors (2026-12-02, accepted)
 Shots: `docs/shots/r2d/`: five bookmarks (before = stage (c)); `extra-*-mirror.png`, close-ups from the driver's
@@ -488,7 +542,8 @@ calls blank. Headless e2e readings are software rendering and mean nothing (5 to
 None open. See `docs/BLOCKERS.md`.
 
 ## What the user needs to do
-0. **OK the R3 plan** (camera list, keys, how the head checks are detected), given in the session reply.
+0. **Judge R3 stage (a)** (see "What to judge" in the R3 stage (a) section): mouse look, Q/E/B, the check pills, the
+   chase swing. Then the go-ahead for stage (b), the cameras.
 1. Drive R2's car on each preset: steering wheel ratio, cabin brightness, lamps (H for headlights), mirror aim and any
    mirror judder on Medium and Low. Paste "Copy values" if you change any slider.
 2. Run `npm run dev`, press F1. Report the GPU line, and the fps and draw calls while driving on High.
@@ -498,7 +553,7 @@ None open. See `docs/BLOCKERS.md`.
 5. Still useful: M1 stage A driving-feel notes, especially keyboard steering.
 
 ## Open inputs needed from the user
-- OK on the R3 plan.
+- Verdict on R3 stage (a).
 - Frame rates on the reference machine (F1 panel and Benchmark), now with the real car, lamps and mirrors; and
   with each mirror switched off.
 - M1 stage A playtest notes and tuning values.

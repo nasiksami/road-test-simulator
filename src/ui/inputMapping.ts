@@ -92,3 +92,79 @@ export function strongest(...values: number[]): number {
   for (const v of values) if (Math.abs(v) > Math.abs(best)) best = v;
   return best;
 }
+
+const DEG = Math.PI / 180;
+/** Below this (rad) a recentring head snaps to straight ahead. */
+const SNAP = 0.5 * DEG;
+
+/** The head-turn keys held this tick. */
+export interface HeadKeys {
+  /** Q: shoulder check left. */
+  left: boolean;
+  /** E: shoulder check right. */
+  right: boolean;
+  /** B: look back over the right shoulder. */
+  back: boolean;
+}
+
+/** The driver's head (R3): keys, the look-back key, mouse look and the gamepad's right stick, combined.
+    Keys and the stick turn the head at a limited speed and let go to straight ahead; the mouse sets an offset that
+    eases back to straight ahead after a short pause, so the driver is never left looking sideways by accident.
+    Output in radians, yaw positive right, pitch positive up. */
+export class HeadControl {
+  yaw = 0;
+  pitch = 0;
+  /** The part driven by keys and the stick, eased toward its target. */
+  private heldYaw = 0;
+  private heldPitch = 0;
+  /** The part driven by the mouse. */
+  private mouseYaw = 0;
+  private mousePitch = 0;
+  private idle = 0;
+
+  reset(): void {
+    this.yaw = this.pitch = 0;
+    this.heldYaw = this.heldPitch = 0;
+    this.recentre();
+  }
+
+  /** Mouse travel in pixels (screen convention: positive x right, positive y down). */
+  move(dx: number, dy: number, t: InputTuning): void {
+    const k = t.mouseLookDegPerPx * DEG;
+    this.mouseYaw = clamp(this.mouseYaw + dx * k, -t.mouseLookMaxYawDeg * DEG, t.mouseLookMaxYawDeg * DEG);
+    this.mousePitch = clamp(this.mousePitch - dy * k, -t.mouseLookDownDeg * DEG, t.mouseLookUpDeg * DEG);
+    this.idle = 0;
+    this.combine();
+  }
+
+  /** Straighten the mouse look at once (right mouse button). */
+  recentre(): void {
+    this.mouseYaw = this.mousePitch = 0;
+    this.idle = 0;
+    this.combine();
+  }
+
+  /** `stick` is the shaped right stick, -1 to 1 on each axis (y positive = pushed up). */
+  update(keys: HeadKeys, stick: { x: number; y: number }, t: InputTuning, dt: number): void {
+    let targetYaw = stick.x * t.padLookYawDeg * DEG;
+    const targetPitch = stick.y * t.padLookPitchDeg * DEG;
+    if (keys.back) targetYaw = t.lookBackDeg * DEG;
+    else if (keys.left !== keys.right) targetYaw = (keys.right ? 1 : -1) * t.headKeyDeg * DEG;
+    const rate = t.headTurnRateDeg * DEG * dt;
+    this.heldYaw = approach(this.heldYaw, targetYaw, rate);
+    this.heldPitch = approach(this.heldPitch, targetPitch, rate);
+
+    this.idle += dt;
+    if (this.idle > t.headRecentreDelayS) {
+      const keep = Math.exp(-t.headRecentreRate * dt);
+      this.mouseYaw = Math.abs(this.mouseYaw * keep) < SNAP ? 0 : this.mouseYaw * keep;
+      this.mousePitch = Math.abs(this.mousePitch * keep) < SNAP ? 0 : this.mousePitch * keep;
+    }
+    this.combine();
+  }
+
+  private combine(): void {
+    this.yaw = clamp(this.heldYaw + this.mouseYaw, -170 * DEG, 170 * DEG);
+    this.pitch = clamp(this.heldPitch + this.mousePitch, -70 * DEG, 60 * DEG);
+  }
+}

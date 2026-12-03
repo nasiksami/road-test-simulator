@@ -42,7 +42,7 @@ describe('determinism', () => {
 
   it('does nothing before the test starts or after it ends', () => {
     const s = createSim({ seed: 1, world: phase0World, rules: saskatchewan });
-    step(s, { throttle: 1, brake: 0, steer: 0, lookL: false, lookR: false });
+    step(s, { throttle: 1, brake: 0, steer: 0, headYaw: 0, headPitch: 0 });
     expect(s.t).toBe(0);
     expect(s.car.z).toBe(phase0World.start.z);
   });

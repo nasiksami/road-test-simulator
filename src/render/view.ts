@@ -9,19 +9,18 @@ import { PlayerCar } from './car';
 import { Environment, HDRI_SIZES } from './environment';
 import { Mirrors, type MirrorName } from './mirrors';
 import { PostFx } from './postfx';
+import { CameraRig, type CameraMode } from './rig';
 import { buildScenery } from './scenery';
 import { Shadows } from './shadows';
 import { Surfaces } from './surfaces';
 
 /* Draws the sim state. Reads it, never changes it. */
 
-const SHOULDER_CHECK_YAW = 1.95;   // rad the camera swings for a shoulder check
-const LOOK_EASE = 10;              // 1/s
 const DEFAULT_FOV = 68;
 
 export interface ViewOptions {
-  /** Third-person camera behind the car, not the driver's seat. */
-  chase: boolean;
+  /** Which game camera to draw from. */
+  camera: CameraMode;
   /** A fixed camera that overrides both game cameras (screenshot bookmarks). */
   fixed?: { position: Vec3; lookAt: Vec3; fov: number };
 }
@@ -49,9 +48,10 @@ export class View {
   private readonly car: CarTuning;
   private readonly vehicle: VehicleTuning;
   private readonly quality: QualityTuning;
-  private lookYaw = 0;
+  private readonly rig = new CameraRig();
   /** Extra head turn (rad) in the driver's seat, for screenshots of the mirrors. The game leaves it at 0. */
-  peekYaw = 0;
+  get peekYaw(): number { return this.rig.peekYaw; }
+  set peekYaw(value: number) { this.rig.peekYaw = value; }
   private width = 1;
   private height = 1;
   private pixelRatio = 0;
@@ -59,7 +59,7 @@ export class View {
   private skySize = -1;
 
   /** Throws if WebGL cannot be started. */
-  constructor(canvas: HTMLCanvasElement, private readonly world: World, tuning: Tuning) {
+  constructor(canvas: HTMLCanvasElement, private readonly world: World, private readonly tuning: Tuning) {
     this.render = tuning.render;
     this.car = tuning.car;
     this.vehicle = tuning.vehicle;
@@ -164,7 +164,7 @@ export class View {
 
   /** Clear per-test visuals when a new test starts: camera easing and traffic meshes. */
   reset(): void {
-    this.lookYaw = 0;
+    this.rig.reset();
     for (const mesh of this.aiMeshes.values()) this.scene.remove(mesh);
     this.aiMeshes.clear();
   }
@@ -199,7 +199,8 @@ export class View {
     const c = sim.car;
     this.player.group.position.set(c.x, 0, c.z);
     this.player.group.rotation.y = -c.h;
-    const inside = !options.chase && options.fixed === undefined;
+    const pose = this.rig.update(options.camera, sim, this.tuning, dt);
+    const inside = pose.inside && options.fixed === undefined;
     this.player.update(sim, dt, this.car, this.vehicle.redlineRpm, inside, this.quality.headlightBeams === 1);
 
     this.syncTraffic(sim);
@@ -211,24 +212,15 @@ export class View {
       this.pedestrian.position.set(ped.x, bob, ped.z);
     }
 
-    const fX = Math.sin(c.h), fZ = -Math.cos(c.h), rX = Math.cos(c.h), rZ = Math.sin(c.h);
-    const target = sim.phase === 'driving' ? -sim.look * SHOULDER_CHECK_YAW : 0;
-    this.lookYaw += (target - this.lookYaw) * Math.min(1, dt * LOOK_EASE);
     if (options.fixed) {
       const { position, lookAt, fov } = options.fixed;
       this.setFov(fov);
       this.camera.position.set(...position);
       this.camera.lookAt(...lookAt);
-    } else if (options.chase) {
-      this.setFov(DEFAULT_FOV);
-      this.camera.position.set(c.x - fX * 8.5, 3.8, c.z - fZ * 8.5);
-      this.camera.rotation.set(-0.2, -c.h + this.lookYaw * 0.5, 0);
     } else {
-      // Driver's eye, from the tuning config: left of centre, behind the car's middle, above the road.
-      const e = this.car;
-      this.setFov(e.cockpitFov);
-      this.camera.position.set(c.x - rX * e.eyeLeft - fX * e.eyeBack, e.eyeUp, c.z - rZ * e.eyeLeft - fZ * e.eyeBack);
-      this.camera.rotation.set(e.eyePitchDeg * (Math.PI / 180), -c.h + this.lookYaw + this.peekYaw, 0);
+      this.setFov(pose.fov);
+      this.camera.position.set(pose.x, pose.y, pose.z);
+      this.camera.rotation.set(pose.pitch, pose.yaw, 0);
     }
 
     this.applyQuality();

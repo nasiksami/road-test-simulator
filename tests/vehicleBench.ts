@@ -6,7 +6,7 @@ import { newCar, stepVehicle } from '../src/sim/vehicle';
    (no keyboard easing), on a flat open surface. Used by the Vitest targets. */
 
 const KMH = 3.6;
-const input = (over: Partial<Input>): Input => ({ throttle: 0, brake: 0, steer: 0, lookL: false, lookR: false, ...over });
+const input = (over: Partial<Input>): Input => ({ throttle: 0, brake: 0, steer: 0, headYaw: 0, headPitch: 0, ...over });
 
 export const vehicleDefaults = (): VehicleTuning => defaultTuning().vehicle;
 

@@ -6,6 +6,7 @@ export { currentHint, type HintId } from './hint';
 export { makeRng, type Rng } from './rng';
 export { MS_TO_KMH } from './math';
 export { NO_INPUT } from './types';
+export { gazeAt, MIRROR_IDS } from './checks';
 export type {
-  AiCar, Car, Direction, Input, Outcome, Pedestrian, Phase, RuleBook, SimEvent, SimState, StopState,
+  AiCar, Car, Check, CheckKind, Direction, MirrorId, Input, Outcome, Pedestrian, Phase, RuleBook, SimEvent, SimState, StopState,
 } from './types';

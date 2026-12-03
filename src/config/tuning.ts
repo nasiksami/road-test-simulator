@@ -106,6 +106,49 @@ export const TUNING_SPEC = {
     mouseMode: choice(MOUSE_LOOK, 'Mouse mode', MOUSE_MODES),
     mouseSteerRangePx: p(400, 100, 1500, 10, 'px', 'Mouse steer: travel from centre to full lock'),
     mouseSteerCentreRate: p(0, 0, 5, 0.1, '1/s', 'Mouse steer: auto-centre rate'),
+    // --- head turn (R3). Head angles are measured from the driver's normal straight-ahead gaze.
+    // 0.12°/px: a flick of about 580 px (about 2 cm of mouse travel at 800 dpi) reaches the 70° shoulder check.
+    mouseLookDegPerPx: p(0.12, 0.02, 0.5, 0.01, '°/px', 'Mouse look: head turn per pixel'),
+    mouseLookMaxYawDeg: p(150, 60, 170, 5, '°', 'Mouse look: furthest head turn to a side'),
+    mouseLookDownDeg: p(40, 10, 70, 1, '°', 'Mouse look: furthest look down'),
+    mouseLookUpDeg: p(30, 10, 60, 1, '°', 'Mouse look: furthest look up'),
+    headRecentreDelayS: p(0.6, 0.1, 3, 0.05, 's', 'Mouse look: recentre after this long without movement'),
+    headRecentreRate: p(6, 1, 20, 0.5, '1/s', 'Mouse look: how quickly it recentres'),
+    headKeyDeg: p(75, 70, 120, 1, '°', 'Head-turn keys (Q, E): how far the head turns'),
+    lookBackDeg: p(160, 120, 175, 1, '°', 'Look-back key (B): head turn over the right shoulder'),
+    headTurnRateDeg: p(400, 100, 1000, 10, '°/s', 'Keys and gamepad: head turn speed'),
+    padLookXAxis: p(2, -1, 9, 1, '', 'Gamepad: head-turn axis, sideways (-1 = off)'),
+    padLookYAxis: p(3, -1, 9, 1, '', 'Gamepad: head-turn axis, up and down (-1 = off)'),
+    padLookYawDeg: p(110, 70, 170, 5, '°', 'Gamepad: head turn at full stick, sideways'),
+    padLookPitchDeg: p(30, 0, 60, 1, '°', 'Gamepad: head turn at full stick, up and down'),
+  },
+  driver: {
+    // --- what counts as a check (R3). Read by the sim: these decide scoring.
+    shoulderCheckDeg: p(70, 45, 120, 1, '°', 'Shoulder check: head turned at least'),
+    shoulderCheckHoldS: p(0.35, 0.1, 1.5, 0.05, 's', 'Shoulder check: held for'),
+    mirrorCheckConeDeg: p(10, 3, 25, 0.5, '°', 'Mirror check: gaze within this of the mirror'),
+    mirrorCheckHoldS: p(0.3, 0.1, 1.5, 0.05, 's', 'Mirror check: held for'),
+    // Where each mirror is, as the head turn that looks straight at it from the default eye point (positive = right,
+    // up). Measured from the R2 car: the eye is tipped 4° down, so these are the mirrors' true elevations plus 4°.
+    mirrorRearYawDeg: p(40, -90, 90, 0.5, '°', 'Rear-view mirror: head turn to see it'),
+    mirrorRearPitchDeg: p(10, -40, 30, 0.5, '°', 'Rear-view mirror: head tip to see it'),
+    mirrorLeftYawDeg: p(-38, -90, 90, 0.5, '°', 'Left door mirror: head turn to see it'),
+    mirrorLeftPitchDeg: p(-8, -40, 30, 0.5, '°', 'Left door mirror: head tip to see it'),
+    mirrorRightYawDeg: p(61, -90, 90, 0.5, '°', 'Right door mirror: head turn to see it'),
+    mirrorRightPitchDeg: p(-4, -40, 30, 0.5, '°', 'Right door mirror: head tip to see it'),
+    checkShownS: p(3, 0.5, 10, 0.5, 's', 'HUD: a check stays lit for'),
+  },
+  camera: {
+    // --- cameras (R3). Looks only: no camera value changes the sim or the score.
+    chaseBack: p(8.5, 3, 20, 0.1, 'm', 'Chase: distance behind the car'),
+    chaseUp: p(3.8, 1, 10, 0.1, 'm', 'Chase: height'),
+    chasePitchDeg: p(-11.5, -45, 10, 0.5, '°', 'Chase: tilt (negative = down)'),
+    chaseFov: p(68, 40, 95, 1, '°', 'Chase: field of view'),
+    // A head turn (Q, E, look-back) swings the chase camera round the car to that side, looking back along the flank:
+    // the blind spot the check is for. 1.8 x the 75° key turn = 135°, from behind the car to its front quarter.
+    chaseLookSwing: p(1.8, 0, 3, 0.05, '×', 'Chase: camera swing per degree of head turn'),
+    chaseLookReach: p(8, 0, 20, 0.5, 'm', 'Chase: how far behind the car it looks when swung round'),
+    chaseSwingEase: p(8, 1, 30, 0.5, '1/s', 'Chase: how quickly the swing follows the head'),
   },
   render: {
     // --- lighting (R1). The sky image lights the scene; the sun adds direct light from the same direction.
@@ -224,18 +267,24 @@ export type VehicleTuning = Values<typeof TUNING_SPEC.vehicle>;
 export type InputTuning = Values<typeof TUNING_SPEC.input>;
 export type RenderTuning = Values<typeof TUNING_SPEC.render>;
 export type CarTuning = Values<typeof TUNING_SPEC.car>;
+export type DriverTuning = Values<typeof TUNING_SPEC.driver>;
+export type CameraTuning = Values<typeof TUNING_SPEC.camera>;
 export type QualityTuning = Values<typeof TUNING_SPEC.quality>;
 export interface Tuning {
   vehicle: VehicleTuning;
   input: InputTuning;
   render: RenderTuning;
   car: CarTuning;
+  driver: DriverTuning;
+  camera: CameraTuning;
   quality: QualityTuning;
 }
 
 export const TUNING_SECTIONS: { key: TuningSection; title: string }[] = [
   { key: 'vehicle', title: 'Vehicle' },
-  { key: 'input', title: 'Input' },
+  { key: 'input', title: 'Input and head turn' },
+  { key: 'driver', title: 'Driver checks (shoulder, mirrors)' },
+  { key: 'camera', title: 'Cameras' },
   { key: 'quality', title: 'Quality' },
   { key: 'render', title: 'Lighting, shadows and effects' },
   { key: 'car', title: 'Car look, cockpit and body lean' },

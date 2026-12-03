@@ -6,6 +6,7 @@ import { detectSpeed } from '../rules/detectors/speed';
 import { detectStopSign } from '../rules/detectors/stopSign';
 import { detectTrafficConflicts } from '../rules/detectors/traffic';
 import { wrapAngle } from './math';
+import { updateHeadChecks } from './checks';
 import { planPedestrian, retirePedestrian, stepPedestrian } from './pedestrian';
 import { endSim } from './state';
 import { stepTraffic } from './traffic';
@@ -15,16 +16,9 @@ import type { Input, SimState, Tick } from './types';
 /** The simulation always advances in steps of this size. */
 export const FIXED_DT = 1 / 60;
 
-const LOOK_HOLD_S = 0.35;          // a head check counts once held this long
 const TIME_LIMIT_S = 420;
 const OFF_ROUTE_X = 45;            // turned onto the cross street and kept going
 const OFF_ROUTE_BACK_MARGIN = 3;   // reversed to the south end of the road
-
-function updateHeadChecks(s: SimState, inp: Input, dt: number): void {
-  s.look = inp.lookL ? -1 : inp.lookR ? 1 : 0;
-  if (inp.lookL) { s.holdL += dt; if (s.holdL >= LOOK_HOLD_S) s.lastLookL = s.t; } else s.holdL = 0;
-  if (inp.lookR) { s.holdR += dt; if (s.holdR >= LOOK_HOLD_S) s.lastLookR = s.t; } else s.holdR = 0;
-}
 
 /** Cancel the signal after a completed turn, or once clear of the curb after pulling out. */
 function selfCancelSignal(s: SimState): void {

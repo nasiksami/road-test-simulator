@@ -93,6 +93,7 @@ export class DebugPanel {
       `accel   ${c.ax.toFixed(2)} long    ${c.ay.toFixed(2)} lat   m/s²`,
       `steer in  keys ${input.keyboardSteer.toFixed(2)}  pad ${input.padSteer.toFixed(2)}  mouse ${input.mouseSteer.toFixed(2)}`,
       `gamepad ${input.gamepad}`,
+      `head    ${input.headYawDeg.toFixed(0)}° turn  ${input.headPitchDeg.toFixed(0)}° tip    looking ${sim.look ? (sim.look < 0 ? "over left shoulder" : "over right shoulder") : sim.gaze ? sim.gaze + " mirror" : "ahead"}`,
       `draw    ${draw.calls} calls    ${draw.triangles} triangles`,
       `gpu     ${this.gpuName}`,
     ].join('\n');
