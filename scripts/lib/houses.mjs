@@ -65,6 +65,25 @@ function gatherHouse(node, pack, info) {
     positions[i + 1] = (positions[i + 1] - ground) * S;
     positions[i + 2] = (positions[i + 2] - info.front) * S;
   }
+  // Repaint parts that stand out in front of the front wall (info.reslot): e.g. a stair the pack sides with wall
+  // siding becomes concrete. Decided per triangle by its centre; a repainted triangle gets its own vertices so no
+  // triangle ends up half one part and half another.
+  for (const rule of info.reslot ?? []) {
+    const from = new Set(rule.from.map((name) => SLOT_IDS[name]));
+    for (let t = 0; t < indices.length; t += 3) {
+      const v = [indices[t], indices[t + 1], indices[t + 2]];
+      if (!v.every((i) => from.has(slots[i]))) continue;
+      const cz = (positions[v[0] * 3 + 2] + positions[v[1] * 3 + 2] + positions[v[2] * 3 + 2]) / 3;
+      if (cz < rule.frontOf) continue;
+      for (let k = 0; k < 3; k++) {
+        const n = positions.length / 3;
+        positions.push(positions[v[k] * 3], positions[v[k] * 3 + 1], positions[v[k] * 3 + 2]);
+        normals.push(normals[v[k] * 3], normals[v[k] * 3 + 1], normals[v[k] * 3 + 2]);
+        slots.push(SLOT_IDS[rule.to]);
+        indices[t + k] = n;
+      }
+    }
+  }
   const span = (pair) => (pair ? pair.map((x) => Number(((x - cx) * S).toFixed(3))) : null);
   const extras = {
     // Footprint in metres: x from left to right, z from the back to the front of the stoop or porch.

@@ -115,7 +115,10 @@ export const HOUSE_PACK = {
     'Cube.004': { name: 'garage-ranch', front: -5.36, garage: [-4.35, -3.18], kinds: ['bungalow', 'bilevel'] },
     'Cube.005': { name: 'split-carport', front: 1.12, carport: [9.96, 11.02], kinds: ['bilevel', 'twoStorey'] },
     // Its garage sits 0.35 units below the ground, down a ramp: lifted so the garage floor meets a level driveway.
-    'Cube.006': { name: 'raised-bilevel', front: -0.24, lift: 0.35, garage: [2.82, 3.74], kinds: ['bilevel', 'twoStorey'] },
+    // Its front stair and the stepped wall beside it are sided like the house, which reads as a slanted stack of
+    // planks: anything of wall material standing more than 0.15 m in front of the front wall becomes concrete.
+    'Cube.006': { name: 'raised-bilevel', front: -0.24, lift: 0.35, garage: [2.82, 3.74], kinds: ['bilevel', 'twoStorey'],
+      reslot: [{ from: ['cladding', 'accent'], to: 'slab', frontOf: 0.15 }] },
     'Cube.007': { name: 'double-ranch', front: -4.97, garage: [7.46, 9.44], kinds: ['bungalow', 'twoStorey'] },
     'Cube.008': { name: 'long-ranch', front: -5.84, kinds: ['bungalow'] },
     'Cube.009': { name: 'garage-split', front: 0.77, garage: [-3.90, -2.82], kinds: ['bilevel', 'twoStorey'] },
