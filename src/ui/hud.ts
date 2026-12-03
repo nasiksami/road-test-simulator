@@ -47,6 +47,16 @@ export class Hud {
     this.root.hidden = false;
   }
 
+  /** Smaller cluster and check pills, for the views that show the car. */
+  setCompact(compact: boolean): void {
+    this.root.classList.toggle('compact', compact);
+  }
+
+  /** Hide or show the HUD without resetting it (the pause screen). */
+  setVisible(visible: boolean): void {
+    this.root.hidden = !visible;
+  }
+
   /** Name the camera for a moment after it changes. */
   showView(name: string): void {
     this.viewTag.textContent = name;

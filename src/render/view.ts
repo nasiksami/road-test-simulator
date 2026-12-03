@@ -52,6 +52,7 @@ export class View {
   private readonly quality: QualityTuning;
   private readonly rig = new CameraRig();
   private playerVisible = true;
+  private readonly lean = new THREE.Matrix4();
   /** Extra head turn (rad) in the driver's seat, for screenshots of the mirrors. The game leaves it at 0. */
   get peekYaw(): number { return this.rig.peekYaw; }
   set peekYaw(value: number) { this.rig.peekYaw = value; }
@@ -161,6 +162,14 @@ export class View {
     this.rig.zoom(steps, this.tuning.camera);
   }
 
+  /** The pause screen's orbit camera: drag (pixels) and wheel zoom. */
+  orbitDrag(dx: number, dy: number): void {
+    this.rig.orbitDrag(dx, dy, this.tuning.camera);
+  }
+  orbitZoom(steps: number): void {
+    this.rig.orbitZoom(steps, this.tuning.camera);
+  }
+
   /** A static traffic car, for screenshots only (e.g. a car parked in the blind spot). */
   addProp(x: number, z: number, heading: number): void {
     const mesh = makeCar(AI_COLORS[1 % AI_COLORS.length] ?? AI_COLORS[0]!, this.world);
@@ -233,12 +242,20 @@ export class View {
     if (options.fixed) {
       const { position, lookAt, fov } = options.fixed;
       this.setFov(fov, 0.2);
+      this.setShift(0);
       this.camera.position.set(...position);
       this.camera.lookAt(...lookAt);
     } else {
       this.setFov(pose.fov, pose.near);
+      this.setShift(options.camera === 'orbit' ? this.tuning.camera.orbitShift : 0);
       this.camera.position.set(pose.x, pose.y, pose.z);
       this.camera.rotation.set(pose.pitch, pose.yaw, 0);
+      if (options.camera === 'bonnet') {
+        // The bonnet camera is fixed to the body: it rolls and pitches with the body lean.
+        this.camera.updateMatrix();
+        this.camera.matrix.premultiply(this.player.bodyLean(this.lean));
+        this.camera.matrix.decompose(this.camera.position, this.camera.quaternion, this.camera.scale);
+      }
     }
 
     this.applyQuality();
@@ -253,6 +270,18 @@ export class View {
     this.mirrors.render(inside ? this.camera.position : null, this.quality, this.car);
     this.renderer.shadowMap.needsUpdate = true;   // once per frame; later passes reuse the maps
     this.post.render(this.render);
+  }
+
+  /** Move the picture right by a share of its width (the camera still points where it did). */
+  private setShift(share: number): void {
+    if (share === 0) {
+      if (this.camera.view?.enabled) this.camera.clearViewOffset();
+      return;
+    }
+    const w = this.width, h = this.height;
+    const v = this.camera.view;
+    if (v?.enabled && v.offsetX === -share * w && v.fullWidth === w && v.fullHeight === h) return;
+    this.camera.setViewOffset(w, h, -share * w, 0, w, h);
   }
 
   private setFov(fov: number, near: number): void {

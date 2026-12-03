@@ -171,7 +171,9 @@ export const TUNING_SPEC = {
     chasePullPerKmh: p(0.02, 0, 0.1, 0.005, 'm per km/h', 'Chase: pull back with speed'),
     chasePullMax: p(1.5, 0, 5, 0.1, 'm', 'Chase: most pull-back'),
     chaseFovGain: p(6, 0, 20, 0.5, '°', 'Chase: extra field of view at full pull-back'),
-    chaseCarBelowDeg: p(9, 0, 25, 0.5, '°', 'Chase: car sits this far below the middle of the picture'),
+    // The point on the ground under the car's middle sits this far up the picture (0 = bottom edge, 0.5 = middle),
+    // so the car stays clear of the speed cluster.
+    chaseCarFromBottom: p(0.33, 0.1, 0.5, 0.01, '× height', 'Chase: car sits this far up the picture'),
     // A head turn (Q, E, look-back) swings the chase camera round the car the other way, so it looks across the car
     // toward the side being checked, with the car still in the lower middle of the picture: 1.3 x 105° = about 137°.
     chaseLookSwing: p(1.3, 0, 2, 0.05, '×', 'Chase: camera swing per degree of head turn'),
@@ -182,6 +184,18 @@ export const TUNING_SPEC = {
     topMaxHeight: p(60, 30, 150, 1, 'm', 'Top-down: highest zoom'),
     topFov: p(50, 30, 90, 1, '°', 'Top-down: field of view'),
     topLookShift: p(0.35, 0, 0.8, 0.05, '× height', 'Top-down: a head turn shifts the view that way by'),
+    // Pause screen: a free camera that orbits the car. Drag to turn it, mouse wheel to zoom; it turns slowly on its
+    // own when left alone.
+    orbitStartDist: p(8, 3, 25, 0.5, 'm', 'Orbit (pause): starting distance'),
+    orbitMinDist: p(3, 1.5, 10, 0.5, 'm', 'Orbit (pause): closest zoom'),
+    orbitMaxDist: p(25, 10, 60, 1, 'm', 'Orbit (pause): furthest zoom'),
+    orbitStartPitchDeg: p(18, 2, 80, 1, '°', 'Orbit (pause): starting height angle'),
+    orbitDegPerPx: p(0.3, 0.05, 1, 0.05, '°/px', 'Orbit (pause): turn per pixel dragged'),
+    orbitIdleS: p(3, 0.5, 20, 0.5, 's', 'Orbit (pause): start turning on its own after'),
+    orbitIdleSpinDeg: p(6, 0, 45, 1, '°/s', 'Orbit (pause): turning speed when left alone'),
+    orbitFov: p(55, 30, 90, 1, '°', 'Orbit (pause): field of view'),
+    // The pause card covers the left of the screen: the picture moves right so the car sits in the clear part.
+    orbitShift: p(0.18, 0, 0.4, 0.01, '× width', 'Orbit (pause): car this far right of the middle'),
   },
   render: {
     // --- lighting (R1). The sky image lights the scene; the sun adds direct light from the same direction.

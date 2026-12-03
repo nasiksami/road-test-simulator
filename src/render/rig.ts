@@ -5,8 +5,9 @@ import type { SimState } from '../sim/types';
    beside a replayed drive: tests/viewIndependence.test.ts checks that no view changes the sim or the score.
    The rig only reads the sim. Its own easing state lives here, never in the sim. */
 
-export type CameraMode = 'cockpit' | 'bonnet' | 'bumper' | 'chaseNear' | 'chaseFar' | 'topDown';
-/** The order the camera key cycles through; number keys 1 to 6 pick them in this order. */
+export type CameraMode = 'cockpit' | 'bonnet' | 'bumper' | 'chaseNear' | 'chaseFar' | 'topDown' | 'orbit';
+/** The driving cameras, in the order the camera key cycles through; number keys 1 to 6 pick them in this order.
+    The orbit camera is the pause screen's and is not in the cycle. */
 export const CAMERA_MODES: readonly CameraMode[] = ['cockpit', 'bonnet', 'bumper', 'chaseNear', 'chaseFar', 'topDown'];
 export const CAMERA_NAMES: Record<CameraMode, string> = {
   cockpit: "Driver's seat",
@@ -15,6 +16,7 @@ export const CAMERA_NAMES: Record<CameraMode, string> = {
   chaseNear: 'Near chase',
   chaseFar: 'Far chase',
   topDown: 'Top-down',
+  orbit: 'Orbit',
 };
 
 /** A camera pose in world space. `yaw` and `pitch` are Three.js Euler angles (order YXZ): yaw positive turns left. */
@@ -42,7 +44,11 @@ export interface Head {
 
 const DEG = Math.PI / 180;
 /** Height on the car the chase cameras keep in frame, m. */
-const CAR_AIM_HEIGHT = 0.7;
+const CAR_AIM_HEIGHT = 0;
+/** Height on the car the orbit camera turns about, m. */
+const ORBIT_AIM_HEIGHT = 0.8;
+const ORBIT_PITCH_MIN = 3 * (Math.PI / 180);
+const ORBIT_PITCH_MAX = 80 * (Math.PI / 180);
 /** A chase spring that falls further behind than this (a restart, a teleport) snaps instead, m. */
 const SNAP_DISTANCE = 30;
 /** Near clipping distance outside the car, m. */
@@ -85,6 +91,11 @@ export class CameraRig {
   private back = 0;
   private backV = 0;
   private topHeight = -1;
+  /** Orbit camera: compass bearing from the car to the camera, height angle, distance; seconds since last touched. */
+  private orbitBearing = 0;
+  private orbitPitch = 0;
+  private orbitDist = 0;
+  private orbitIdle = 0;
 
   /** Clear the easing when a new test starts: the next frame places every camera exactly. */
   reset(): void {
@@ -96,6 +107,19 @@ export class CameraRig {
   zoom(steps: number, k: CameraTuning): void {
     const height = this.topHeight > 0 ? this.topHeight : k.topHeight;
     this.topHeight = Math.max(k.topMinHeight, Math.min(k.topMaxHeight, height * Math.pow(1.1, steps)));
+  }
+
+  /** Drag the orbit camera: pixels across turn it round the car, pixels down raise it. */
+  orbitDrag(dx: number, dy: number, k: CameraTuning): void {
+    this.orbitBearing -= dx * k.orbitDegPerPx * DEG;
+    this.orbitPitch = Math.max(ORBIT_PITCH_MIN, Math.min(ORBIT_PITCH_MAX, this.orbitPitch + dy * k.orbitDegPerPx * DEG));
+    this.orbitIdle = 0;
+  }
+
+  /** Mouse-wheel zoom for the orbit camera: positive `steps` zoom out. */
+  orbitZoom(steps: number, k: CameraTuning): void {
+    this.orbitDist = Math.max(k.orbitMinDist, Math.min(k.orbitMaxDist, this.orbitDist * Math.pow(1.1, steps)));
+    this.orbitIdle = 0;
   }
 
   /** Place the camera for this frame. `dt` is real frame time, for easing only. `live` is the head as the controls
@@ -167,8 +191,30 @@ export class CameraRig {
       p.z = c.z - Math.cos(bearing) * this.back;
       p.yaw = -Math.atan2(c.x - p.x, -(c.z - p.z));
       const flat = Math.hypot(c.x - p.x, c.z - p.z);
-      p.pitch = -Math.atan2(p.y - CAR_AIM_HEIGHT, flat) + k.chaseCarBelowDeg * DEG;
       p.fov = (near ? k.nearFov : k.farFov) + (k.chasePullMax > 0 ? (pull / k.chasePullMax) * k.chaseFovGain : 0);
+      // Tip the camera so the ground under the car's middle lands chaseCarFromBottom up the picture.
+      const below = Math.atan(Math.tan((p.fov * DEG) / 2) * (1 - 2 * k.chaseCarFromBottom));
+      p.pitch = -Math.atan2(p.y - CAR_AIM_HEIGHT, flat) + below;
+    } else if (mode === 'orbit') {
+      if (fresh) {
+        // Starts behind the car, a little above it.
+        this.orbitBearing = c.h + Math.PI;
+        this.orbitPitch = k.orbitStartPitchDeg * DEG;
+        this.orbitDist = k.orbitStartDist;
+        this.orbitIdle = 0;
+      }
+      // Turn on its own only for the part of this frame after the idle time ran out.
+      const idleBefore = this.orbitIdle;
+      this.orbitIdle += dt;
+      const spinTime = Math.min(dt, Math.max(0, this.orbitIdle - Math.max(idleBefore, k.orbitIdleS)));
+      this.orbitBearing += k.orbitIdleSpinDeg * DEG * spinTime;
+      const flat = Math.cos(this.orbitPitch) * this.orbitDist;
+      p.x = c.x + Math.sin(this.orbitBearing) * flat;
+      p.y = ORBIT_AIM_HEIGHT + Math.sin(this.orbitPitch) * this.orbitDist;
+      p.z = c.z - Math.cos(this.orbitBearing) * flat;
+      p.yaw = -(this.orbitBearing + Math.PI);
+      p.pitch = -this.orbitPitch;
+      p.fov = k.orbitFov;
     } else {
       if (this.topHeight < 0) this.topHeight = k.topHeight;
       const height = Math.max(k.topMinHeight, Math.min(k.topMaxHeight, this.topHeight));

@@ -85,7 +85,7 @@ describe('cameras', () => {
   /** Compass bearing from the camera to the car. */
   const toCar = (s: SimState, x: number, z: number): number => (((Math.atan2(s.car.x - x, -(s.car.z - z)) / DEG) % 360) + 360) % 360;
 
-  it('the chase views sit behind the car and keep it in the lower middle of the picture', () => {
+  it('the chase views sit behind the car and keep it a third up the picture, in the middle', () => {
     const s = sim();
     for (const mode of ['chaseNear', 'chaseFar'] as const) {
       const pose = new CameraRig().update(mode, s, s.tuning, 1 / 60);
@@ -93,9 +93,10 @@ describe('cameras', () => {
       expect(pose.z - s.car.z).toBeCloseTo(back, 6);   // heading north: behind is south (+z)
       expect(pose.x).toBeCloseTo(s.car.x, 6);
       expect(bearingOf(pose.yaw)).toBeCloseTo(0, 6);
-      // The car (0.7 m up) is chaseCarBelowDeg below the middle of the picture.
-      const down = Math.atan2(pose.y - 0.7, back) / DEG;
-      expect(-pose.pitch / DEG).toBeCloseTo(down - s.tuning.camera.chaseCarBelowDeg, 6);
+      // The ground under the car's middle lands one third up the picture: project it with the camera's tilt.
+      const below = Math.atan2(pose.y, back) + pose.pitch;   // angle under the picture's middle
+      const fromBottom = (1 - Math.tan(below) / Math.tan((pose.fov * DEG) / 2)) / 2;
+      expect(fromBottom).toBeCloseTo(s.tuning.camera.chaseCarFromBottom, 6);
     }
   });
 
@@ -151,6 +152,34 @@ describe('cameras', () => {
     expect(rig.update('topDown', s, s.tuning, 1 / 60).y).toBe(s.tuning.camera.topMaxHeight);
     for (let i = 0; i < 50; i++) rig.zoom(-1, s.tuning.camera);
     expect(rig.update('topDown', s, s.tuning, 1 / 60).y).toBe(s.tuning.camera.topMinHeight);
+  });
+
+  it('the orbit camera starts behind the car, turns when dragged, zooms within its limits, and turns slowly when idle', () => {
+    const s = sim();
+    const k = s.tuning.camera;
+    const rig = new CameraRig();
+    const before = JSON.stringify(snapshot(s));
+    let pose = rig.update('orbit', s, s.tuning, 1 / 60);
+    expect(Math.hypot(pose.x - s.car.x, pose.y - 0.8, pose.z - s.car.z)).toBeCloseTo(k.orbitStartDist, 6);
+    expect(pose.z).toBeGreaterThan(s.car.z);                       // behind (south of) a north-facing car
+    expect(bearingOf(pose.yaw)).toBeCloseTo(toCar(s, pose.x, pose.z), 6);
+    rig.orbitDrag(300, 0, k);              // 300 px right at 0.3°/px: 90° round, to the car's east side, looking west
+    pose = rig.update('orbit', s, s.tuning, 1 / 60);
+    expect(pose.x).toBeGreaterThan(s.car.x + 5);
+    expect(bearingOf(pose.yaw)).toBeCloseTo(270, 4);
+    for (let i = 0; i < 40; i++) rig.orbitZoom(1, k);
+    pose = rig.update('orbit', s, s.tuning, 1 / 60);
+    expect(Math.hypot(pose.x - s.car.x, pose.y - 0.8, pose.z - s.car.z)).toBeCloseTo(k.orbitMaxDist, 6);
+    for (let i = 0; i < 40; i++) rig.orbitZoom(-1, k);
+    pose = rig.update('orbit', s, s.tuning, 1 / 60);
+    expect(Math.hypot(pose.x - s.car.x, pose.y - 0.8, pose.z - s.car.z)).toBeCloseTo(k.orbitMinDist, 6);
+    const still = bearingOf(rig.update('orbit', s, s.tuning, k.orbitIdleS / 2).yaw);
+    expect(bearingOf(rig.update('orbit', s, s.tuning, k.orbitIdleS / 2 - 0.1).yaw)).toBeCloseTo(still, 6);
+    // Idle time is now just short of the limit; the next second turns it for all but 0.1 s of it (less the 2 ticks above).
+    const spun = bearingOf(rig.update('orbit', s, s.tuning, 1).yaw) - still;
+    expect(spun).toBeGreaterThan(k.orbitIdleSpinDeg * 0.85);
+    expect(spun).toBeLessThan(k.orbitIdleSpinDeg * 0.95);
+    expect(JSON.stringify(snapshot(s))).toBe(before);
   });
 
   it('the bumper view hides the car; the bonnet view hides it only when looking back past 90°', () => {

@@ -19,6 +19,8 @@ import { plateTexture } from './plates';
 const DEG = Math.PI / 180;
 /** Height the body leans about (m). Roughly axle height: the tyres stay planted while the body moves. */
 const LEAN_HEIGHT = 0.3;
+const LEAN_PIVOT = new THREE.Matrix4();
+const LEAN_LIFT = new THREE.Matrix4();
 /** The one material that casts a shadow: the painted shell, which is the car's whole outline. Everything else sits
     inside it, flush against it or tucked under it. Every caster is drawn again for each shadow cascade, so one
     caster keeps the car inside the draw budget. */
@@ -85,6 +87,14 @@ export class PlayerCar {
   private lastSimTime = Number.NaN;
   private pitch = 0;
   private roll = 0;
+
+  /** The body lean as a world-space transform: it takes a point fixed to the car (unleaned) to where the leaning
+      body carries it. Needs the group's world matrix to be current. */
+  bodyLean(out: THREE.Matrix4): THREE.Matrix4 {
+    this.body.updateWorldMatrix(true, false);
+    const unleaned = LEAN_PIVOT.copy(this.group.matrixWorld).multiply(LEAN_LIFT.makeTranslation(0, LEAN_HEIGHT, 0));
+    return out.copy(this.body.matrixWorld).multiply(unleaned.invert());
+  }
 
   get loaded(): boolean {
     return this.model !== null;

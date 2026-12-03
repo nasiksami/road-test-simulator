@@ -108,11 +108,15 @@ async function boot(): Promise<void> {
   const urlPreset = parsePreset(new URLSearchParams(window.location.search).get('quality'));
   const forced: PresetIndex | undefined = urlPreset ?? (bookmarkFromUrl() ? HIGH : undefined);
   const ui: { debug?: DebugPanel } = {};
+  // The graphics preset can be picked on the start card and on the pause screen; both show the same value.
   const qualitySelect = byId<HTMLSelectElement>('quality');
+  const pauseQuality = byId<HTMLSelectElement>('pauseQuality');
+  pauseQuality.replaceChildren(...[...qualitySelect.options].map((o) => o.cloneNode(true)));
   let qualitySeen = '';
   const showQuality = (): void => {
     qualitySeen = JSON.stringify(tuning.quality);
     qualitySelect.value = String(tuning.quality.preset);
+    pauseQuality.value = qualitySelect.value;
     ui.debug?.refresh();
     ui.debug?.save();
   };
@@ -159,7 +163,27 @@ async function boot(): Promise<void> {
   const setCamera = (mode: CameraMode): void => {
     camera = mode;
     hud.showView(CAMERA_NAMES[mode]);
+    hud.setCompact(mode === 'chaseNear' || mode === 'chaseFar' || mode === 'topDown');
   };
+
+  // Pause: the sim stops, the HUD hides, and the orbit camera takes over until Resume, P or gamepad Start.
+  let paused = false;
+  const pauseCard = byId('pauseCard');
+  const setPaused = (on: boolean): void => {
+    if (on === paused || (on && sim.phase !== 'driving')) return;
+    paused = on;
+    input.clear();          // no key stays held across the pause
+    pauseCard.hidden = !on;
+    hud.setVisible(!on);
+    touchPad.hidden = on || !touchUI;
+    if (on) {
+      releaseMouse();
+      byId<HTMLButtonElement>('resumeBtn').focus();
+    } else {
+      canvas.focus();
+    }
+  };
+  byId('pauseKeys').replaceChildren(...[...byId('startKeys').children].map((row) => row.cloneNode(true)));
   const hud = new Hud();
   const touchUI = window.matchMedia('(pointer: coarse)').matches;
   const touchPad = byId('touch');
@@ -177,8 +201,8 @@ async function boot(): Promise<void> {
   panel.onBenchmark = () => qualityControl.startBenchmark();
   ui.debug = panel;
   showQuality();
-  qualitySelect.addEventListener('change', () => {
-    tuning.quality.preset = Number(qualitySelect.value);
+  for (const select of [qualitySelect, pauseQuality]) select.addEventListener('change', () => {
+    tuning.quality.preset = Number(select.value);
     qualityEdited();
   });
   mouseMode.addEventListener('change', () => {
@@ -195,12 +219,14 @@ async function boot(): Promise<void> {
     canvas,
     touchPad,
     tuning: tuning.input,
-    isDriving: () => sim.phase === 'driving',
+    isDriving: () => sim.phase === 'driving' && !paused,
     onAction: (action: Action) => {
       if (action === 'signalLeft') setSignal(sim, -1);
       else if (action === 'signalRight') setSignal(sim, 1);
       else if (action === 'toggleGear') toggleGear(sim);
       else if (action === 'toggleLowBeam') toggleLowBeam(sim);
+      else if (action === 'pause') setPaused(!paused);
+      else if (paused && action !== 'restart' && action !== 'toggleDebug') return;
       else if (action === 'toggleCamera') setCamera(CAMERA_MODES[(CAMERA_MODES.indexOf(camera) + 1) % CAMERA_MODES.length] ?? 'cockpit');
       else if (action.startsWith('view')) setCamera(CAMERA_MODES[Number(action.slice(4)) - 1] ?? camera);
       else if (action === 'toggleDebug') panel.toggle();
@@ -209,6 +235,7 @@ async function boot(): Promise<void> {
   });
 
   function begin(): void {
+    setPaused(false);
     input.clear();
     relay.reset();
     view.reset();
@@ -222,6 +249,7 @@ async function boot(): Promise<void> {
   }
 
   function finish(): void {
+    setPaused(false);
     hud.hide();
     touchPad.hidden = true;
     releaseMouse();
@@ -238,10 +266,24 @@ async function boot(): Promise<void> {
 
   // The mouse wheel zooms the top-down view.
   canvas.addEventListener('wheel', (e) => {
+    if (paused) {
+      e.preventDefault();
+      view.orbitZoom(Math.sign(e.deltaY));
+      return;
+    }
     if (camera !== 'topDown' || sim.phase !== 'driving') return;
     e.preventDefault();
     view.zoom(Math.sign(e.deltaY));
   }, { passive: false });
+
+  // Paused: drag the view to turn the orbit camera round the car.
+  canvas.addEventListener('pointerdown', (e) => {
+    if (paused) canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (paused && e.buttons !== 0) view.orbitDrag(e.movementX, e.movementY);
+  });
+  byId('resumeBtn').addEventListener('click', () => setPaused(false));
 
   const resize = (): void => view.resize(stage.clientWidth || 800, stage.clientHeight || 500);
   window.addEventListener('resize', resize);
@@ -293,7 +335,9 @@ async function boot(): Promise<void> {
     const frameMs = now - last;
     const dt = Math.min(0.1, frameMs / 1000);
     last = now;
-    if (sim.phase === 'driving') {
+    if (paused) {
+      input.pollPad();
+    } else if (sim.phase === 'driving') {
       input.updateHead(dt);
       acc += dt;
       let n = 0;
@@ -307,7 +351,7 @@ async function boot(): Promise<void> {
       if (sim.phase !== 'driving') finish();
     }
     hud.update(sim);
-    view.draw(sim, { camera, head: input.headNow }, dt);
+    view.draw(sim, paused ? { camera: 'orbit' } : { camera, head: input.headNow }, dt);
     qualityControl.frame(frameMs);
     panel.frame(now, frameMs, sim, input.telemetry, view.stats());
     requestAnimationFrame(frame);

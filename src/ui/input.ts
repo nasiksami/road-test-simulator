@@ -6,7 +6,7 @@ import { HeadControl, KeyboardEasing, MouseSteer, pedalFromAxis, shapeStick, str
    Shaping lives in inputMapping.ts; this file only talks to the browser. */
 
 export type Action = 'signalLeft' | 'signalRight' | 'toggleLowBeam' | 'toggleGear' | 'toggleCamera' | 'restart' | 'toggleDebug'
-  | 'view1' | 'view2' | 'view3' | 'view4' | 'view5' | 'view6';
+  | 'view1' | 'view2' | 'view3' | 'view4' | 'view5' | 'view6' | 'pause';
 
 const HELD = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyB', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
 const ACTIONS: Record<string, Action> = {
@@ -22,11 +22,12 @@ const ACTIONS: Record<string, Action> = {
   Digit5: 'view5',
   Digit6: 'view6',
   KeyR: 'restart',
+  KeyP: 'pause',
   F1: 'toggleDebug',
 };
 
 /** Standard-mapping gamepad buttons. */
-const PAD = { x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, start: 9, rightStick: 11, up: 12 } as const;
+const PAD = { x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, back: 8, start: 9, rightStick: 11, up: 12 } as const;
 /** Mouse button that straightens the head at once in mouse-look mode. */
 const RECENTRE_BUTTON = 2;   // right button
 const PAD_ACTIONS: [number, Action][] = [
@@ -35,7 +36,8 @@ const PAD_ACTIONS: [number, Action][] = [
   [PAD.x, 'toggleGear'],
   [PAD.up, 'toggleLowBeam'],
   [PAD.y, 'toggleCamera'],
-  [PAD.start, 'restart'],
+  [PAD.start, 'pause'],
+  [PAD.back, 'restart'],
 ];
 
 export interface InputOptions {
@@ -130,6 +132,11 @@ export class InputReader {
       headYaw: this.head.yaw,
       headPitch: this.head.pitch,
     };
+  }
+
+  /** Read the gamepad's buttons when no sim tick does (the pause screen), so Start can resume. */
+  pollPad(): void {
+    this.readGamepad(this.options.tuning);
   }
 
   /** Mouse-look travel in pixels, as the captured mouse gives it. Also the scripted tests' way in. */

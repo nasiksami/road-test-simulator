@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-03 (R3 stage (a) accepted with two fixes, both done; stage (b) cameras built. Waiting for the user's verdict.)
+Last updated: 2026-12-03 (R3 stage (b) accepted with small fixes, done; stage (c) pause and orbit camera built. Waiting for the user's verdict; that would finish R3.)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -12,7 +12,7 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | M1 stage A | Dynamic vehicle model, eased keyboard / mouse / gamepad input, F1 tuning panel | Built and merged. **No playtest notes received yet.** |
 | R1 Rendering foundation | PBR pipeline, HDRI sky, cascaded shadows, post-processing, quality presets, asset pipeline, five camera bookmarks | Done. Accepted by the user and merged. **Frame rate on the reference machine still not reported.** |
 | R2 The car | Real car model, wheels, interior, lights, three mirrors | Done. All four stages accepted by the user, merged into master. Generic Sedan (scaled to 0.9) as the player's car; the Kiri '86 is kept for traffic in R6. **Frame rate on the reference machine still not reported.** |
-| R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | **In progress.** Branch `r3-views`, stages (a) to (c). Stage (a) accepted. **Stage (a) fixes and stage (b) cameras built, waiting for the user's verdict.** |
+| R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | **In progress.** Branch `r3-views`, stages (a) to (c). Stages (a) and (b) accepted. **Stage (c) pause and orbit camera built, waiting for the user's verdict.** |
 | R4 Sound | Engine loops by rpm and load, tyres, wind, indicator, horn, ambience | Not started |
 | R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | Not started |
 | R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | Not started |
@@ -87,7 +87,48 @@ Still short of the quality bar in `docs/SPEC.md`, plainly:
 - I cannot see temporal problems in still pictures: shadow shimmer while driving, cascade seams, texture crawl.
   The user has to look for those.
 
-## R3 stage (a) fixes and stage (b): cameras (2026-12-03, waiting for the user's verdict)
+## R3 stage (b) fixes and stage (c): pause and orbit camera (2026-12-03, waiting for the user's verdict)
+Shots: `docs/shots/r3c/`: five bookmarks (before = stage (b); bookmark 2 changes with the new chase framing);
+`extra-*.png` from the real game on High (`e2e/pause.spec.ts`): the compact HUD in the near chase (ahead and during
+E) and top-down, the bonnet view cruising and braking, the pause screen, the orbit camera dragged and zoomed.
+
+### Stage (b) fixes
+- **Chase framing**: the near and far chase cameras tip so the ground under the car's middle sits one third up the
+  picture (F1 "Cameras", 0.33), worked out from the field of view so it holds through the pull-back.
+- **Compact HUD** in the chase and top-down views: the cluster at 78%, the check pills smaller and lower. The driver's
+  seat, bonnet and bumper views keep the full-size HUD in the same place.
+- **Bonnet camera fixed to the body**: it rolls and pitches with the body lean. Checked: braking hard from 38 km/h, the
+  horizon rises about 25 px (about 2.3°) while the bonnet stays put in the picture. The bumper camera is unchanged.
+- Chase swing direction kept as built, as decided.
+
+### Stage (c): pause and the orbit camera
+- **P or gamepad Start** pauses and resumes; **Resume** button on the card. Restart moved to gamepad **Back** (R on the
+  keyboard as before). The sim does not step while paused (checked: sim time unchanged across 1.5 s), the HUD
+  hides, the mouse is released, held keys are cleared so none sticks across the pause.
+- **Pause card** (left side): the key list (the start card's, copied at load so there is one source), the graphics
+  preset (the same setting as the start card and F1), Resume.
+- **Orbit camera**: starts 8 m behind the car, 18° up; drag to turn it round the car and up or down (0.3° per pixel,
+  3° to 80° up); mouse wheel zooms 3 to 25 m; after 3 s untouched it turns on its own at 6°/s. The picture is shifted
+  so the car sits right of the pause card. All values in F1 "Cameras". View independence and orbit limits are tested.
+
+### My critique
+- **The car is clear of the HUD in the chase views** in the live pictures, ahead and during E.
+- **The pause card is tall**: 14 key rows. On a short window (under about 650 px) it scrolls. A two-column key list
+  would be shorter but covers more of the car.
+- **Paused, the touch controls hide** but there is no touch way to pause yet (no P button on screen).
+- **The orbit camera can pass through houses** when zoomed out next to them; it does not avoid walls.
+- The full-size HUD sits over the bonnet in the bonnet view; it does not hide anything you need, but say if you
+  want the compact HUD there too.
+- I cannot judge drag speed, zoom steps or the idle turn in still pictures.
+- Draw calls unchanged: 211 to 281 on the bookmarks.
+
+### What to judge
+1. Pause and resume with P, the button and a gamepad's Start; does anything carry over that should not?
+2. The orbit camera: drag speed, zoom range, the slow turn.
+3. The chase framing (car a third up) and the compact HUD while driving.
+4. The bonnet camera's lean when braking and cornering.
+
+## R3 stage (a) fixes and stage (b): cameras (2026-12-03, accepted with small fixes, done above)
 Shots: `docs/shots/r3b/`: five bookmarks (before = stage (a)); `extra-view-<camera>.png`, every camera from
 bookmark 2's spot; `extra-view-<camera>-head<deg>.png`, the head turns in the outside views with a car in the blind
 spot; `extra-blindspot-<side>-before/after.png`, the shoulder checks with a car parked in each blind spot (before =
@@ -608,8 +649,8 @@ calls blank. Headless e2e readings are software rendering and mean nothing (5 to
 None open. See `docs/BLOCKERS.md`.
 
 ## What the user needs to do
-0. **Judge R3 stage (b)** (see "What to judge" in the R3 stage (b) section): every camera, the head turns in each,
-   the lean, smooth mouse look. Then the go-ahead for stage (c), pause and the orbit camera.
+0. **Judge R3 stage (c)** (see "What to judge" in the R3 stage (c) section): pause, the orbit camera, the chase
+   framing, the bonnet lean. That would finish R3. Also watch distant road markings for flicker (driver's seat).
 1. Drive R2's car on each preset: steering wheel ratio, cabin brightness, lamps (H for headlights), mirror aim and any
    mirror judder on Medium and Low. Paste "Copy values" if you change any slider.
 2. Run `npm run dev`, press F1. Report the GPU line, and the fps and draw calls while driving on High.
@@ -619,7 +660,8 @@ None open. See `docs/BLOCKERS.md`.
 5. Still useful: M1 stage A driving-feel notes, especially keyboard steering.
 
 ## Open inputs needed from the user
-- Verdict on R3 stage (b), and which fix for the HUD over the car in the near chase.
+- Verdict on R3 stage (c), which would finish R3.
+- Any flicker on distant road markings from the driver's seat.
 - Frame rates on the reference machine (F1 panel and Benchmark), now with the real car, lamps and mirrors; and
   with each mirror switched off.
 - M1 stage A playtest notes and tuning values.
