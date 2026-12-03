@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-02 (R2 stage (a) redone on the Generic Sedan, the user's choice of car. Waiting for the user to judge it before stage (b).)
+Last updated: 2026-12-02 (R2 stage (b), the interior, plus bloom and number plates. Waiting for the user to judge it before stage (c).)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -11,7 +11,7 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | M0 Scaffold | Vite, TypeScript, Vitest, Playwright, rule logic, score sheet | Done. Confirmed by the user, merged. |
 | M1 stage A | Dynamic vehicle model, eased keyboard / mouse / gamepad input, F1 tuning panel | Built and merged. **No playtest notes received yet.** |
 | R1 Rendering foundation | PBR pipeline, HDRI sky, cascaded shadows, post-processing, quality presets, asset pipeline, five camera bookmarks | Done. Accepted by the user and merged. **Frame rate on the reference machine still not reported.** |
-| R2 The car | Real car model, wheels, interior, lights, three mirrors | **In progress.** Branch `r2-car`. The user chose the Generic Sedan (scaled to 0.9); the Kiri '86 is kept for traffic in R6. **Stage (a) rebuilt on the sedan, waiting for the user's verdict.** Stages (b) interior, (c) lights, (d) mirrors not started. |
+| R2 The car | Real car model, wheels, interior, lights, three mirrors | **In progress.** Branch `r2-car`. The user chose the Generic Sedan (scaled to 0.9); the Kiri '86 is kept for traffic in R6. Stage (a) on the sedan accepted. **Stage (b) interior built, waiting for the user's verdict.** Stages (c) lights, (d) mirrors not started. |
 | R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | Not started |
 | R4 Sound | Engine loops by rpm and load, tyres, wind, indicator, horn, ambience | Not started |
 | R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | Not started |
@@ -19,7 +19,7 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | R7 Atmosphere | Time of day, night, rain, snow, grip by conditions | Not started |
 | Later | Rules and score sheet v2 with replay, Saskatoon slice from OpenStreetMap, parking | Not started |
 
-R2 is built in four stages with a stop after each. Do not start stage (b) until the user has judged the sedan's stage (a).
+R2 is built in four stages with a stop after each. Do not start stage (c) until the user has judged stage (b).
 
 ## R1: what was built
 - **Stage 1, bookmarks.** Five fixed camera bookmarks in `src/render/bookmarks.ts` (`?shot=1` to `?shot=5`).
@@ -87,7 +87,64 @@ Still short of the quality bar in `docs/SPEC.md`, plainly:
 - I cannot see temporal problems in still pictures: shadow shimmer while driving, cascade seams, texture crawl.
   The user has to look for those.
 
-## R2 stage (a) on the Generic Sedan (2026-12-02, waiting for the user's verdict)
+## R2 stage (b): interior, bloom, number plates (2026-12-02, waiting for the user's verdict)
+Before/after shots: `docs/shots/r2b/` (the five bookmarks; "before" is stage (a) as accepted) and `extra-*.png`
+close-ups: instruments during the bulb check, wheel turned right, a 30° glance each way, both plates.
+
+### Measured
+| What | Asked for | Measured |
+| --- | --- | --- |
+| Draw calls for the car alone, High | at most 40 | **30 to 32** (was 26: instruments, plates, fabric, mirror glass, screen) |
+| Scene draw calls, five bookmarks, High | under 300 | **205 to 269** |
+| Triangles, High / Low files | about 60k / 25k | 60,327 / 25,925 |
+| Car file | | 0.57 / 1.51 / 4.13 MB (was 0.61 / 1.64 / 4.58: cabin colour texture dropped) |
+| Frame rate | | **not measured: the user reads it from the F1 panel** |
+
+### What was done
+- **Bloom**: threshold raised from 1.6 to 20 (strength 0.15), so sun glints on paint and glass no longer bloom.
+  Lamps in stage (c) will be made brighter than the threshold. **If you saved F1 values earlier, press Reset** in the
+  Render section, or the old threshold stays in your browser.
+- **Number plates** front and rear: plain white, dark border, two bolt holes, "LRN 274" (invented). No province name
+  or design. Note: Saskatchewan only issues a rear plate; the front one is there because it was asked for.
+- **Cabin materials**: dark soft-touch dash, lighter door trims, darker console, fabric seats and headliner (with a
+  sheen), dark wheel and column. Where the model has no lining (windscreen header, door frames) the inside of the
+  painted shell is now shaded as grey lining, so the red no longer shows inside.
+- **Cabin light**: a fill light beside the driver's head (F1 "Cabin fill light", 0.6) plus sky light on the interior
+  (F1 "Cabin: sky light", 1.0). First placed under the roof, it burnt the headliner white; moved down.
+- **Instruments** drawn by the game, back-lit: speedometer 0 to 200 km/h, tachometer 0 to 8,000 with the red zone from
+  the sim's redline, fuel and temperature bars, P R N D (P from the park state, R/D from the gear), green indicator
+  arrows flashing with the indicator, battery / oil / engine / brake / ABS lamps lit for the first 2.5 s of a drive.
+  Fuel (fixed at 68%) and temperature (warms up over 90 s) are display only; the sim models neither. Only redraws when
+  a value changes.
+- **Steering wheel** turns with the steering: F1 "Steering wheel: turns lock to lock", 2.7. Checked: 5% right
+  steer turns it 24° clockwise.
+- **Door mirror faces** are dark glass. **Centre screen** a dark glossy panel.
+- **Eye point** in the tuning config: 0.34 m left, 0.03 m ahead of the car's middle, 1.13 m up, looking 4° down, 68°
+  vertical field of view. Higher than 1.15 m the headliner fills the top quarter of the screen.
+
+### My critique of the shots
+- **Instruments read well** in the close-up and are legible enough from the seat at 1080p; the dial numbers are small at
+  720p. They are flat (no needle depth, no glass reflection).
+- **The headliner is a flat light grey slab** with no texture, and it takes the top fifth of the driver's view. Real
+  cars are like this, but here it is the least convincing part of the picture.
+- **The bonnet edge is only a thin red line** at the base of the windscreen: the sedan's dash is high relative to its
+  roof, so the eye cannot rise far enough to see more without hitting the headliner. Say if you would rather have a
+  higher eye and a lower field of view.
+- **The right door mirror needs about a 30° glance**, not a small one, at this field of view. The left mirror and the
+  rear-view mirror housing are in the straight-ahead view.
+- **The cabin trim is plain colours**: no grain on the dash, no stitching, no fabric weave you can see. The model's
+  geometry is chunky (12-sided wheel rim edges show) and the dash vents are simple.
+- **The rear-view mirror housing** is a plain box with a grey face; it reads as a mirror only by position.
+- **Bookmark 5**: a small sun glint remains on the windscreen, no longer a blob.
+
+### What to judge
+1. Drive it: does the steering wheel's turn match your hands (2.7 turns lock to lock)?
+2. Eye point and field of view (F1, "Car look, cockpit and body lean"): bonnet, mirrors, headliner.
+3. Cabin brightness in daylight, F1 "Cabin fill light" and "Cabin: sky light".
+4. Instruments: readable at your screen size? Indicator flash rate 1.5 Hz.
+5. Frame rate on High from the F1 panel.
+
+## R2 stage (a) on the Generic Sedan (2026-12-02, accepted)
 Before/after shots: `docs/shots/r2a-sedan/` ("before" is the Kiri '86 as accepted).
 
 ### Measured

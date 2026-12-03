@@ -100,7 +100,11 @@ export const MODELS = {
         'roof-pillars-interior', /^headlights-(cover|frame|led-trim)-[lr]$/, /^headlight-projector-trim-[lr]$/,
         /^taillight-(back|trim)/, /^side-mirror-trim-[lr]$/, /^wheel-fender-[lr]$/, 'windshield-grill'] },
       glass: { nodes: [/^door-(front|rear)-(window|trim)-glass-[lr]$/, 'glass-rear', 'windshield'], material: 'glass' },
-      steering_wheel: { nodes: ['steering-wheel'], pivot: true },
+      // `axis`: turned so the game can spin it about its own column.
+      steering_wheel: { nodes: ['steering-wheel'], pivot: true, axis: true },
+      // Panels the game paints: the instrument face in the binnacle, and the number plates.
+      gauges: { nodes: [] },
+      plates: { nodes: [] },
       // Everything that lights up, in one mesh: each separate mesh is a draw call in every pass.
       lamps: { nodes: [/^headlight-projector-[lr]$/, /^headlights-drl/, /^headlights-led-[lr]$/, /^taillight-(led|lens)/] },
       wheel_fl: { nodes: ['generic-tire-low', 'generic-wheel'], pivot: true },
@@ -110,7 +114,8 @@ export const MODELS = {
     },
     materials: {
       'Car_Paint_-_All_Colors': 'paint',
-      interior: 'interior',
+      // The cabin keeps only its normal map; each piece gets its own colour from `tints`.
+      interior: { name: 'interior', rough: 0.72 },
       'Glass_-_Clear': 'lamp_glass',
       Plastic_ext_matt: plain,
       Plastic_ext_gloss: plain,
@@ -133,6 +138,29 @@ export const MODELS = {
       'honeycomb-grill-pattern-small': { color: [0.01, 0.01, 0.01], rough: 0.6, metal: 0 },
     },
     clearcoat: ['paint'],
+    // Cabin colours (linear RGB) by source node. A third value moves the piece to another material.
+    tints: {
+      interior: [
+        [/(front|rear)-seat/, [0.035, 0.035, 0.038], 'fabric'],
+        ['roof-pillars-interior', [0.13, 0.125, 0.115], 'fabric'],          // headliner and pillar trims
+        ['dashboard', [0.022, 0.022, 0.024]],                            // dark soft-touch
+        [/^door-(front|rear)-interior-panel-[lr]$/, [0.11, 0.10, 0.09]],  // lighter lower trim
+        ['center-console', [0.05, 0.048, 0.046]],
+        ['column-wheel', [0.02, 0.02, 0.021]],
+        ['steering-wheel', [0.018, 0.018, 0.018]],
+      ],
+    },
+    looks: {
+      fabric: { rough: 1, sheen: [0.35, 0.35, 0.35], sheenRough: 0.6 },
+    },
+    // Faces given a look of their own inside a bigger mesh.
+    faces: [
+      // The door mirrors' glass is part of the painted shell in the model: the rear-facing faces become dark glass
+      // until R2 stage (d) puts a mirror image there.
+      { nodes: /^side-mirror-[lr]$/, facing: [0, 0, 1], minDot: 0.6, name: 'mirror glass', look: { color: [0.025, 0.03, 0.035], rough: 0.08, metal: 0 } },
+      // The centre screen, found by where it sat in the old cabin texture: a dark glossy panel.
+      { nodes: 'dashboard', uv: [0.232, 0.806, 0.281, 0.835], name: 'screen', look: { color: [0.004, 0.004, 0.005], rough: 0.15, metal: 0 } },
+    ],
     textures: {
       // The body colour is one flat grey-blue with black trim painted in. Divided by that colour it becomes white
       // with black trim, so the game's paint colour tints the body and leaves the trim black.
@@ -146,12 +174,13 @@ export const MODELS = {
         const { data } = await sharp(image).removeAlpha().extract({ left: 8, top: 8, width: 1, height: 1 }).raw().toBuffer({ resolveWithObject: true });
         return sharp(image).removeAlpha().linear([1, 255 / data[1], 1], [0, 0, 0]).png().toBuffer();
       },
-      // The centre screen showed a grid of phone-style app icons that imitate real apps: painted over, dark.
-      'textures/interior_baseColor.png': (image, sharp) => sharp(image).removeAlpha().composite([{
-        input: { create: { width: 100, height: 60, channels: 3, background: { r: 9, g: 10, b: 12 } } }, left: 476, top: 1651,
-      }]).png().toBuffer(),
     },
     add: [
+      // Instrument face: a panel across the binnacle opening, tipped back 20 degrees toward the driver's eyes.
+      { part: 'gauges', material: 'gauges', quad: { size: [0.2, 0.072], at: [-0.342, 0.907, -0.707], pitch: -0.357 } },
+      // Number plates, 300 x 150 mm (the North American size): rear in the bumper's recess, front on the bumper.
+      { part: 'plates', material: 'plate', quad: { size: [0.3, 0.15], at: [0, 0.46, 2.248] } },
+      { part: 'plates', material: 'plate', quad: { size: [0.3, 0.15], at: [0, 0.423, -2.244], yaw: Math.PI } },
       { part: 'body', name: 'mirror housing', look: DARK_PLASTIC, box: { size: [0.2, 0.06, 0.03], at: [0, 1.19, -0.45], ...MIRROR } },
       { part: 'body', name: 'mirror housing', look: DARK_PLASTIC, box: { size: [0.025, 0.07, 0.025], at: [0, 1.245, -0.47] } },
       { part: 'body', name: 'mirror glass', look: { color: [0.03, 0.035, 0.04], rough: 0.1, metal: 0 },

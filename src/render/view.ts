@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SHADOW_MAP_SIZES, type CarTuning, type QualityTuning, type RenderTuning, type Tuning } from '../config/tuning';
+import { SHADOW_MAP_SIZES, type CarTuning, type QualityTuning, type RenderTuning, type Tuning, type VehicleTuning } from '../config/tuning';
 import type { SimState } from '../sim/types';
 import type { World } from '../world/types';
 import { AI_COLORS, makeCar, makePedestrian } from './actors';
@@ -17,9 +17,6 @@ import { Surfaces } from './surfaces';
 const SHOULDER_CHECK_YAW = 1.95;   // rad the camera swings for a shoulder check
 const LOOK_EASE = 10;              // 1/s
 const DEFAULT_FOV = 68;
-/** Driver's eye in the car's own frame (m): left of centre, behind the car's middle, above the road.
-    Provisional: R2 stage (b) sets the eye point properly against the dashboard and mirrors. */
-const EYE = { left: 0.34, back: -0.03, up: 1.11 };
 
 export interface ViewOptions {
   /** Third-person camera behind the car, not the driver's seat. */
@@ -48,6 +45,7 @@ export class View {
   private readonly aiMeshes = new Map<number, THREE.Group>();
   private readonly render: RenderTuning;
   private readonly car: CarTuning;
+  private readonly vehicle: VehicleTuning;
   private readonly quality: QualityTuning;
   private lookYaw = 0;
   private width = 1;
@@ -60,6 +58,7 @@ export class View {
   constructor(canvas: HTMLCanvasElement, private readonly world: World, tuning: Tuning) {
     this.render = tuning.render;
     this.car = tuning.car;
+    this.vehicle = tuning.vehicle;
     this.quality = tuning.quality;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 
@@ -195,7 +194,7 @@ export class View {
     this.player.group.position.set(c.x, 0, c.z);
     this.player.group.rotation.y = -c.h;
     const inside = !options.chase && options.fixed === undefined;
-    this.player.update(c, sim.t, dt, this.car, inside);
+    this.player.update(sim, dt, this.car, this.vehicle.redlineRpm, inside);
 
     this.syncTraffic(sim);
 
@@ -219,9 +218,11 @@ export class View {
       this.camera.position.set(c.x - fX * 8.5, 3.8, c.z - fZ * 8.5);
       this.camera.rotation.set(-0.2, -c.h + this.lookYaw * 0.5, 0);
     } else {
-      this.setFov(DEFAULT_FOV);
-      this.camera.position.set(c.x - rX * EYE.left - fX * EYE.back, EYE.up, c.z - rZ * EYE.left - fZ * EYE.back);
-      this.camera.rotation.set(-0.05, -c.h + this.lookYaw, 0);
+      // Driver's eye, from the tuning config: left of centre, behind the car's middle, above the road.
+      const e = this.car;
+      this.setFov(e.cockpitFov);
+      this.camera.position.set(c.x - rX * e.eyeLeft - fX * e.eyeBack, e.eyeUp, c.z - rZ * e.eyeLeft - fZ * e.eyeBack);
+      this.camera.rotation.set(e.eyePitchDeg * (Math.PI / 180), -c.h + this.lookYaw, 0);
     }
 
     this.applyQuality();

@@ -140,8 +140,9 @@ export const TUNING_SPEC = {
     // --- post-processing (R1)
     aoIntensity: p(0.9, 0, 2, 0.05, '', 'Ambient occlusion strength'),
     aoRadius: p(0.8, 0.1, 4, 0.05, 'm', 'Ambient occlusion radius'),
-    bloomStrength: p(0.12, 0, 1, 0.01, '', 'Bloom strength'),
-    bloomThreshold: p(1.6, 0, 8, 0.1, '', 'Bloom starts at brightness'),
+    bloomStrength: p(0.15, 0, 1, 0.01, '', 'Bloom strength'),
+    // High enough that sun glints on paint and glass do not bloom; lit lamps (R2 stage (c)) are brighter than this.
+    bloomThreshold: p(20, 0, 40, 0.5, '', 'Bloom starts at brightness'),
     bloomRadius: p(0.4, 0, 1, 0.05, '', 'Bloom spread'),
   },
   car: {
@@ -158,6 +159,16 @@ export const TUNING_SPEC = {
     bodyRollDeg: p(0.5, 0, 2, 0.05, '° per m/s²', 'Body roll in corners'),
     bodyPitchDeg: p(0.3, 0, 2, 0.05, '° per m/s²', 'Body pitch when braking or accelerating'),
     bodyEase: p(6, 1, 20, 0.5, '1/s', 'Body lean: how quickly it follows'),
+    // --- cockpit (R2 stage (b))
+    steeringTurns: p(2.7, 1.5, 4.5, 0.1, 'turns', 'Steering wheel: turns lock to lock'),
+    eyeLeft: p(0.34, 0.1, 0.6, 0.01, 'm', "Driver's eye: left of the car's centre line"),
+    eyeBack: p(-0.03, -0.4, 0.4, 0.01, 'm', "Driver's eye: behind the car's middle"),
+    eyeUp: p(1.13, 0.9, 1.4, 0.01, 'm', "Driver's eye: height above the road"),
+    eyePitchDeg: p(-4, -15, 10, 0.5, '°', "Driver's eye: look down (negative) or up"),
+    cockpitFov: p(68, 45, 95, 1, '°', "Driver's view: vertical field of view"),
+    cabinLight: p(0.6, 0, 4, 0.05, 'cd', 'Cabin fill light (daylight through the windscreen)'),
+    cabinSky: p(1, 0, 3, 0.05, '×', 'Cabin: sky light on the interior'),
+    gaugeBrightness: p(1.2, 0.2, 4, 0.05, '', 'Instrument panel brightness'),
   },
   quality: {
     // Picking a preset sets the rows below it. Changing a row by hand switches the preset to Custom.
@@ -195,7 +206,7 @@ export const TUNING_SECTIONS: { key: TuningSection; title: string }[] = [
   { key: 'input', title: 'Input' },
   { key: 'quality', title: 'Quality' },
   { key: 'render', title: 'Lighting, shadows and effects' },
-  { key: 'car', title: 'Car paint, glass and body lean' },
+  { key: 'car', title: 'Car look, cockpit and body lean' },
 ];
 
 /** A fresh, independent copy of the starting values. */
