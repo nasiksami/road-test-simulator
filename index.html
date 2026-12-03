@@ -23,6 +23,14 @@
     </div>
     <div id="toasts" aria-live="polite"></div>
     <div id="lookTag" hidden></div>
+    <div id="viewTag" hidden></div>
+    <div id="checks" aria-label="Recent checks">
+      <span data-check="shoulderLeft">Left shoulder</span>
+      <span data-check="mirrorLeft">Left mirror</span>
+      <span data-check="mirrorRear">Rear-view</span>
+      <span data-check="mirrorRight">Right mirror</span>
+      <span data-check="shoulderRight">Right shoulder</span>
+    </div>
     <div class="panel" id="cluster">
       <span class="sig" id="sigL" aria-hidden="true">&#9664;</span>
       <span id="gear" title="Gear">P</span>
@@ -49,8 +57,23 @@
     </div>
   </div>
 
+  <section class="card side" id="pauseCard" aria-labelledby="pauseTitle" hidden>
+    <span class="eyebrow">Paused</span>
+    <h1 id="pauseTitle">The examiner is waiting</h1>
+    <p class="lede">Drag the view to look around the car; the mouse wheel zooms.</p>
+    <div class="keys" id="pauseKeys"></div>
+    <label class="option" for="pauseQuality">
+      <span>Graphics</span>
+      <select id="pauseQuality"></select>
+    </label>
+    <div class="cta">
+      <button type="button" class="go" id="resumeBtn">Resume</button>
+      <p class="fine"><kbd>P</kbd> or gamepad Start also resumes. <kbd>R</kbd> restarts the test.</p>
+    </div>
+  </section>
+
   <section class="card" id="startCard" aria-labelledby="startTitle">
-    <span class="eyebrow">R2 the car &middot; Route 1</span>
+    <span class="eyebrow">R3 views &middot; Route 1</span>
     <h1 id="startTitle">One stop sign, one school zone, one examiner</h1>
     <p class="lede">Drive the route the way you would on a road test. Every error is marked, and you see the score sheet at the end.</p>
     <p id="loadError" hidden></p>
@@ -61,19 +84,23 @@
       <li>Hold 30 km/h through the school zone.</li>
       <li>Signal, check your right shoulder, and pull over at the green marker.</li>
     </ol>
-    <div class="keys">
+    <div class="keys" id="startKeys">
       <div><span>Gas, brake</span><span><kbd>W</kbd> <kbd>S</kbd></span></div>
       <div><span>Steer</span><span><kbd>A</kbd> <kbd>D</kbd></span></div>
       <div><span>Shoulder check</span><span><kbd>Q</kbd> <kbd>E</kbd> hold</span></div>
+      <div><span>Look back</span><span><kbd>B</kbd> hold</span></div>
+      <div><span>Mouse look (click to capture)</span><span>right button recentres</span></div>
       <div><span>Signal left, right</span><span><kbd>Z</kbd> <kbd>C</kbd></span></div>
       <div><span>Gear: Park, Drive, Reverse</span><span><kbd>X</kbd></span></div>
       <div><span>Headlights (low beam)</span><span><kbd>H</kbd></span></div>
-      <div><span>Camera</span><span><kbd>V</kbd></span></div>
+      <div><span>Camera: next, or pick one</span><span><kbd>V</kbd> <kbd>1</kbd>–<kbd>6</kbd></span></div>
+      <div><span>Top-down zoom</span><span>mouse wheel</span></div>
+      <div><span>Pause</span><span><kbd>P</kbd></span></div>
       <div><span>Restart</span><span><kbd>R</kbd></span></div>
       <div><span>Arrow keys also drive</span><span><kbd>Space</kbd> hard brake</span></div>
       <div><span>Tuning panel</span><span><kbd>F1</kbd></span></div>
     </div>
-    <p class="devices">Gamepad: left stick steers, right trigger gas, left trigger brake, LB / RB signals, X gear, D-pad up headlights, Y camera.</p>
+    <p class="devices">Gamepad: left stick steers, right trigger gas, left trigger brake, LB / RB signals, X gear, D-pad up headlights, Y camera, right stick looks (click: look back), Start pause, Back restart.</p>
     <label class="option" for="mouseMode">
       <span>Mouse</span>
       <select id="mouseMode">

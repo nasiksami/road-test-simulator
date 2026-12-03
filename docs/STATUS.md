@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-02 (R2 complete and merged into master. R3 Views: plan proposed on branch `r3-views`, waiting for the user's OK.)
+Last updated: 2026-12-03 (R3 complete and merged into master. R5 The street (before R4, by the user's decision): plan proposed on branch `r5-street`, waiting for the user's OK.)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -12,9 +12,9 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | M1 stage A | Dynamic vehicle model, eased keyboard / mouse / gamepad input, F1 tuning panel | Built and merged. **No playtest notes received yet.** |
 | R1 Rendering foundation | PBR pipeline, HDRI sky, cascaded shadows, post-processing, quality presets, asset pipeline, five camera bookmarks | Done. Accepted by the user and merged. **Frame rate on the reference machine still not reported.** |
 | R2 The car | Real car model, wheels, interior, lights, three mirrors | Done. All four stages accepted by the user, merged into master. Generic Sedan (scaled to 0.9) as the player's car; the Kiri '86 is kept for traffic in R6. **Frame rate on the reference machine still not reported.** |
-| R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | **Planning.** Branch `r3-views`. Plan proposed, waiting for the user's OK before any code. |
+| R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | Done. All three stages accepted, merged into master. Smaller HUD in the bonnet view too (the user's last fix). **Frame rate on the reference machine still not reported.** |
 | R4 Sound | Engine loops by rpm and load, tyres, wind, indicator, horn, ambience | Not started |
-| R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | Not started |
+| R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | **Planning.** Done before R4 by the user's decision. Branch `r5-street`, stages (a) to (e). Plan proposed, waiting for the user's OK. |
 | R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | Not started |
 | R7 Atmosphere | Time of day, night, rain, snow, grip by conditions | Not started |
 | Later | Rules and score sheet v2 with replay, Saskatoon slice from OpenStreetMap, parking | Not started |
@@ -86,6 +86,168 @@ Still short of the quality bar in `docs/SPEC.md`, plainly:
 - **The driver's seat view** (bookmark 1) is still a pale slab of bonnet filling the lower third (R2).
 - I cannot see temporal problems in still pictures: shadow shimmer while driving, cascade seams, texture crawl.
   The user has to look for those.
+
+## R3 stage (b) fixes and stage (c): pause and orbit camera (2026-12-03, accepted; R3 done)
+After acceptance: the smaller HUD is used in the bonnet view too (bonnet, chase and top-down; driver's seat and bumper keep the full size).
+Shots: `docs/shots/r3c/`: five bookmarks (before = stage (b); bookmark 2 changes with the new chase framing);
+`extra-*.png` from the real game on High (`e2e/pause.spec.ts`): the compact HUD in the near chase (ahead and during
+E) and top-down, the bonnet view cruising and braking, the pause screen, the orbit camera dragged and zoomed.
+
+### Stage (b) fixes
+- **Chase framing**: the near and far chase cameras tip so the ground under the car's middle sits one third up the
+  picture (F1 "Cameras", 0.33), worked out from the field of view so it holds through the pull-back.
+- **Compact HUD** in the chase and top-down views: the cluster at 78%, the check pills smaller and lower. The driver's
+  seat, bonnet and bumper views keep the full-size HUD in the same place.
+- **Bonnet camera fixed to the body**: it rolls and pitches with the body lean. Checked: braking hard from 38 km/h, the
+  horizon rises about 25 px (about 2.3°) while the bonnet stays put in the picture. The bumper camera is unchanged.
+- Chase swing direction kept as built, as decided.
+
+### Stage (c): pause and the orbit camera
+- **P or gamepad Start** pauses and resumes; **Resume** button on the card. Restart moved to gamepad **Back** (R on the
+  keyboard as before). The sim does not step while paused (checked: sim time unchanged across 1.5 s), the HUD
+  hides, the mouse is released, held keys are cleared so none sticks across the pause.
+- **Pause card** (left side): the key list (the start card's, copied at load so there is one source), the graphics
+  preset (the same setting as the start card and F1), Resume.
+- **Orbit camera**: starts 8 m behind the car, 18° up; drag to turn it round the car and up or down (0.3° per pixel,
+  3° to 80° up); mouse wheel zooms 3 to 25 m; after 3 s untouched it turns on its own at 6°/s. The picture is shifted
+  so the car sits right of the pause card. All values in F1 "Cameras". View independence and orbit limits are tested.
+
+### My critique
+- **The car is clear of the HUD in the chase views** in the live pictures, ahead and during E.
+- **The pause card is tall**: 14 key rows. On a short window (under about 650 px) it scrolls. A two-column key list
+  would be shorter but covers more of the car.
+- **Paused, the touch controls hide** but there is no touch way to pause yet (no P button on screen).
+- **The orbit camera can pass through houses** when zoomed out next to them; it does not avoid walls.
+- The full-size HUD sits over the bonnet in the bonnet view; it does not hide anything you need, but say if you
+  want the compact HUD there too.
+- I cannot judge drag speed, zoom steps or the idle turn in still pictures.
+- Draw calls unchanged: 211 to 281 on the bookmarks.
+
+### What to judge
+1. Pause and resume with P, the button and a gamepad's Start; does anything carry over that should not?
+2. The orbit camera: drag speed, zoom range, the slow turn.
+3. The chase framing (car a third up) and the compact HUD while driving.
+4. The bonnet camera's lean when braking and cornering.
+
+## R3 stage (a) fixes and stage (b): cameras (2026-12-03, accepted with small fixes, done above)
+Shots: `docs/shots/r3b/`: five bookmarks (before = stage (a)); `extra-view-<camera>.png`, every camera from
+bookmark 2's spot; `extra-view-<camera>-head<deg>.png`, the head turns in the outside views with a car in the blind
+spot; `extra-blindspot-<side>-before/after.png`, the shoulder checks with a car parked in each blind spot (before =
+75° and no lean, as stage (a)); `extra-cockpit-*` and `extra-chase-*`, from the real game with the HUD.
+
+### Fix 1: the shoulder check shows the blind spot
+- The driver leans from a 45° head turn: 0.12 m forward and 0.10 m toward the checked side at 105°, eased (smoothstep).
+  F1, "Cameras": lean start, full-lean angle, forward, sideways.
+- Q and E turn the head 105° (was 75°). The check threshold is unchanged: 70° held 0.35 s.
+- **Checked with a car parked in each blind spot: it is visible in both** (`extra-blindspot-*-after.png`). Left: through
+  the driver's window, behind the B-pillar. Right: through the rear door window, partly behind the passenger headrest.
+  At 75° without the lean (before), neither car is visible.
+- **Found while checking:** the camera's near clip (0.2 m) cut away the door and window frame as the head leaned
+  toward them: the stage (a) shoulder picture had no door in it either. The driver's seat now clips at 0.05 m (tunable).
+
+### Fix 2: smooth head movement on any monitor
+- The head control now moves every rendered frame (`InputReader.updateHead`), and the camera draws from it directly.
+  Each 60 Hz sim tick samples the head as it stands: those samples are the input log and the only values the
+  checks and scoring see. A test asserts the camera follows the live head while the sim keeps its sample.
+
+### Stage (b): cameras and keys
+| Key | Camera | Values (all in F1, "Cameras") |
+| --- | --- | --- |
+| 1 | Driver's seat | as before, plus the lean |
+| 2 | Bonnet | 1.3 m ahead of the car's middle, 1.05 m up, FOV 65 |
+| 3 | Bumper | 2.3 m ahead, 0.55 m up, FOV 70, car not drawn |
+| 4 | Near chase | 5.5 m back, 2.0 m up, FOV 60, spring 6 rad/s |
+| 5 | Far chase | 9 m back, 3.6 m up, FOV 55, spring 4 rad/s |
+| 6 | Top-down | 30 m up, car pointing up the picture, FOV 50, mouse wheel 15 to 60 m |
+- V (gamepad Y) cycles in that order; the camera's name shows at the top for 1.5 s.
+- Chase views follow the car's heading and distance on critically damped springs, pull back 0.02 m per km/h up to
+  1.5 m, and widen up to 6°. The car is kept 9° below the middle of the picture.
+- **Head turns in every view** (Q, E, B, mouse, right stick): bonnet and bumper turn by the head angle (the car is
+  hidden past 90° in the bonnet view, so a look back sees the road); the chase views swing round the car (1.3 x the
+  head turn), on the opposite side from the check so they look across the car toward the checked side and behind
+  it, **the car staying in the lower middle**; top-down slides the view toward the head turn (behind the car for a
+  look back).
+- Bookmark 2 now uses the far chase (9 m, 3.6 m, FOV 55), so its after picture differs from before.
+- Screenshot extras on the bookmark page: `&view=`, `&head=`, `&player=`, `&prop=` (`src/main.ts`).
+- Tests: view independence now runs all six cameras; new tests for the chase framing and swing, spring and
+  pull-back, top-down orientation and zoom limits, the bumper and bonnet hiding the car, the lean, and the live head.
+
+### My critique
+- **The blind-spot views work.** The right-hand one is the weaker: the passenger headrest covers part of the rear door
+  window, as it would in a real car.
+- **In the live near chase, the HUD check pills and speed panel sit over the car** during an E swing (the car is
+  in the lower middle, where the HUD is). Options: move the pills up to the top, or keep the car 5° below the middle
+  instead of 9°. Your call.
+- **The chase swing goes round the opposite side from the check** (E moves the camera to the car's left), so it looks
+  across the car into the right blind spot. That is what keeps the car in the middle; if you expected the camera
+  to move to the checked side, say so.
+- **Bonnet view**: at 0.9 m forward (the first try) the windscreen cowl filled the bottom of the picture; at 1.3 m only
+  the bonnet's front shows. Body lean does not move the bonnet and bumper cameras.
+- **The driver's seat now clips at 5 cm**: no flicker is visible in the still pictures; watch the distant road
+  markings while driving.
+- I cannot judge the spring and pull-back feel, or how the swing reads in motion.
+- Draw calls: 211 to 281 on the bookmarks, unchanged; top-down and bumper are cheaper than the chase views.
+
+### What to judge
+1. Drive in every view (1 to 6, V): usable for driving? Spring stiffness (6 and 4 rad/s) and pull-back.
+2. Q, E and B in each view, with traffic: does each show what the check is for?
+3. The lean in the driver's seat: too much, too little?
+4. Mouse look on your high-refresh monitor: smooth now?
+5. The HUD over the car in the near chase: which fix?
+
+## R3 stage (a): head and checks (2026-12-03, accepted with two fixes, done above)
+Shots: `docs/shots/r3a/`: five bookmarks (before = R2, after = this stage; they should look the same, as the head
+is straight ahead in all of them); `extra-*.png` from the real game (`e2e/head.spec.ts`, High preset): Q in the
+driver's seat, a look at each mirror, look-back, and the chase view before and during E.
+
+### The user's decisions, as built
+| Decision | Built as |
+| --- | --- |
+| Shoulder check | Head turned 70° or more, held 0.35 s. Tuning, "Driver checks". |
+| Mirror checks | Head pointed within 10° of a mirror for 0.3 s. Recorded (`sim.checks`, `sim.lastMirror`) and shown on the HUD; no rule ids, no points. |
+| Recentre | Mouse look eases back to straight ahead after 0.6 s without movement (6/s); **the right mouse button straightens it at once**; releasing the mouse (Esc) straightens it too. |
+| Sensitivity | 0.12° per pixel: about 580 px (2 cm at 800 dpi) reaches 70°. |
+| Q and E in every view | They turn the driver's head 75°, so they count whatever the camera. In the chase view the camera swings round the car to that side and looks back along the flank (the bonnet and bumper views arrive in stage (b)). |
+| Never turns head | Test: the careful driver without head turns gets exactly `pullOut.noShoulderCheck` and `pullOver.noShoulderCheck` and finishes (seeds 1 to 3). |
+| View independence | Test: the careful driver's input log replayed with the camera rig running in each view (and switching every second) gives an identical sim, events and points. |
+
+### What was done
+- **Input carries the head, not a look button**: `headYaw` and `headPitch` in radians. The sim records them, and the
+  cockpit camera points exactly where the sim's head points, so what counts as a check is what the player sees.
+- **Detection** (`src/sim/checks.ts`): shoulder checks by yaw and hold; mirror checks by the angle between the gaze
+  and each mirror's direction (measured from the R2 car; tunable). A head turned far enough for a shoulder check is
+  looking past the right door mirror (61°), so it does not also count as a mirror check.
+- **Head control** (`HeadControl`, `src/ui/inputMapping.ts`, pure): Q and E turn 75° at 400°/s; **B looks back 160°
+  over the right shoulder**; mouse look (click the view to capture, both mouse modes) with limits of 150° to a side,
+  40° down, 30° up; gamepad right stick sets the head angle (110° at full stick) and letting go recentres; right-stick
+  click looks back. Every number is in the tuning config (F1, "Input and head turn").
+- **Camera rig** (`src/render/rig.ts`): the cameras' placement as plain numbers, so it runs in Node beside the
+  tests. Chase camera values moved into a new "Cameras" tuning section.
+- **HUD**: five pills (left shoulder, left mirror, rear-view, right mirror, right shoulder) light green for 3 s after
+  each check, yellow while being looked at; the tag above the speed shows what is being checked. F1 shows the head
+  angle and what the driver is looking at.
+
+### My critique
+- **The mirror pictures are now big enough to read** when the head turns to a mirror. They still show what stage (d) found:
+  no shadows behind, and a silver lip on the door mirrors.
+- **The 75° shoulder view shows the side window, not the blind spot.** From the driver's seat a 75° turn looks
+  out of the driver's window; a real shoulder check also leans the head forward and round, showing the rear side
+  window. A head offset (lean) when turned far would show more of what is behind. Not done; say if you want it.
+- **The chase swing works but is abrupt to look at in a still**: at 135° the camera hangs over the sidewalk and the
+  car sits in the lower right. You need to drive it to judge; the swing (1.8×), reach (8 m) and ease (8/s) are in F1.
+- **The cockpit camera moves at the sim's 60 Hz.** On a faster monitor, mouse look may look slightly stepped. If you see it,
+  I will draw the head from the input directly (the sim would still score the same values).
+- **The mirror directions are measured for this car.** A different car would need new values (R6 traffic is not
+  affected).
+- Bookmark shots: byte sizes differ slightly before and after, including the fixed-camera bookmarks this stage does
+  not touch (render noise); they look the same.
+
+### What to judge
+1. **Feel**: mouse-look sensitivity (0.12°/px), the 0.6 s recentre and its speed, the right button, Q/E speed
+   (400°/s), look-back (B). I cannot judge any of these.
+2. **Checks**: do shoulder and mirror checks register when you mean them to, and not otherwise? The pills show it.
+3. **Chase view with Q and E**: does the swing show what the check is for?
+4. Gamepad, if you have one: right stick and right-stick click.
 
 ## R2 stage (d): mirrors (2026-12-02, accepted)
 Shots: `docs/shots/r2d/`: five bookmarks (before = stage (c)); `extra-*-mirror.png`, close-ups from the driver's
@@ -488,7 +650,8 @@ calls blank. Headless e2e readings are software rendering and mean nothing (5 to
 None open. See `docs/BLOCKERS.md`.
 
 ## What the user needs to do
-0. **OK the R3 plan** (camera list, keys, how the head checks are detected), given in the session reply.
+0. **OK the R5 plan** (stages (a) to (e), downloads per stage), given in the session reply. Also watch distant road
+   markings for flicker from the driver's seat.
 1. Drive R2's car on each preset: steering wheel ratio, cabin brightness, lamps (H for headlights), mirror aim and any
    mirror judder on Medium and Low. Paste "Copy values" if you change any slider.
 2. Run `npm run dev`, press F1. Report the GPU line, and the fps and draw calls while driving on High.
@@ -498,7 +661,8 @@ None open. See `docs/BLOCKERS.md`.
 5. Still useful: M1 stage A driving-feel notes, especially keyboard steering.
 
 ## Open inputs needed from the user
-- OK on the R3 plan.
+- OK on the R5 plan.
+- Any flicker on distant road markings from the driver's seat.
 - Frame rates on the reference machine (F1 panel and Benchmark), now with the real car, lamps and mirrors; and
   with each mirror switched off.
 - M1 stage A playtest notes and tuning values.

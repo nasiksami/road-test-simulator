@@ -6,7 +6,7 @@ import { accelTime, brakingDistance, creepSpeed, steadyCircle, vehicleDefaults, 
 /* Targets for a typical compact car (roughly Corolla or Civic class).
    If a tuning change breaks one of these, either the change or the target needs a conscious decision. */
 
-const input = (over: Partial<Input>): Input => ({ throttle: 0, brake: 0, steer: 0, lookL: false, lookR: false, ...over });
+const input = (over: Partial<Input>): Input => ({ throttle: 0, brake: 0, steer: 0, headYaw: 0, headPitch: 0, ...over });
 
 describe('acceleration', () => {
   it('0 to 50 km/h at full throttle takes 3.5 to 5.0 s', () => {

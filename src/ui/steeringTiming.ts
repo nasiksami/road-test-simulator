@@ -27,7 +27,7 @@ export function keyboardSteeringTiming(tuning: Tuning, kmh = 0): SteeringTiming 
   const tick = (left: boolean, right: boolean): void => {
     keys.update({ ...NO_KEYS, left, right }, kmh, tuning.input, DT);
     car.v = speed;
-    stepVehicle(car, { throttle: 0, brake: speed === 0 ? 1 : 0, steer: keys.steer, lookL: false, lookR: false }, tuning.vehicle, DT);
+    stepVehicle(car, { throttle: 0, brake: speed === 0 ? 1 : 0, steer: keys.steer, headYaw: 0, headPitch: 0 }, tuning.vehicle, DT);
     car.v = speed;
   };
   // Steering position relative to what full input gives at this speed.
@@ -35,7 +35,7 @@ export function keyboardSteeringTiming(tuning: Tuning, kmh = 0): SteeringTiming 
     const probe = newCar(0, 0, 0);
     probe.v = speed;
     for (let i = 0; i < 20 / DT; i++) {
-      stepVehicle(probe, { throttle: 0, brake: speed === 0 ? 1 : 0, steer: 1, lookL: false, lookR: false }, tuning.vehicle, DT);
+      stepVehicle(probe, { throttle: 0, brake: speed === 0 ? 1 : 0, steer: 1, headYaw: 0, headPitch: 0 }, tuning.vehicle, DT);
       probe.v = speed;
     }
     return probe.steer;

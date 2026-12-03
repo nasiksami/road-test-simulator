@@ -52,6 +52,11 @@ button:focus-visible, #view:focus-visible { outline: 3px solid var(--paint); out
 .limit span { font-size: 0.5rem; font-weight: 800; letter-spacing: 0.04em; }
 .limit strong { font-size: 1.55rem; font-weight: 800; }
 #gear { font-family: var(--mono); font-size: 1.2rem; border: 1px solid var(--line); border-radius: 6px; padding: 2px 9px; }
+#checks { position: absolute; bottom: 140px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; pointer-events: none; }
+#checks span { padding: 3px 9px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; background: rgba(20, 20, 20, 0.45); color: rgba(255, 255, 255, 0.55); border: 1px solid rgba(255, 255, 255, 0.15); white-space: nowrap; }
+#checks span.done { background: #2f9e5b; color: #fff; border-color: #2f9e5b; }
+#checks span.now { background: var(--paint); color: #1b1b1b; border-color: var(--paint); }
+#viewTag { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--line); font-weight: 800; padding: 5px 14px; border-radius: 999px; font-size: 0.85rem; }
 #lookTag { position: absolute; bottom: 104px; left: 50%; transform: translateX(-50%); background: var(--paint); color: #1b1b1b; font-weight: 800; padding: 4px 12px; border-radius: 999px; font-size: 0.85rem; }
 
 /* ---- touch controls */
@@ -64,6 +69,17 @@ button:focus-visible, #view:focus-visible { outline: 3px solid var(--paint); out
 
 /* ---- cards */
 .card { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(640px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 24px 26px; backdrop-filter: blur(10px); }
+/* The pause card sits to the left, so the orbit camera's view of the car stays clear. */
+.card.side { left: 24px; transform: translateY(-50%); width: min(460px, calc(100% - 48px)); }
+.card.side .keys { grid-template-columns: 1fr; gap: 4px; padding: 10px 0; }
+.card.side .keys div { font-size: 0.85rem; }
+.card.side h1 { font-size: 1.5rem; }
+.card.side .cta { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+/* Bonnet, chase and top-down views: a smaller cluster and check pills, so the car (a third up the picture) stays clear. */
+#hud.compact #cluster { transform: translateX(-50%) scale(0.78); transform-origin: 50% 100%; bottom: 10px; }
+#hud.compact #checks { bottom: 92px; }
+#hud.compact #checks span { font-size: 0.62rem; padding: 2px 7px; }
+#hud.compact #lookTag { bottom: 70px; font-size: 0.75rem; padding: 3px 10px; }
 .card h1 { margin: 4px 0 6px; font-size: 1.9rem; font-weight: 800; line-height: 1.1; text-wrap: balance; }
 .card .lede { margin: 0 0 16px; color: var(--muted); max-width: 58ch; }
 .route { margin: 0 0 18px; padding: 0; list-style: none; display: grid; gap: 6px; counter-reset: leg; }

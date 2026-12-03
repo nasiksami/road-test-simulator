@@ -2,7 +2,7 @@ import { currentHint, type HintId } from '../sim/hint';
 import { indicatorLit } from '../sim/lamps';
 import { gearLabel } from '../sim/vehicle';
 import { MS_TO_KMH } from '../sim/math';
-import type { SimEvent, SimState } from '../sim/types';
+import type { CheckKind, MirrorId, SimEvent, SimState } from '../sim/types';
 import { byId, el } from './dom';
 
 /* Examiner hint, demerit tally, speed cluster and error toasts. Reads sim state only. */
@@ -19,6 +19,8 @@ const HINT_TEXT: Record<HintId, string> = {
 
 const OVER_LIMIT_KMH = 3;     // the speed readout turns red above limit + this
 const TOAST_MS = 4200;
+const VIEW_TAG_MS = 1500;
+const MIRROR_TEXT: Record<MirrorId, string> = { rear: 'Checking rear-view mirror', left: 'Checking left mirror', right: 'Checking right mirror' };
 
 export class Hud {
   private readonly root = byId('hud');
@@ -33,6 +35,9 @@ export class Hud {
   private readonly sigR = byId('sigR');
   private readonly lookTag = byId('lookTag');
   private readonly toasts = byId('toasts');
+  private readonly checks = [...byId('checks').querySelectorAll<HTMLElement>('[data-check]')];
+  private readonly viewTag = byId('viewTag');
+  private viewTimer = 0;
   private seenEvents = 0;
 
   show(passMax: number): void {
@@ -40,6 +45,24 @@ export class Hud {
     this.toasts.textContent = '';
     this.seenEvents = 0;
     this.root.hidden = false;
+  }
+
+  /** Smaller cluster and check pills, for the views that show the car. */
+  setCompact(compact: boolean): void {
+    this.root.classList.toggle('compact', compact);
+  }
+
+  /** Hide or show the HUD without resetting it (the pause screen). */
+  setVisible(visible: boolean): void {
+    this.root.hidden = !visible;
+  }
+
+  /** Name the camera for a moment after it changes. */
+  showView(name: string): void {
+    this.viewTag.textContent = name;
+    this.viewTag.hidden = false;
+    window.clearTimeout(this.viewTimer);
+    this.viewTimer = window.setTimeout(() => { this.viewTag.hidden = true; }, VIEW_TAG_MS);
   }
 
   hide(): void {
@@ -67,8 +90,31 @@ export class Hud {
     this.sigL.classList.toggle('on', sim.signal === -1 && on);
     this.sigR.classList.toggle('on', sim.signal === 1 && on);
 
-    this.lookTag.hidden = sim.look === 0;
-    if (sim.look !== 0) this.lookTag.textContent = sim.look < 0 ? 'Checking left shoulder' : 'Checking right shoulder';
+    // What the driver is looking at now, and which checks were completed in the last few seconds.
+    const tag = sim.look !== 0 ? (sim.look < 0 ? 'Checking left shoulder' : 'Checking right shoulder')
+      : sim.gaze ? MIRROR_TEXT[sim.gaze] : '';
+    this.lookTag.hidden = tag === '';
+    this.lookTag.textContent = tag;
+    const last: Record<CheckKind, number> = {
+      shoulderLeft: sim.lastLookL,
+      shoulderRight: sim.lastLookR,
+      mirrorRear: sim.lastMirror.rear,
+      mirrorLeft: sim.lastMirror.left,
+      mirrorRight: sim.lastMirror.right,
+    };
+    const now: Record<CheckKind, boolean> = {
+      shoulderLeft: sim.look === -1,
+      shoulderRight: sim.look === 1,
+      mirrorRear: sim.gaze === 'rear',
+      mirrorLeft: sim.gaze === 'left',
+      mirrorRight: sim.gaze === 'right',
+    };
+    for (const pill of this.checks) {
+      const kind = pill.dataset.check as CheckKind;
+      const done = sim.t - last[kind] <= sim.tuning.driver.checkShownS;
+      pill.classList.toggle('done', done);
+      pill.classList.toggle('now', now[kind] && !done);
+    }
   }
 
   private toast(ev: SimEvent): void {

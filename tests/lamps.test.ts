@@ -9,7 +9,7 @@ const newSim = () => {
   startSim(s);
   return s;
 };
-const input = (over: Partial<Input> = {}): Input => ({ throttle: 0, brake: 0, steer: 0, lookL: false, lookR: false, ...over });
+const input = (over: Partial<Input> = {}): Input => ({ throttle: 0, brake: 0, steer: 0, headYaw: 0, headPitch: 0, ...over });
 const run = (s: ReturnType<typeof newSim>, seconds: number, i: Input = input()) => {
   for (let n = Math.round(seconds / FIXED_DT); n > 0; n--) step(s, i, FIXED_DT);
 };

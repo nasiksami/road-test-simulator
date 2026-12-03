@@ -9,19 +9,20 @@ import { PlayerCar } from './car';
 import { Environment, HDRI_SIZES } from './environment';
 import { Mirrors, type MirrorName } from './mirrors';
 import { PostFx } from './postfx';
+import { CameraRig, type CameraMode, type Head } from './rig';
 import { buildScenery } from './scenery';
 import { Shadows } from './shadows';
 import { Surfaces } from './surfaces';
 
 /* Draws the sim state. Reads it, never changes it. */
 
-const SHOULDER_CHECK_YAW = 1.95;   // rad the camera swings for a shoulder check
-const LOOK_EASE = 10;              // 1/s
 const DEFAULT_FOV = 68;
 
 export interface ViewOptions {
-  /** Third-person camera behind the car, not the driver's seat. */
-  chase: boolean;
+  /** Which game camera to draw from. */
+  camera: CameraMode;
+  /** The driver's head as the controls have it this frame; the sim's 60 Hz sample is used if absent. */
+  head?: Head;
   /** A fixed camera that overrides both game cameras (screenshot bookmarks). */
   fixed?: { position: Vec3; lookAt: Vec3; fov: number };
 }
@@ -49,9 +50,12 @@ export class View {
   private readonly car: CarTuning;
   private readonly vehicle: VehicleTuning;
   private readonly quality: QualityTuning;
-  private lookYaw = 0;
+  private readonly rig = new CameraRig();
+  private playerVisible = true;
+  private readonly lean = new THREE.Matrix4();
   /** Extra head turn (rad) in the driver's seat, for screenshots of the mirrors. The game leaves it at 0. */
-  peekYaw = 0;
+  get peekYaw(): number { return this.rig.peekYaw; }
+  set peekYaw(value: number) { this.rig.peekYaw = value; }
   private width = 1;
   private height = 1;
   private pixelRatio = 0;
@@ -59,7 +63,7 @@ export class View {
   private skySize = -1;
 
   /** Throws if WebGL cannot be started. */
-  constructor(canvas: HTMLCanvasElement, private readonly world: World, tuning: Tuning) {
+  constructor(canvas: HTMLCanvasElement, private readonly world: World, private readonly tuning: Tuning) {
     this.render = tuning.render;
     this.car = tuning.car;
     this.vehicle = tuning.vehicle;
@@ -150,7 +154,29 @@ export class View {
 
   /** Show or hide the player's car. For measuring what the car costs to draw; the game never hides it. */
   showPlayer(visible: boolean): void {
-    this.player.group.visible = visible;
+    this.playerVisible = visible;
+  }
+
+  /** Mouse-wheel zoom for the top-down view. Positive steps zoom out. */
+  zoom(steps: number): void {
+    this.rig.zoom(steps, this.tuning.camera);
+  }
+
+  /** The pause screen's orbit camera: drag (pixels) and wheel zoom. */
+  orbitDrag(dx: number, dy: number): void {
+    this.rig.orbitDrag(dx, dy, this.tuning.camera);
+  }
+  orbitZoom(steps: number): void {
+    this.rig.orbitZoom(steps, this.tuning.camera);
+  }
+
+  /** A static traffic car, for screenshots only (e.g. a car parked in the blind spot). */
+  addProp(x: number, z: number, heading: number): void {
+    const mesh = makeCar(AI_COLORS[1 % AI_COLORS.length] ?? AI_COLORS[0]!, this.world);
+    mesh.position.set(x, 0, z);
+    mesh.rotation.y = -heading;
+    this.shadows.register(mesh);
+    this.scene.add(mesh);
   }
 
   resize(width: number, height: number): void {
@@ -164,7 +190,7 @@ export class View {
 
   /** Clear per-test visuals when a new test starts: camera easing and traffic meshes. */
   reset(): void {
-    this.lookYaw = 0;
+    this.rig.reset();
     for (const mesh of this.aiMeshes.values()) this.scene.remove(mesh);
     this.aiMeshes.clear();
   }
@@ -199,7 +225,9 @@ export class View {
     const c = sim.car;
     this.player.group.position.set(c.x, 0, c.z);
     this.player.group.rotation.y = -c.h;
-    const inside = !options.chase && options.fixed === undefined;
+    const pose = this.rig.update(options.camera, sim, this.tuning, dt, options.head);
+    this.player.group.visible = this.playerVisible && !(pose.hideCar && options.fixed === undefined);
+    const inside = pose.inside && options.fixed === undefined;
     this.player.update(sim, dt, this.car, this.vehicle.redlineRpm, inside, this.quality.headlightBeams === 1);
 
     this.syncTraffic(sim);
@@ -211,24 +239,23 @@ export class View {
       this.pedestrian.position.set(ped.x, bob, ped.z);
     }
 
-    const fX = Math.sin(c.h), fZ = -Math.cos(c.h), rX = Math.cos(c.h), rZ = Math.sin(c.h);
-    const target = sim.phase === 'driving' ? -sim.look * SHOULDER_CHECK_YAW : 0;
-    this.lookYaw += (target - this.lookYaw) * Math.min(1, dt * LOOK_EASE);
     if (options.fixed) {
       const { position, lookAt, fov } = options.fixed;
-      this.setFov(fov);
+      this.setFov(fov, 0.2);
+      this.setShift(0);
       this.camera.position.set(...position);
       this.camera.lookAt(...lookAt);
-    } else if (options.chase) {
-      this.setFov(DEFAULT_FOV);
-      this.camera.position.set(c.x - fX * 8.5, 3.8, c.z - fZ * 8.5);
-      this.camera.rotation.set(-0.2, -c.h + this.lookYaw * 0.5, 0);
     } else {
-      // Driver's eye, from the tuning config: left of centre, behind the car's middle, above the road.
-      const e = this.car;
-      this.setFov(e.cockpitFov);
-      this.camera.position.set(c.x - rX * e.eyeLeft - fX * e.eyeBack, e.eyeUp, c.z - rZ * e.eyeLeft - fZ * e.eyeBack);
-      this.camera.rotation.set(e.eyePitchDeg * (Math.PI / 180), -c.h + this.lookYaw + this.peekYaw, 0);
+      this.setFov(pose.fov, pose.near);
+      this.setShift(options.camera === 'orbit' ? this.tuning.camera.orbitShift : 0);
+      this.camera.position.set(pose.x, pose.y, pose.z);
+      this.camera.rotation.set(pose.pitch, pose.yaw, 0);
+      if (options.camera === 'bonnet') {
+        // The bonnet camera is fixed to the body: it rolls and pitches with the body lean.
+        this.camera.updateMatrix();
+        this.camera.matrix.premultiply(this.player.bodyLean(this.lean));
+        this.camera.matrix.decompose(this.camera.position, this.camera.quaternion, this.camera.scale);
+      }
     }
 
     this.applyQuality();
@@ -245,9 +272,22 @@ export class View {
     this.post.render(this.render);
   }
 
-  private setFov(fov: number): void {
-    if (this.camera.fov === fov) return;
+  /** Move the picture right by a share of its width (the camera still points where it did). */
+  private setShift(share: number): void {
+    if (share === 0) {
+      if (this.camera.view?.enabled) this.camera.clearViewOffset();
+      return;
+    }
+    const w = this.width, h = this.height;
+    const v = this.camera.view;
+    if (v?.enabled && v.offsetX === -share * w && v.fullWidth === w && v.fullHeight === h) return;
+    this.camera.setViewOffset(w, h, -share * w, 0, w, h);
+  }
+
+  private setFov(fov: number, near: number): void {
+    if (this.camera.fov === fov && this.camera.near === near) return;
     this.camera.fov = fov;
+    this.camera.near = near;
     this.camera.updateProjectionMatrix();
   }
 

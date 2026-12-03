@@ -12,7 +12,9 @@ const newSim = (seed = 1) => {
   selectDrive(s);
   return s;
 };
-const input = (over: Partial<Input>): Input => ({ throttle: 0, brake: 0, steer: 0, lookL: false, lookR: false, ...over });
+/** A left shoulder check: the head turned 105° left, as the Q key does. */
+const LEFT = (-105 * Math.PI) / 180;
+const input = (over: Partial<Input>): Input => ({ throttle: 0, brake: 0, steer: 0, headYaw: 0, headPitch: 0, ...over });
 
 describe('Saskatchewan rule pack', () => {
   it('defines every rule id exactly once', () => {
@@ -142,7 +144,7 @@ describe('starting in Park', () => {
   it('pull-out checks apply from the first movement: time spent in Park does not excuse them', () => {
     // Fail case: shoulder check done long before moving, no signal.
     const late = parked();
-    for (let i = 0; i < 30; i++) step(late, input({ lookL: true, brake: 1 }));
+    for (let i = 0; i < 30; i++) step(late, input({ headYaw: LEFT, brake: 1 }));
     for (let i = 0; i < 60 * 6; i++) step(late, input({ brake: 1 }));
     toggleGear(late);
     for (let i = 0; i < 120; i++) step(late, input({ throttle: 0.5 }));
@@ -153,7 +155,7 @@ describe('starting in Park', () => {
     step(good, input({ brake: 1 }));
     toggleGear(good);
     good.signal = -1;
-    for (let i = 0; i < 30; i++) step(good, input({ lookL: true, brake: 1 }));
+    for (let i = 0; i < 30; i++) step(good, input({ headYaw: LEFT, brake: 1 }));
     for (let i = 0; i < 120; i++) step(good, input({ throttle: 0.5 }));
     expect(good.moved).toBe(true);
     expect(good.events).toEqual([]);
@@ -165,7 +167,7 @@ describe('pulling out', () => {
     const s = newSim();
     // setSignal is exercised by the careful driver; here the state is set directly.
     s.signal = -1;
-    for (let i = 0; i < 30; i++) step(s, input({ lookL: true, brake: 1 }));
+    for (let i = 0; i < 30; i++) step(s, input({ headYaw: LEFT, brake: 1 }));
     for (let i = 0; i < 60; i++) step(s, input({ throttle: 1 }));
     expect(s.moved).toBe(true);
     expect(s.events).toEqual([]);

@@ -11,11 +11,22 @@ export interface Input {
   brake: number;
   /** -1 (full left) to 1 (full right) */
   steer: number;
-  lookL: boolean;
-  lookR: boolean;
+  /** Driver's head turn from straight ahead, radians, positive = right. Checks are read from this. */
+  headYaw: number;
+  /** Driver's head tip from the normal gaze, radians, positive = up. */
+  headPitch: number;
 }
 
-export const NO_INPUT: Readonly<Input> = { throttle: 0, brake: 0, steer: 0, lookL: false, lookR: false };
+export const NO_INPUT: Readonly<Input> = { throttle: 0, brake: 0, steer: 0, headYaw: 0, headPitch: 0 };
+
+export type MirrorId = 'rear' | 'left' | 'right';
+export type CheckKind = 'shoulderLeft' | 'shoulderRight' | 'mirrorRear' | 'mirrorLeft' | 'mirrorRight';
+/** One completed check: recorded once, when it has been held long enough. Mirror checks are not scored yet. */
+export interface Check {
+  kind: CheckKind;
+  /** Sim time in seconds. */
+  t: number;
+}
 
 export type Direction = 1 | -1;
 
@@ -131,12 +142,23 @@ export interface SimState {
   sigHeading: number;
   sigOdo: number;
   odo: number;
-  /** -1 looking left, 0 ahead, 1 looking right */
+  /** The driver's head on the last tick (radians, as in Input). The cockpit camera points this way. */
+  headYaw: number;
+  headPitch: number;
+  /** -1 head turned far enough left for a shoulder check, 1 right, 0 neither */
   look: -1 | 0 | 1;
   holdL: number;
   holdR: number;
+  /** Sim time of the last tick a shoulder check was being held long enough. */
   lastLookL: number;
   lastLookR: number;
+  /** The mirror the driver is looking at, if any, and for how long. */
+  gaze: MirrorId | null;
+  gazeHold: number;
+  /** Sim time each mirror was last checked. */
+  lastMirror: Record<MirrorId, number>;
+  /** Every completed check, in order. */
+  checks: Check[];
   moved: boolean;
   /** z of the front bumper on the previous tick. */
   prevFz: number;

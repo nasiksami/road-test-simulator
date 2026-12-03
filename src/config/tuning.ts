@@ -106,6 +106,96 @@ export const TUNING_SPEC = {
     mouseMode: choice(MOUSE_LOOK, 'Mouse mode', MOUSE_MODES),
     mouseSteerRangePx: p(400, 100, 1500, 10, 'px', 'Mouse steer: travel from centre to full lock'),
     mouseSteerCentreRate: p(0, 0, 5, 0.1, '1/s', 'Mouse steer: auto-centre rate'),
+    // --- head turn (R3). Head angles are measured from the driver's normal straight-ahead gaze.
+    // 0.12°/px: a flick of about 580 px (about 2 cm of mouse travel at 800 dpi) reaches the 70° shoulder check.
+    mouseLookDegPerPx: p(0.12, 0.02, 0.5, 0.01, '°/px', 'Mouse look: head turn per pixel'),
+    mouseLookMaxYawDeg: p(150, 60, 170, 5, '°', 'Mouse look: furthest head turn to a side'),
+    mouseLookDownDeg: p(40, 10, 70, 1, '°', 'Mouse look: furthest look down'),
+    mouseLookUpDeg: p(30, 10, 60, 1, '°', 'Mouse look: furthest look up'),
+    headRecentreDelayS: p(0.6, 0.1, 3, 0.05, 's', 'Mouse look: recentre after this long without movement'),
+    headRecentreRate: p(6, 1, 20, 0.5, '1/s', 'Mouse look: how quickly it recentres'),
+    // 105°: far enough, with the driver's lean, to see out of the rear quarter window into the blind spot.
+    headKeyDeg: p(105, 70, 150, 1, '°', 'Head-turn keys (Q, E): how far the head turns'),
+    lookBackDeg: p(160, 120, 175, 1, '°', 'Look-back key (B): head turn over the right shoulder'),
+    headTurnRateDeg: p(400, 100, 1000, 10, '°/s', 'Keys and gamepad: head turn speed'),
+    padLookXAxis: p(2, -1, 9, 1, '', 'Gamepad: head-turn axis, sideways (-1 = off)'),
+    padLookYAxis: p(3, -1, 9, 1, '', 'Gamepad: head-turn axis, up and down (-1 = off)'),
+    padLookYawDeg: p(110, 70, 170, 5, '°', 'Gamepad: head turn at full stick, sideways'),
+    padLookPitchDeg: p(30, 0, 60, 1, '°', 'Gamepad: head turn at full stick, up and down'),
+  },
+  driver: {
+    // --- what counts as a check (R3). Read by the sim: these decide scoring.
+    shoulderCheckDeg: p(70, 45, 120, 1, '°', 'Shoulder check: head turned at least'),
+    shoulderCheckHoldS: p(0.35, 0.1, 1.5, 0.05, 's', 'Shoulder check: held for'),
+    mirrorCheckConeDeg: p(10, 3, 25, 0.5, '°', 'Mirror check: gaze within this of the mirror'),
+    mirrorCheckHoldS: p(0.3, 0.1, 1.5, 0.05, 's', 'Mirror check: held for'),
+    // Where each mirror is, as the head turn that looks straight at it from the default eye point (positive = right,
+    // up). Measured from the R2 car: the eye is tipped 4° down, so these are the mirrors' true elevations plus 4°.
+    mirrorRearYawDeg: p(40, -90, 90, 0.5, '°', 'Rear-view mirror: head turn to see it'),
+    mirrorRearPitchDeg: p(10, -40, 30, 0.5, '°', 'Rear-view mirror: head tip to see it'),
+    mirrorLeftYawDeg: p(-38, -90, 90, 0.5, '°', 'Left door mirror: head turn to see it'),
+    mirrorLeftPitchDeg: p(-8, -40, 30, 0.5, '°', 'Left door mirror: head tip to see it'),
+    mirrorRightYawDeg: p(61, -90, 90, 0.5, '°', 'Right door mirror: head turn to see it'),
+    mirrorRightPitchDeg: p(-4, -40, 30, 0.5, '°', 'Right door mirror: head tip to see it'),
+    checkShownS: p(3, 0.5, 10, 0.5, 's', 'HUD: a check stays lit for'),
+  },
+  camera: {
+    // --- cameras (R3). Looks only: no camera value changes the sim or the score.
+    // Driver's seat: leaning to look round the pillar. From a head turn of leanStartDeg the eye moves forward and toward
+    // the side being checked, eased, reaching the full lean at leanFullDeg.
+    leanStartDeg: p(45, 0, 120, 1, '°', "Driver's seat: lean starts at this head turn"),
+    leanFullDeg: p(105, 30, 170, 1, '°', "Driver's seat: full lean at this head turn"),
+    leanForward: p(0.12, 0, 0.4, 0.01, 'm', "Driver's seat: lean forward at full turn"),
+    leanSide: p(0.1, 0, 0.3, 0.01, 'm', "Driver's seat: lean toward the checked side at full turn"),
+    // The door trim is a hand's width from a leaning head: a near clip of 0.2 m (the outside views) would cut it away.
+    cockpitNear: p(0.05, 0.01, 0.2, 0.01, 'm', "Driver's seat: nearest distance drawn"),
+    // Bonnet and bumper views: a head turn turns the camera by the same angle. Past 90° the player's car is hidden,
+    // so a look back from the bonnet sees the road, not the windscreen from outside.
+    bonnetForward: p(1.3, -1, 2.2, 0.05, 'm', 'Bonnet: ahead of the car middle'),
+    bonnetUp: p(1.05, 0.7, 1.6, 0.01, 'm', 'Bonnet: height'),
+    bonnetPitchDeg: p(-3, -20, 10, 0.5, '°', 'Bonnet: tilt'),
+    bonnetFov: p(65, 40, 95, 1, '°', 'Bonnet: field of view'),
+    bumperForward: p(2.3, 1.5, 3, 0.05, 'm', 'Bumper: ahead of the car middle'),
+    bumperUp: p(0.55, 0.2, 1, 0.01, 'm', 'Bumper: height'),
+    bumperPitchDeg: p(-1, -20, 10, 0.5, '°', 'Bumper: tilt'),
+    bumperFov: p(70, 40, 95, 1, '°', 'Bumper: field of view'),
+    // Chase views follow the car's heading on a critically damped spring (higher = stiffer) and pull back with speed.
+    nearBack: p(5.5, 3, 15, 0.1, 'm', 'Near chase: distance behind'),
+    nearUp: p(2, 0.8, 6, 0.1, 'm', 'Near chase: height'),
+    nearFov: p(60, 40, 95, 1, '°', 'Near chase: field of view'),
+    nearSpring: p(6, 1, 20, 0.5, 'rad/s', 'Near chase: spring stiffness'),
+    farBack: p(9, 4, 25, 0.1, 'm', 'Far chase: distance behind'),
+    farUp: p(3.6, 1, 10, 0.1, 'm', 'Far chase: height'),
+    farFov: p(55, 40, 95, 1, '°', 'Far chase: field of view'),
+    farSpring: p(4, 1, 20, 0.5, 'rad/s', 'Far chase: spring stiffness'),
+    chasePullPerKmh: p(0.02, 0, 0.1, 0.005, 'm per km/h', 'Chase: pull back with speed'),
+    chasePullMax: p(1.5, 0, 5, 0.1, 'm', 'Chase: most pull-back'),
+    chaseFovGain: p(6, 0, 20, 0.5, '°', 'Chase: extra field of view at full pull-back'),
+    // The point on the ground under the car's middle sits this far up the picture (0 = bottom edge, 0.5 = middle),
+    // so the car stays clear of the speed cluster.
+    chaseCarFromBottom: p(0.33, 0.1, 0.5, 0.01, '× height', 'Chase: car sits this far up the picture'),
+    // A head turn (Q, E, look-back) swings the chase camera round the car the other way, so it looks across the car
+    // toward the side being checked, with the car still in the lower middle of the picture: 1.3 x 105° = about 137°.
+    chaseLookSwing: p(1.3, 0, 2, 0.05, '×', 'Chase: camera swing per degree of head turn'),
+    chaseSwingEase: p(8, 1, 30, 0.5, '1/s', 'Chase: how quickly the swing follows the head'),
+    // Top-down: straight down, the car pointing up the picture. The mouse wheel zooms between the limits.
+    topHeight: p(30, 10, 80, 1, 'm', 'Top-down: starting height'),
+    topMinHeight: p(15, 5, 40, 1, 'm', 'Top-down: lowest zoom'),
+    topMaxHeight: p(60, 30, 150, 1, 'm', 'Top-down: highest zoom'),
+    topFov: p(50, 30, 90, 1, '°', 'Top-down: field of view'),
+    topLookShift: p(0.35, 0, 0.8, 0.05, '× height', 'Top-down: a head turn shifts the view that way by'),
+    // Pause screen: a free camera that orbits the car. Drag to turn it, mouse wheel to zoom; it turns slowly on its
+    // own when left alone.
+    orbitStartDist: p(8, 3, 25, 0.5, 'm', 'Orbit (pause): starting distance'),
+    orbitMinDist: p(3, 1.5, 10, 0.5, 'm', 'Orbit (pause): closest zoom'),
+    orbitMaxDist: p(25, 10, 60, 1, 'm', 'Orbit (pause): furthest zoom'),
+    orbitStartPitchDeg: p(18, 2, 80, 1, '°', 'Orbit (pause): starting height angle'),
+    orbitDegPerPx: p(0.3, 0.05, 1, 0.05, '°/px', 'Orbit (pause): turn per pixel dragged'),
+    orbitIdleS: p(3, 0.5, 20, 0.5, 's', 'Orbit (pause): start turning on its own after'),
+    orbitIdleSpinDeg: p(6, 0, 45, 1, '°/s', 'Orbit (pause): turning speed when left alone'),
+    orbitFov: p(55, 30, 90, 1, '°', 'Orbit (pause): field of view'),
+    // The pause card covers the left of the screen: the picture moves right so the car sits in the clear part.
+    orbitShift: p(0.18, 0, 0.4, 0.01, '× width', 'Orbit (pause): car this far right of the middle'),
   },
   render: {
     // --- lighting (R1). The sky image lights the scene; the sun adds direct light from the same direction.
@@ -224,18 +314,24 @@ export type VehicleTuning = Values<typeof TUNING_SPEC.vehicle>;
 export type InputTuning = Values<typeof TUNING_SPEC.input>;
 export type RenderTuning = Values<typeof TUNING_SPEC.render>;
 export type CarTuning = Values<typeof TUNING_SPEC.car>;
+export type DriverTuning = Values<typeof TUNING_SPEC.driver>;
+export type CameraTuning = Values<typeof TUNING_SPEC.camera>;
 export type QualityTuning = Values<typeof TUNING_SPEC.quality>;
 export interface Tuning {
   vehicle: VehicleTuning;
   input: InputTuning;
   render: RenderTuning;
   car: CarTuning;
+  driver: DriverTuning;
+  camera: CameraTuning;
   quality: QualityTuning;
 }
 
 export const TUNING_SECTIONS: { key: TuningSection; title: string }[] = [
   { key: 'vehicle', title: 'Vehicle' },
-  { key: 'input', title: 'Input' },
+  { key: 'input', title: 'Input and head turn' },
+  { key: 'driver', title: 'Driver checks (shoulder, mirrors)' },
+  { key: 'camera', title: 'Cameras' },
   { key: 'quality', title: 'Quality' },
   { key: 'render', title: 'Lighting, shadows and effects' },
   { key: 'car', title: 'Car look, cockpit and body lean' },

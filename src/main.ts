@@ -1,7 +1,8 @@
 import './ui/styles.css';
 import { CUSTOM, HIGH, applyPreset, matchingPreset, parsePreset, type PresetIndex } from './config/quality';
-import { MOUSE_STEER } from './config/tuning';
 import { BOOKMARK_SEED, findBookmark, type Bookmark } from './render/bookmarks';
+import type { Tuning } from './config/tuning';
+import { CAMERA_MODES, CAMERA_NAMES, type CameraMode } from './render/rig';
 import { View, type ViewOptions } from './render/view';
 import { saskatchewan } from './rules/packs/saskatchewan';
 import { FIXED_DT, MS_TO_KMH, NO_INPUT, createSim, endSim, setSignal, startSim, step, toggleGear, toggleLowBeam, type SimState } from './sim';
@@ -20,7 +21,7 @@ import { phase0World } from './world';
 declare global {
   interface Window {
     /** Read-only handle for the Playwright scripted drive. Not an API. */
-    __rts?: { readonly sim: SimState; readonly draw: { calls: number; triangles: number; mirrors: Record<string, number> }; readonly quality: Readonly<Record<string, number>>; readonly relayClicks: number; showCar(visible: boolean): void };
+    __rts?: { readonly sim: SimState; readonly draw: { calls: number; triangles: number; mirrors: Record<string, number> }; readonly quality: Readonly<Record<string, number>>; readonly relayClicks: number; readonly tuning: Readonly<Tuning>; showCar(visible: boolean): void; mouseLook(dx: number, dy: number): void; recentre(): void };
   }
 }
 
@@ -37,6 +38,36 @@ function pickSeed(): number {
   const fromUrl = Number(new URLSearchParams(window.location.search).get('seed'));
   if (Number.isInteger(fromUrl) && fromUrl > 0) return fromUrl;
   return (Date.now() % 100000) + 1;
+}
+
+/** Numbers from a comma-separated URL value, or undefined unless there are exactly `count` finite ones. */
+function numbers(value: string | null, count: number): number[] | undefined {
+  const list = value?.split(',').map(Number);
+  return list?.length === count && list.every(Number.isFinite) ? list : undefined;
+}
+
+/** Extras for looking closely at a bookmark (screenshots only; the game never uses them):
+    &view=bonnet picks a game camera, &head=-105 turns the driver's head (degrees, positive right),
+    &player=x,z,headingDeg moves the player's car, &prop=x,z,headingDeg[;x,z,headingDeg] parks traffic cars. */
+interface ShotExtras {
+  view?: CameraMode;
+  headDeg: number;
+  player?: { x: number; z: number; h: number };
+  props: { x: number; z: number; h: number }[];
+}
+function shotExtrasFromUrl(): ShotExtras {
+  const params = new URLSearchParams(window.location.search);
+  const view = params.get('view') as CameraMode | null;
+  const place = (v: string | null) => {
+    const n = numbers(v, 3);
+    return n ? { x: n[0]!, z: n[1]!, h: (n[2]! * Math.PI) / 180 } : undefined;
+  };
+  return {
+    view: view && CAMERA_MODES.includes(view) ? view : undefined,
+    headDeg: Number(params.get('head')) || 0,
+    player: place(params.get('player')),
+    props: (params.get('prop') ?? '').split(';').map(place).filter((p) => p !== undefined),
+  };
 }
 
 /** `?shot=3` shows a screenshot bookmark: a frozen, repeatable scene with no menu or HUD. */
@@ -77,11 +108,15 @@ async function boot(): Promise<void> {
   const urlPreset = parsePreset(new URLSearchParams(window.location.search).get('quality'));
   const forced: PresetIndex | undefined = urlPreset ?? (bookmarkFromUrl() ? HIGH : undefined);
   const ui: { debug?: DebugPanel } = {};
+  // The graphics preset can be picked on the start card and on the pause screen; both show the same value.
   const qualitySelect = byId<HTMLSelectElement>('quality');
+  const pauseQuality = byId<HTMLSelectElement>('pauseQuality');
+  pauseQuality.replaceChildren(...[...qualitySelect.options].map((o) => o.cloneNode(true)));
   let qualitySeen = '';
   const showQuality = (): void => {
     qualitySeen = JSON.stringify(tuning.quality);
     qualitySelect.value = String(tuning.quality.preset);
+    pauseQuality.value = qualitySelect.value;
     ui.debug?.refresh();
     ui.debug?.save();
   };
@@ -124,7 +159,31 @@ async function boot(): Promise<void> {
   startBtn.disabled = false;
 
   let sim = createSim({ seed: 1, world, rules, tuning });
-  let chase = false;
+  let camera: CameraMode = 'cockpit';
+  const setCamera = (mode: CameraMode): void => {
+    camera = mode;
+    hud.showView(CAMERA_NAMES[mode]);
+    hud.setCompact(mode === 'bonnet' || mode === 'chaseNear' || mode === 'chaseFar' || mode === 'topDown');
+  };
+
+  // Pause: the sim stops, the HUD hides, and the orbit camera takes over until Resume, P or gamepad Start.
+  let paused = false;
+  const pauseCard = byId('pauseCard');
+  const setPaused = (on: boolean): void => {
+    if (on === paused || (on && sim.phase !== 'driving')) return;
+    paused = on;
+    input.clear();          // no key stays held across the pause
+    pauseCard.hidden = !on;
+    hud.setVisible(!on);
+    touchPad.hidden = on || !touchUI;
+    if (on) {
+      releaseMouse();
+      byId<HTMLButtonElement>('resumeBtn').focus();
+    } else {
+      canvas.focus();
+    }
+  };
+  byId('pauseKeys').replaceChildren(...[...byId('startKeys').children].map((row) => row.cloneNode(true)));
   const hud = new Hud();
   const touchUI = window.matchMedia('(pointer: coarse)').matches;
   const touchPad = byId('touch');
@@ -137,14 +196,13 @@ async function boot(): Promise<void> {
   const mouseMode = byId<HTMLSelectElement>('mouseMode');
   const syncMouseMode = (): void => {
     mouseMode.value = String(tuning.input.mouseMode);
-    if (tuning.input.mouseMode !== MOUSE_STEER) releaseMouse();
   };
   const panel = new DebugPanel(stage, tuning, () => { syncMouseMode(); qualityEdited(); }, view.gpuName());
   panel.onBenchmark = () => qualityControl.startBenchmark();
   ui.debug = panel;
   showQuality();
-  qualitySelect.addEventListener('change', () => {
-    tuning.quality.preset = Number(qualitySelect.value);
+  for (const select of [qualitySelect, pauseQuality]) select.addEventListener('change', () => {
+    tuning.quality.preset = Number(select.value);
     qualityEdited();
   });
   mouseMode.addEventListener('change', () => {
@@ -161,19 +219,23 @@ async function boot(): Promise<void> {
     canvas,
     touchPad,
     tuning: tuning.input,
-    isDriving: () => sim.phase === 'driving',
+    isDriving: () => sim.phase === 'driving' && !paused,
     onAction: (action: Action) => {
       if (action === 'signalLeft') setSignal(sim, -1);
       else if (action === 'signalRight') setSignal(sim, 1);
       else if (action === 'toggleGear') toggleGear(sim);
       else if (action === 'toggleLowBeam') toggleLowBeam(sim);
-      else if (action === 'toggleCamera') chase = !chase;
+      else if (action === 'pause') setPaused(!paused);
+      else if (paused && action !== 'restart' && action !== 'toggleDebug') return;
+      else if (action === 'toggleCamera') setCamera(CAMERA_MODES[(CAMERA_MODES.indexOf(camera) + 1) % CAMERA_MODES.length] ?? 'cockpit');
+      else if (action.startsWith('view')) setCamera(CAMERA_MODES[Number(action.slice(4)) - 1] ?? camera);
       else if (action === 'toggleDebug') panel.toggle();
       else if (action === 'restart' && sim.phase !== 'ready') begin();
     },
   });
 
   function begin(): void {
+    setPaused(false);
     input.clear();
     relay.reset();
     view.reset();
@@ -187,6 +249,7 @@ async function boot(): Promise<void> {
   }
 
   function finish(): void {
+    setPaused(false);
     hud.hide();
     touchPad.hidden = true;
     releaseMouse();
@@ -201,6 +264,27 @@ async function boot(): Promise<void> {
     finish();
   });
 
+  // The mouse wheel zooms the top-down view.
+  canvas.addEventListener('wheel', (e) => {
+    if (paused) {
+      e.preventDefault();
+      view.orbitZoom(Math.sign(e.deltaY));
+      return;
+    }
+    if (camera !== 'topDown' || sim.phase !== 'driving') return;
+    e.preventDefault();
+    view.zoom(Math.sign(e.deltaY));
+  }, { passive: false });
+
+  // Paused: drag the view to turn the orbit camera round the car.
+  canvas.addEventListener('pointerdown', (e) => {
+    if (paused) canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (paused && e.buttons !== 0) view.orbitDrag(e.movementX, e.movementY);
+  });
+  byId('resumeBtn').addEventListener('click', () => setPaused(false));
+
   const resize = (): void => view.resize(stage.clientWidth || 800, stage.clientHeight || 500);
   window.addEventListener('resize', resize);
   new ResizeObserver(resize).observe(stage);
@@ -208,7 +292,7 @@ async function boot(): Promise<void> {
 
   // Development only: lets a debugging script reach the renderer and scene from the browser console.
   if (import.meta.env.DEV) (window as unknown as { __view: unknown }).__view = view;
-  window.__rts = { get sim() { return sim; }, get draw() { return view.stats(); }, quality: tuning.quality, get relayClicks() { return relay.clicks; }, showCar: (visible) => view.showPlayer(visible) };
+  window.__rts = { get sim() { return sim; }, get draw() { return view.stats(); }, quality: tuning.quality, get relayClicks() { return relay.clicks; }, showCar: (visible) => view.showPlayer(visible), tuning, mouseLook: (dx, dy) => input.mouseLook(dx, dy), recentre: () => input.recentre() };
 
   const bookmark = bookmarkFromUrl();
   if (bookmark) {
@@ -219,16 +303,19 @@ async function boot(): Promise<void> {
   /** Build a bookmark's frozen scene and keep drawing it. Sets data-shot="ready" on <body> once drawn. */
   function showBookmark(b: Bookmark): void {
     byId('startCard').hidden = true;
-    const hold = { ...NO_INPUT, brake: 1 };
+    const extras = shotExtrasFromUrl();
+    const hold = { ...NO_INPUT, brake: 1, headYaw: (extras.headDeg * Math.PI) / 180 };
     sim = createSim({ seed: BOOKMARK_SEED, world, rules, tuning });
     startSim(sim);
     for (let i = 0; i < b.preRollTicks; i++) step(sim, hold, FIXED_DT);
-    Object.assign(sim.car, { x: b.car.x, z: b.car.z, h: b.car.h, v: 0, vy: 0, r: 0 });
+    const at = extras.player ?? b.car;
+    Object.assign(sim.car, { x: at.x, z: at.z, h: at.h, v: 0, vy: 0, r: 0 });
+    for (const prop of extras.props) view.addProp(prop.x, prop.z, prop.h);
     for (let i = 0; i < b.settleTicks; i++) step(sim, hold, FIXED_DT);
 
-    const options: ViewOptions = typeof b.camera === 'string'
-      ? { chase: b.camera === 'chase' }
-      : { chase: false, fixed: b.camera };
+    const options: ViewOptions = extras.view ? { camera: extras.view }
+      : typeof b.camera === 'string' ? { camera: b.camera }
+      : { camera: 'cockpit', fixed: b.camera };
     let frames = 0;
     let previous = performance.now();
     const draw = (now: number): void => {
@@ -248,7 +335,10 @@ async function boot(): Promise<void> {
     const frameMs = now - last;
     const dt = Math.min(0.1, frameMs / 1000);
     last = now;
-    if (sim.phase === 'driving') {
+    if (paused) {
+      input.pollPad();
+    } else if (sim.phase === 'driving') {
+      input.updateHead(dt);
       acc += dt;
       let n = 0;
       while (acc >= FIXED_DT && n < MAX_STEPS_PER_FRAME) {
@@ -261,7 +351,7 @@ async function boot(): Promise<void> {
       if (sim.phase !== 'driving') finish();
     }
     hud.update(sim);
-    view.draw(sim, { chase }, dt);
+    view.draw(sim, paused ? { camera: 'orbit' } : { camera, head: input.headNow }, dt);
     qualityControl.frame(frameMs);
     panel.frame(now, frameMs, sim, input.telemetry, view.stats());
     requestAnimationFrame(frame);

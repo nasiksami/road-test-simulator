@@ -1,6 +1,6 @@
 import { pedRelevant } from '../src/rules/detectors/pedestrian';
 import { saskatchewan } from '../src/rules/packs/saskatchewan';
-import { createSim, setSignal, startSim, step, toggleGear, FIXED_DT, type Input, type SimState } from '../src/sim';
+import { createSim, setSignal, startSim, step, toggleGear, FIXED_DT, NO_INPUT, type Input, type SimState } from '../src/sim';
 import { phase0World } from '../src/world';
 
 /* The three scripted drivers from reference/sim.test-drives.js.
@@ -10,6 +10,8 @@ import { phase0World } from '../src/world';
 export type DriverMode = 'careful' | 'rolling' | 'flatOut';
 
 const MAX_TICKS = 60 * 400;
+/** How far the careful driver turns their head for a shoulder check: 105°, as the Q and E keys do. */
+const SHOULDER_TURN = (105 * Math.PI) / 180;
 const clampSteer = (v: number): number => Math.max(-1, Math.min(1, v));
 
 /** Records every input so a drive can be replayed. */
@@ -18,20 +20,29 @@ export interface DriveResult {
   inputs: Input[];
   /** Tick numbers at which the gear key was pressed (before that tick's step). */
   gearPresses: number[];
+  /** Signal key presses by tick number (before that tick's step). */
+  signals: Record<number, -1 | 1>;
+}
+
+export interface DriveOptions {
+  /** False: the careful driver does everything else right but never turns their head. Default true. */
+  turnsHead?: boolean;
 }
 
 /** Leave Park the way a player does: hold the brake for a tick, then press the gear key. */
 export function selectDrive(s: SimState): void {
-  step(s, { throttle: 0, brake: 1, steer: 0, lookL: false, lookR: false }, FIXED_DT);
+  step(s, { ...NO_INPUT, brake: 1 }, FIXED_DT);
   if (!toggleGear(s)) throw new Error('could not leave Park');
 }
 
-export function runDrive(seed: number, mode: DriverMode): DriveResult {
+export function runDrive(seed: number, mode: DriverMode, { turnsHead = true }: DriveOptions = {}): DriveResult {
   const s = createSim({ seed, world: phase0World, rules: saskatchewan });
   const W = s.world;
   startSim(s);
   const inputs: Input[] = [];
   const gearPresses: number[] = [];
+  const signals: Record<number, -1 | 1> = {};
+  const turn = turnsHead ? SHOULDER_TURN : 0;
   let waited = 0;
   let go = false;
 
@@ -39,7 +50,12 @@ export function runDrive(seed: number, mode: DriverMode): DriveResult {
     const c = s.car;
     const kmh = Math.abs(c.v) * 3.6;
     const fz = c.z - 2.2 * Math.cos(c.h);
-    const inp: Input = { throttle: 0, brake: 0, steer: 0, lookL: false, lookR: false };
+    const inp: Input = { ...NO_INPUT };
+    const signal = (dir: -1 | 1): void => {
+      if (s.signal === dir) return;
+      setSignal(s, dir);
+      signals[i] = dir;
+    };
 
     // Every driver starts in Park: hold the brake, then press the gear key once the pedal is down.
     if (c.park && s.brake > 0 && toggleGear(s)) gearPresses.push(i);
@@ -47,8 +63,8 @@ export function runDrive(seed: number, mode: DriverMode): DriveResult {
     if (c.park) {
       inp.brake = 1;
       if (mode === 'careful') {
-        if (s.signal !== -1) setSignal(s, -1);
-        inp.lookL = true;
+        signal(-1);
+        inp.headYaw = -turn;
       }
     } else if (mode === 'flatOut') {
       inp.throttle = 1;
@@ -65,8 +81,8 @@ export function runDrive(seed: number, mode: DriverMode): DriveResult {
       inp.steer = clampSteer((1.75 - c.x) * 0.25 - c.h * 2);
     } else if (s.t < 1.0) {
       // Careful driver: signal left and shoulder check for a second before moving.
-      if (s.signal !== -1) setSignal(s, -1);
-      inp.lookL = true;
+      signal(-1);
+      inp.headYaw = -turn;
       inp.brake = 1;
     } else {
       let target = 45;
@@ -92,8 +108,8 @@ export function runDrive(seed: number, mode: DriverMode): DriveResult {
         target = 30;
       }
       if (c.z < W.schoolZone.endZ - 2) {
-        if (s.signal !== 1) setSignal(s, 1);
-        inp.lookR = c.z > -120;
+        signal(1);
+        inp.headYaw = c.z > -120 ? turn : 0;
         laneX = 2.45;
         const d = c.z - (-136);
         target = Math.max(0, Math.min(30, Math.sqrt(2 * 2 * Math.max(d, 0)) * 3.6));
@@ -108,5 +124,5 @@ export function runDrive(seed: number, mode: DriverMode): DriveResult {
     inputs.push(inp);
     step(s, inp, FIXED_DT);
   }
-  return { sim: s, inputs, gearPresses };
+  return { sim: s, inputs, gearPresses, signals };
 }
