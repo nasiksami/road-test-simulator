@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-02 (R2 stage (a) built on branch `r2-car`: the real car's exterior. Waiting for the user to judge it.)
+Last updated: 2026-12-02 (R2 stage (a) accepted. Interior comparison of the two candidate cars done; waiting for the user to choose the car before stage (b).)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -11,7 +11,7 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | M0 Scaffold | Vite, TypeScript, Vitest, Playwright, rule logic, score sheet | Done. Confirmed by the user, merged. |
 | M1 stage A | Dynamic vehicle model, eased keyboard / mouse / gamepad input, F1 tuning panel | Built and merged. **No playtest notes received yet.** |
 | R1 Rendering foundation | PBR pipeline, HDRI sky, cascaded shadows, post-processing, quality presets, asset pipeline, five camera bookmarks | Done. Accepted by the user and merged. **Frame rate on the reference machine still not reported.** |
-| R2 The car | Real car model, wheels, interior, lights, three mirrors | **In progress.** Branch `r2-car`. Stage (a) exterior built, waiting for the user's verdict. Stages (b) interior, (c) lights, (d) mirrors not started. |
+| R2 The car | Real car model, wheels, interior, lights, three mirrors | **In progress.** Branch `r2-car`. Stage (a) exterior accepted by the user. **Waiting for the user to choose the car (Kiri '86 or Generic Sedan) before stage (b).** Stages (b) interior, (c) lights, (d) mirrors not started. |
 | R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | Not started |
 | R4 Sound | Engine loops by rpm and load, tyres, wind, indicator, horn, ambience | Not started |
 | R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | Not started |
@@ -19,7 +19,7 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | R7 Atmosphere | Time of day, night, rain, snow, grip by conditions | Not started |
 | Later | Rules and score sheet v2 with replay, Saskatoon slice from OpenStreetMap, parking | Not started |
 
-R2 is built in four stages with a stop after each. Do not start stage (b) until the user has judged stage (a).
+R2 is built in four stages with a stop after each. Do not start stage (b) until the user has chosen the car.
 
 ## R1: what was built
 - **Stage 1, bookmarks.** Five fixed camera bookmarks in `src/render/bookmarks.ts` (`?shot=1` to `?shot=5`).
@@ -87,7 +87,56 @@ Still short of the quality bar in `docs/SPEC.md`, plainly:
 - I cannot see temporal problems in still pictures: shadow shimmer while driving, cascade seams, texture crawl.
   The user has to look for those.
 
-## R2 stage (a): exterior (2026-12-02, waiting for the user's verdict)
+## R2: interior comparison, Kiri '86 against Generic Sedan (2026-12-02, waiting for the user's choice)
+Shots in `docs/shots/r2-interior-compare/`: each car straight from its download, same lights (sun, sky, and two fill
+lamps inside the cabin), same rule for the driver's eye (0.55 m behind and 0.29 m above the middle of the steering
+wheel). Views: `driver`, `passenger` (across the dashboard), `right` (glance at the right pillar and mirror),
+`binnacle`, `wheel`, `front`, `rear`. The Kiri is shown twice because its trim texture is close to black:
+as downloaded, and with the trim made four times lighter (`kiri-trim-lightened-*`), which is what stage (b) would do.
+The tool is `scripts/interior-compare/` (a page on the dev server plus `shoot.mjs`); it is not part of the game.
+
+| | Kiri '86 (in the game now) | Generic Sedan |
+| --- | --- | --- |
+| Dashboard | Flat slab, three vents, plain glovebox panel. Reads as a 1980s car, low detail. | Moulded modern dashboard with a centre stack, knobs, console and door cards. More shape everywhere. |
+| Steering wheel | 12-sided rim, plain hub, 220 triangles. | Rounder rim, spokes with buttons, plain hub (no logo), 662 triangles. |
+| Place for dials | One wide flat panel behind the wheel, about 0.42 m across, blank. Easy to put two generated dials in, and the rim does not hide it. | A proper hooded binnacle, but small. Its dials are a 95 x 30 pixel smear in the texture, so they would be replaced by generated dials either way. |
+| Pillars | Thin. The most glass of the two. | Thick, raked windscreen pillar that hides a wide diagonal to the front left. True to a modern car. |
+| Mirrors | Rear-view mirror and both door mirrors modelled, where a driver expects them. | Both door mirrors. **No rear-view mirror**: one would be made here. |
+| Trim | Texture near black; needs lightening in the material. | Mid grey with a blotchy normal map; reads as clay in these shots and needs its own material work. |
+| Gearbox | **Manual: gear stick and three pedals.** The sim is an automatic. | Console shifter; pedals not visible from the seat. |
+| Things that cannot ship | Badge sheet and plates (already removed). | Centre screen shows a grid of phone-style app icons that imitate real apps: must be blanked or redrawn. Tyre sidewall has small marks to check. Outside: no badges. |
+| Triangles | 20,314 (cabin 3,400) | 113,191 (cabin 7,000; wipers alone 14,000; engine, springs and suspension could be dropped) |
+| Meshes and draw calls | 10 meshes, 26 draw calls on High, measured | 23 materials, 85 draw calls as downloaded. **Estimate, not measured:** 14 to 20 meshes and 35 to 50 draw calls after merging. |
+| Size | 4.32 x 1.76 m; the sim's car is 4.4 x 1.8 m | 4.98 x 1.94 m: scale it to 0.9 or change the sim's car size |
+| Other work | None: stage (a) is done on it. | Front wheels are posed steered in the file; paint is a texture, not a colour; about one more session to redo stage (a). |
+
+**Recommendation: Generic Sedan** for the player's car, with the Kiri '86 kept for traffic (R6). Reasons: the driver's
+view is what the player looks at most, and the sedan's cabin and exterior are a clear step up; it is a modern automatic,
+which is what the sim models and what a learner drives. What it costs: roughly a session redoing stage (a), a tighter
+draw budget, a rear-view mirror and a blank screen to make, and a decision on size. The Kiri is the safe choice:
+cheaper, better visibility, all three mirrors, already in. **Nothing is built on either choice until the user picks.**
+
+## R2 stage (a): exterior (2026-12-02, accepted by the user; follow-up fixes below)
+### Follow-up fixes after acceptance
+- **Brake calipers: nothing to fix, my earlier note was wrong.** The Kiri's wheel mesh is rim, tyre, hub and four nuts,
+  all of which should turn. A caliper exists only as an unused picture in the wheel texture
+  (`docs/shots/r2-interior-compare/kiri-wheel.png`). The Generic Sedan does have separate calipers and discs.
+- **Draw calls for the car alone on High: 38 before, 26 after** (30 to 24 from the driver's seat). Measured by drawing
+  the same frame with and without the car; `npm run shots` now prints it for every bookmark.
+  - The four lamp meshes are one mesh, and the two rear wheels are one mesh turning about the middle of the axle:
+    14 meshes down to 10, which is 38 to 30 because each mesh is drawn in more than one pass.
+  - The painted panels no longer cast a shadow of their own; the underbody shell under them already casts the whole
+    silhouette. 30 to 26. No visible change to the shadow in the shots.
+  - Stage (c) will light lamps one by one inside the single lamp mesh, not by splitting it again.
+- **Bug found and fixed: from the driver's seat the road was drawn as grass.** The ground sheet was two triangles
+  4 km across, and from the new, lower eye point its depth was not exact enough to stay under the asphalt. The
+  stage (a) "after" shot for bookmark 1 showed it and I reported the road view as fine: that was wrong. The ground
+  near the roads is now cut into 20 m tiles and pushed back in depth. Seen in headless software rendering; whether it
+  ever showed on the user's GPU is unknown. `docs/shots/r2a/*-after.png` were retaken.
+
+Scene totals on High after the fixes: 199 to 263 draw calls across the five bookmarks (was 207 to 275).
+
+### As first built
 **Model: Kiri '86 by Daniel Zhabotinsky, CC BY 4.0.** The user downloaded four candidates; all four licences were
 checked against Sketchfab's record and the `license.txt` in each download and are recorded in `ASSETS.md`.
 `kiri_86/` and `kiri-86/` are the same download twice; `kiri_86/` is used.
@@ -146,7 +195,7 @@ Short of the quality bar, plainly:
   Stage (c).
 - **No number plate**, front or rear, and a blank recess where the rear one was.
 - **The wheels do not cast their own shadow**, so from low angles the gap under the sills is lit a little too evenly.
-- **Brake calipers are part of the wheel mesh and spin with it.** Not visible at a glance; wrong if you look.
+- ~~Brake calipers spin with the wheels.~~ Wrong: the model has no calipers (see the follow-up fixes above).
 - **It is a 1986 car at 20k triangles.** Wheel arches and the grille are angular up close.
 - I cannot judge motion from stills: wheel spin direction and speed, steering angle against the road, how the body
   lean feels, or whether glass sorting flickers when the camera moves. The user has to look.
@@ -247,8 +296,8 @@ calls blank. Headless e2e readings are software rendering and mean nothing (5 to
 None open. See `docs/BLOCKERS.md`.
 
 ## What the user needs to do
-0. **Judge R2 stage (a)** (list in the session summary): drive in the chase view (V), watch the wheels and the body,
-   try the paint and glass sliders in the F1 panel's new car section. Paste "Copy values" if you change any.
+0. **Choose the player's car**: Kiri '86 or Generic Sedan. Look at `docs/shots/r2-interior-compare/` and the table in
+   the comparison section above. If the sedan: also say whether to scale it to 0.9 or change the sim's car size.
 1. Run `npm run dev`, press F1. Report the GPU line, and the fps and draw calls while driving on High.
 2. Press **Benchmark** (car stopped, window at the size you play at) and paste the three lines it prints.
 3. Judge R1 against the list in the session summary: brightness and contrast now that shadows and textures are in,
@@ -256,7 +305,7 @@ None open. See `docs/BLOCKERS.md`.
 4. Still useful: M1 stage A driving-feel notes, especially keyboard steering.
 
 ## Open inputs needed from the user
-- R2 stage (a) verdict, then the go-ahead for stage (b) (interior).
+- The choice of car, then the go-ahead for stage (b) (interior).
 - Frame rates on the reference machine (F1 panel and Benchmark), now with the real car.
 - M1 stage A playtest notes and tuning values.
 - A real SGI Class 5 score sheet (error categories, point values, automatic fails).

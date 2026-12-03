@@ -143,6 +143,11 @@ export class View {
     return { calls, triangles };
   }
 
+  /** Show or hide the player's car. For measuring what the car costs to draw; the game never hides it. */
+  showPlayer(visible: boolean): void {
+    this.player.group.visible = visible;
+  }
+
   resize(width: number, height: number): void {
     this.width = width;
     this.height = height;

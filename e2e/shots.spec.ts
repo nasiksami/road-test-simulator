@@ -25,10 +25,15 @@ for (const bookmark of BOOKMARKS) {
     await expect(page.locator('#loadError')).toBeHidden();
     // Bookmarks are always photographed on the High preset, and High has a draw-call budget (CLAUDE.md).
     const frame = await page.evaluate(() => ({ preset: window.__rts!.quality.preset, ...window.__rts!.draw }));
-    console.log(`bookmark ${bookmark.id}: ${frame.calls} draw calls, ${frame.triangles} triangles`);
     expect(frame.preset).toBe(2);
     expect(frame.calls).toBeLessThan(300);
     await page.screenshot({ path: target(bookmark.name) });
+    // What the player's car alone costs: the same frame drawn again without it.
+    await page.evaluate(() => window.__rts!.showCar(false));
+    await page.waitForTimeout(1500);
+    const without = await page.evaluate(() => window.__rts!.draw);
+    console.log(`bookmark ${bookmark.id}: ${frame.calls} draw calls, ${frame.triangles} triangles; ` +
+      `the player's car is ${frame.calls - without.calls} calls and ${frame.triangles - without.triangles} triangles of that`);
     expect(problems, problems.join('\n')).toEqual([]);
   });
 }

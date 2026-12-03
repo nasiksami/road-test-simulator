@@ -3,7 +3,8 @@ import type { CarTuning } from '../config/tuning';
 import type { Car } from '../sim/types';
 
 /* The player's car, built from the model that `npm run assets` writes as named parts
-   (scripts/assets.config.mjs lists them): body, glass, interior, steering_wheel, lamp_*, wheel_fl/fr/rl/rr.
+   (scripts/assets.config.mjs lists them): body, glass, interior, steering_wheel, lamps, wheel_fl, wheel_fr, wheel_rear.
+   Parts that never move apart share a mesh, because every mesh is a draw call in every pass.
    The model faces -z with its origin on the ground under the middle of the car.
 
    This class only reads the sim's car: it turns and spins the wheels, leans the body, and sets paint and glass
@@ -12,9 +13,10 @@ import type { Car } from '../sim/types';
 const DEG = Math.PI / 180;
 /** Height the body leans about (m). Roughly axle height: the tyres stay planted while the body moves. */
 const LEAN_HEIGHT = 0.3;
-/** Materials that cast no shadow of their own: they sit inside, flush against or tucked under the body, which
-    does. Every shadow caster is drawn again for each shadow cascade, so this keeps the car inside the draw budget. */
-const NO_SHADOW = new Set(['glass', 'lamp_glass', 'lamps', 'interior', 'tyre']);
+/** Materials that cast no shadow of their own. The one caster is the underbody: an inner shell that follows the
+    whole body, roof and pillars included, so the painted panels lying on it add nothing to the shadow. Every
+    caster is drawn again for each shadow cascade, so one caster instead of two saves four draw calls. */
+const NO_SHADOW = new Set(['paint', 'glass', 'lamp_glass', 'lamps', 'interior', 'tyre']);
 const GLASS_TINT = 0x0d1417;
 
 interface Wheel {
@@ -56,7 +58,8 @@ export class PlayerCar {
 
     for (const part of [...model.children]) {
       if (part.name.startsWith('wheel_')) {
-        // The part's origin is the wheel's centre. Front wheels get an extra turning joint above the spin.
+        // The part's origin is on the axle line. Front wheels get an extra turning joint above the spin.
+        // The rear pair is one part turning about the middle of its axle.
         const front = part.name === 'wheel_fl' || part.name === 'wheel_fr';
         const mount = new THREE.Group();
         mount.position.copy(part.position);
@@ -84,7 +87,7 @@ export class PlayerCar {
       this.glass.roughness = 0.05;
       this.glass.metalness = 0;
     }
-    if (this.wheels.length !== 4) console.warn(`Car model has ${this.wheels.length} wheels, expected 4`);
+    if (this.wheels.length !== 3) console.warn(`Car model has ${this.wheels.length} wheel parts, expected 3 (two front, one rear pair)`);
   }
 
   /** Follow the sim's car. `simTime` drives wheel spin, so a paused or frozen sim does not spin the wheels.

@@ -19,7 +19,7 @@ import { phase0World } from './world';
 declare global {
   interface Window {
     /** Read-only handle for the Playwright scripted drive. Not an API. */
-    __rts?: { readonly sim: SimState; readonly draw: { calls: number; triangles: number }; readonly quality: Readonly<Record<string, number>> };
+    __rts?: { readonly sim: SimState; readonly draw: { calls: number; triangles: number }; readonly quality: Readonly<Record<string, number>>; showCar(visible: boolean): void };
   }
 }
 
@@ -192,7 +192,7 @@ async function boot(): Promise<void> {
   new ResizeObserver(resize).observe(stage);
   resize();
 
-  window.__rts = { get sim() { return sim; }, get draw() { return view.stats(); }, quality: tuning.quality };
+  window.__rts = { get sim() { return sim; }, get draw() { return view.stats(); }, quality: tuning.quality, showCar: (visible) => view.showPlayer(visible) };
 
   const bookmark = bookmarkFromUrl();
   if (bookmark) {

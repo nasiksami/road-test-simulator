@@ -73,14 +73,12 @@ export const MODELS = {
       glass: { nodes: ['Windshield', 'Rear_window', 'Body_Glass', 'Glass_Driver', 'Glass_Passenger'], material: 'glass' },
       interior: { nodes: ['Interior'] },
       steering_wheel: { nodes: ['Steering_Wheel'], pivot: true },
-      lamp_head: { nodes: ['Headlights'] },
-      lamp_signal: { nodes: ['Blinkers'] },
-      lamp_reverse: { nodes: ['Reverse'] },
-      lamp_brake: { nodes: ['Brakelights001'] },
+      // One mesh for every lamp: each separate mesh is a draw call in every pass.
+      lamps: { nodes: ['Headlights', 'Blinkers', 'Reverse', 'Brakelights001'] },
       wheel_fl: { nodes: ['Wheel_FL'], pivot: true },
       wheel_fr: { nodes: ['Wheel_FR'], pivot: true },
-      wheel_rl: { nodes: ['Wheel_RL'], pivot: true },
-      wheel_rr: { nodes: ['Wheel_RR'], pivot: true },
+      // The rear wheels share an axle and never steer, so they are one mesh turning about the axle's middle.
+      wheel_rear: { nodes: ['Wheel_RL', 'Wheel_RR'], pivot: true },
     },
     materials: {
       kiri86_Bodymat: 'paint',
