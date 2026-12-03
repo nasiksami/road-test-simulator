@@ -128,7 +128,32 @@ describe('cross-section along a plain stretch of curb', () => {
 });
 
 describe('driveways', () => {
-  const lot = () => W.lots.find((l) => l.faces === 'west' && l.driveway && l.z0 > 0)!;
+  const lot = () => W.lots.find((l) => l.faces === 'west' && l.driveway && l.z0 > 0 && l.garage === 'front')!;
+
+  it('run on to a detached garage at the back of the lot, and no further', () => {
+    const l = W.lots.find((o) => o.faces === 'west' && o.garage === 'drive' && o.garageRect && o.z0 > 0)!;
+    const g = l.garageRect!, d = l.driveway!;
+    const z = (d.from + d.to) / 2 + 0.111;
+    expect(only(P + W.lotPlan.setback + 3.1, z)).toMatchObject({ surface: 'concrete', y: C.height });
+    expect(only(g.x0 - 0.3, z)).toMatchObject({ surface: 'concrete', y: C.height });
+    // Beside the driveway, the yard is still grass.
+    expect(only(P + W.lotPlan.setback + 3.1, d.from - 0.6)).toMatchObject({ surface: 'grass' });
+    // The garage stands on the lot, lined up with the driveway.
+    expect(g.z0).toBeLessThanOrEqual(d.from + 1e-6);
+    expect(g.z1).toBeGreaterThanOrEqual(d.to - 1e-6);
+    expect(g.z0).toBeGreaterThanOrEqual(l.z0);
+    expect(g.z1).toBeLessThanOrEqual(l.z1);
+  });
+
+  it('give a lane garage a concrete apron from the lane to its door', () => {
+    const l = W.lots.find((o) => o.garage === 'lane' && o.garageRect)!;
+    const g = l.garageRect!;
+    const z = (g.z0 + g.z1) / 2 + 0.07;
+    // East-side lots back onto the lane at x1: the apron fills the gap between the garage and the lane.
+    expect(l.faces).toBe('west');
+    expect(only((g.x1 + l.x1) / 2, z)).toMatchObject({ surface: 'concrete', y: C.height });
+    expect(only(l.x1 - 0.05, g.z0 - 0.4)).toMatchObject({ surface: 'grass' });
+  });
 
   it('drop the curb, pave the boulevard and run into the lot to the setback', () => {
     const d = lot().driveway!;

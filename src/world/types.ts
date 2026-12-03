@@ -48,6 +48,9 @@ export interface Lot extends Rect {
   seed: number;
   /** Where the driveway meets the street: a range of z (lots facing east or west) or x (facing north or south). */
   driveway: { from: number; to: number } | null;
+  /** A detached garage's footprint ('drive': at the back of the driveway, door to the street; 'lane': at the back
+      of the lot, door to the lane). Null for attached garages and lots without one. */
+  garageRect: Rect | null;
 }
 
 export type CentreLine = 'none' | 'dashedYellow' | 'solidYellow';
@@ -86,6 +89,8 @@ export interface LotPlan {
   backLanes: Array<'east' | 'west'>;
   backLaneWidth: number;
   schoolSide: 'east' | 'west';
+  /** Detached garages: footprints (along the frontage x into the lot, m) and the gap to the back of the lot. */
+  garage: { single: [number, number]; double: [number, number]; backGap: number; laneGap: number; sideGap: number };
   driveway: {
     single: number;
     double: number;

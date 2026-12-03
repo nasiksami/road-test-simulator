@@ -16,6 +16,8 @@ export interface Manifest {
   textures: Record<string, { tileMetres: number; files: TextureFile[] }>;
   /** `size` is the texture size inside the file; models without textures have one file and no size. */
   models: (FileEntry & { name: string; size?: number })[];
+  /** The houses' wall and roof textures: one texture array per map, a layer per material (R5 stage (b)). */
+  houseTextures: { layers: HouseLayer[]; files: TextureFile[] };
   libs: FileEntry[];
 }
 
@@ -24,6 +26,21 @@ export interface HdriInfo {
   sun: { direction: [number, number, number]; elevationDeg: number };
   /** Linear RGB of the sky just above the horizon. */
   horizon: [number, number, number];
+}
+
+export interface HouseLayer {
+  name: string;
+  /** Metres of wall or roof one copy of the texture covers. */
+  tileMetres: number;
+  /** Average brightness of the colour image (linear), which the house colours are divided by. */
+  level: number;
+}
+
+export interface HouseTextures {
+  color: THREE.Texture;
+  normal: THREE.Texture;
+  orm: THREE.Texture;
+  layers: HouseLayer[];
 }
 
 export interface TextureSet {
@@ -134,6 +151,36 @@ export class Assets {
     };
     const [color, normal, orm] = await Promise.all([load('color'), load('normal'), load('orm')]);
     return { color, normal, orm, tileMetres: this.list.textures[name]?.tileMetres ?? 2 };
+  }
+
+  /** The house texture arrays for a texture size index (0 = Low): the largest size built that is not over the
+      preset's own texture size. */
+  async houseTextures(sizeIndex: number, onProgress: (fraction: number) => void = () => {}): Promise<HouseTextures> {
+    const set = this.list.houseTextures;
+    const sizes = [...new Set(set.files.map((f) => f.size))].sort((a, b) => a - b);
+    const wanted = this.list.textureSizes[sizeIndex] ?? sizes[sizes.length - 1]!;
+    const size = [...sizes].reverse().find((s) => s <= wanted) ?? sizes[0]!;
+    const progress = new Progress(onProgress);
+    const load = async (map: TextureFile['map']): Promise<THREE.Texture> => {
+      const entry = set.files.find((f) => f.map === map && f.size === size);
+      if (!entry) throw new Error(`House textures have no ${map} map at ${size} px`);
+      const report = progress.item(entry.bytes);
+      const texture = await this.ktx2.loadAsync(assetUrl(entry.file), track(report));
+      texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+      texture.anisotropy = Math.min(sizeIndex === 0 ? 2 : 8, this.maxAnisotropy);
+      report(1);
+      return texture;
+    };
+    const [color, normal, orm] = await Promise.all([load('color'), load('normal'), load('orm')]);
+    return { color, normal, orm, layers: set.layers };
+  }
+
+  houseTextureBytes(sizeIndex: number): number {
+    const set = this.list.houseTextures;
+    const sizes = [...new Set(set.files.map((f) => f.size))].sort((a, b) => a - b);
+    const wanted = this.list.textureSizes[sizeIndex] ?? sizes[sizes.length - 1]!;
+    const size = [...sizes].reverse().find((s) => s <= wanted) ?? sizes[0]!;
+    return set.files.filter((f) => f.size === size).reduce((sum, f) => sum + f.bytes, 0);
   }
 
   private modelEntry(name: string, textureSize?: number): Manifest['models'][number] | undefined {

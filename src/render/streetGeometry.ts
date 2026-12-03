@@ -355,44 +355,64 @@ function blockTile(world: World, target: Builder, rect: Rect, y: number): void {
   if (poly.length >= 3) target.polygon(poly.map(([x, z]) => [sx * x, y, sz * z] as Vec3));
 }
 
-/** A lot's yard, with its driveway as concrete from the property line to the front of the house. */
+/** Concrete on a lot, as world rectangles: the driveway from the property line to the house (or, for a detached
+    garage at its back, on to the garage), and for a lane garage an apron from the lane to the garage door. */
+export function lotPads(world: World, lot: Lot): Rect[] {
+  const P = world.road.halfWidth + propertyOffset(world);
+  const pads: Rect[] = [];
+  const alongZ = lot.faces === 'west' || lot.faces === 'east';
+  const inward = lot.faces === 'west' || lot.faces === 'north' ? 1 : -1;
+  // A band reaching i0 to i1 metres into the lot from its front (property) line, over [a0, a1] along the frontage.
+  const band = (i0: number, i1: number, a0: number, a1: number): Rect => {
+    const c0 = inward * (P + i0), c1 = inward * (P + i1);
+    const across = [Math.min(c0, c1), Math.max(c0, c1)] as const;
+    return alongZ ? { x0: across[0], x1: across[1], z0: a0, z1: a1 } : { x0: a0, x1: a1, z0: across[0], z1: across[1] };
+  };
+  const depthOf = (r: Rect, near: boolean): number => {
+    const a = alongZ ? (inward > 0 ? r.x0 : -r.x1) : (inward > 0 ? r.z0 : -r.z1);
+    const b = alongZ ? (inward > 0 ? r.x1 : -r.x0) : (inward > 0 ? r.z1 : -r.z0);
+    return (near ? a : b) - P;
+  };
+  const g = lot.garageRect;
+  if (lot.driveway) {
+    const end = lot.garage === 'drive' && g ? depthOf(g, true) : world.lotPlan.setback;
+    pads.push(band(0, end, lot.driveway.from, lot.driveway.to));
+  }
+  if (lot.garage === 'lane' && g) {
+    const a0 = alongZ ? g.z0 : g.x0, a1 = alongZ ? g.z1 : g.x1;
+    pads.push(band(depthOf(g, false), world.lotPlan.depth, a0, a1));
+  }
+  return pads;
+}
+
+/** A lot's yard: grass, with its concrete (`lotPads`) a little higher and a low edge round it. */
 function buildLot(world: World, lot: Lot, concrete: Builder, grass: Builder): void {
   const G = world.road.grassHeight, h = world.road.curb.height;
-  if (!lot.driveway) {
-    blockRect(world, grass, lot, G);
-    return;
+  const pads = lotPads(world, lot);
+  // Cut the lot into cells along every pad edge; each cell is wholly concrete or wholly grass.
+  const cuts = (lo: number, hi: number, values: number[]): number[] =>
+    [...new Set([lo, hi, ...values.map((v) => Math.min(hi, Math.max(lo, v)))])].sort((a, b) => a - b);
+  const xs = cuts(lot.x0, lot.x1, pads.flatMap((p) => [p.x0, p.x1]));
+  const zs = cuts(lot.z0, lot.z1, pads.flatMap((p) => [p.z0, p.z1]));
+  for (let i = 0; i + 1 < xs.length; i++) {
+    for (let j = 0; j + 1 < zs.length; j++) {
+      const rect = { x0: xs[i]!, x1: xs[i + 1]!, z0: zs[j]!, z1: zs[j + 1]! };
+      if (rect.x1 - rect.x0 < 1e-6 || rect.z1 - rect.z0 < 1e-6) continue;
+      const cx = (rect.x0 + rect.x1) / 2, cz = (rect.z0 + rect.z1) / 2;
+      const paved = pads.some((p) => cx > p.x0 && cx < p.x1 && cz > p.z0 && cz < p.z1);
+      blockRect(world, paved ? concrete : grass, rect, paved ? h : G);
+    }
   }
-  const P = world.road.halfWidth + propertyOffset(world);
-  const setback = world.lotPlan.setback;
-  const { from, to } = lot.driveway;
-  // Split the lot into a front band (cut by the driveway) and the rest behind it, in world coordinates.
-  const pieces: Array<{ rect: Rect; drive: boolean }> = [];
-  if (lot.faces === 'west' || lot.faces === 'east') {
-    const sx = lot.faces === 'west' ? 1 : -1;
-    const f0 = sx > 0 ? P : -(P + setback), f1 = sx > 0 ? P + setback : -P;
-    pieces.push({ rect: { x0: f0, x1: f1, z0: lot.z0, z1: from }, drive: false });
-    pieces.push({ rect: { x0: f0, x1: f1, z0: from, z1: to }, drive: true });
-    pieces.push({ rect: { x0: f0, x1: f1, z0: to, z1: lot.z1 }, drive: false });
-    pieces.push({ rect: sx > 0 ? { x0: f1, x1: lot.x1, z0: lot.z0, z1: lot.z1 } : { x0: lot.x0, x1: f0, z0: lot.z0, z1: lot.z1 }, drive: false });
-    const xa = sx > 0 ? P : -P, xb = sx * (P + setback);
-    concrete.wall(xa, from, xb, from, G, h, G, h, [0, 0, -1]);
-    concrete.wall(xa, to, xb, to, G, h, G, h, [0, 0, 1]);
-    concrete.wall(xb, from, xb, to, G, h, G, h, [sx, 0, 0]);
-  } else {
-    const sz = lot.faces === 'north' ? 1 : -1;
-    const f0 = sz > 0 ? P : -(P + setback), f1 = sz > 0 ? P + setback : -P;
-    pieces.push({ rect: { x0: lot.x0, x1: from, z0: f0, z1: f1 }, drive: false });
-    pieces.push({ rect: { x0: from, x1: to, z0: f0, z1: f1 }, drive: true });
-    pieces.push({ rect: { x0: to, x1: lot.x1, z0: f0, z1: f1 }, drive: false });
-    pieces.push({ rect: sz > 0 ? { x0: lot.x0, x1: lot.x1, z0: f1, z1: lot.z1 } : { x0: lot.x0, x1: lot.x1, z0: lot.z0, z1: f0 }, drive: false });
-    const za = sz > 0 ? P : -P, zb = sz * (P + setback);
-    concrete.wall(from, za, from, zb, G, h, G, h, [-1, 0, 0]);
-    concrete.wall(to, za, to, zb, G, h, G, h, [1, 0, 0]);
-    concrete.wall(from, zb, to, zb, G, h, G, h, [0, 0, sz]);
-  }
-  for (const piece of pieces) {
-    if (piece.rect.x1 - piece.rect.x0 < 1e-6 || piece.rect.z1 - piece.rect.z0 < 1e-6) continue;
-    blockRect(world, piece.drive ? concrete : grass, piece.rect, piece.drive ? h : G);
+  // The concrete's raised edge, except along the lot's own boundary (sidewalk or lane at the same height there).
+  const onBoundary = (x0: number, z0: number, x1: number, z1: number): boolean =>
+    (Math.abs(x0 - x1) < 1e-6 && (Math.abs(x0 - lot.x0) < 1e-6 || Math.abs(x0 - lot.x1) < 1e-6)) ||
+    (Math.abs(z0 - z1) < 1e-6 && (Math.abs(z0 - lot.z0) < 1e-6 || Math.abs(z0 - lot.z1) < 1e-6));
+  for (const p of pads) {
+    const edges: Array<[number, number, number, number, Vec3]> = [
+      [p.x0, p.z0, p.x1, p.z0, [0, 0, -1]], [p.x1, p.z1, p.x0, p.z1, [0, 0, 1]],
+      [p.x0, p.z1, p.x0, p.z0, [-1, 0, 0]], [p.x1, p.z0, p.x1, p.z1, [1, 0, 0]],
+    ];
+    for (const [x0, z0, x1, z1, n] of edges) if (!onBoundary(x0, z0, x1, z1)) concrete.wall(x0, z0, x1, z1, G, h, G, h, n);
   }
 }
 

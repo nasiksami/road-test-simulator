@@ -17,6 +17,7 @@ const FAR = road.drawnLength;    // the road is drawn this far; yard grass besid
 const FILL_DEPTH = 40;           // m of yard beside each road beyond the lots
 const D = plan.depth;
 const DW = plan.driveway;
+const GP = plan.garage;
 
 let seed = plan.seed >>> 0;
 const rnd = () => {
@@ -25,6 +26,11 @@ const rnd = () => {
 };
 const pick = (list) => list[Math.floor(rnd() * list.length)];
 const round = (v) => Math.round(v * 1000) / 1000;
+/** A generator of its own for each lot's garage, so placing garages leaves every other lot as it was. */
+const lotRng = (s) => () => {
+  s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+  return s / 4294967296;
+};
 
 // The north-south road's two sides; a back lane runs behind the lots on each side listed in plan.backLanes.
 const laneOn = { east: plan.backLanes.includes('east'), west: plan.backLanes.includes('west') };
@@ -126,8 +132,34 @@ for (const f of frontages) {
       driveway = placeDriveway(f, a0, a1, width) ?? (width > DW.single ? placeDriveway(f, a0, a1, DW.single) : null);
       if (!driveway) garage = f.backsOnLane ? 'lane' : 'none';
     }
-    lots.push({ id, ...rect, faces: f.faces, kind, garage, seed: lotSeed, driveway });
+    lots.push({ id, ...rect, faces: f.faces, kind, garage, seed: lotSeed, driveway, garageRect: garageRect(f, a0, a1, garage, driveway, lotSeed) });
   }
+}
+
+/** A detached garage's footprint as a world rectangle: 'drive' garages stand at the back of the driveway, lined up
+    with it; 'lane' garages at the back of the lot, beside the lane. */
+function garageRect(f, a0, a1, garage, driveway, lotSeed) {
+  if (garage !== 'drive' && garage !== 'lane') return null;
+  const r = lotRng(lotSeed ^ 0x9a7a6e);
+  let width, depth, centre;
+  if (garage === 'drive') {
+    const u0 = Math.min(f.sign * driveway.from, f.sign * driveway.to), u1 = Math.max(f.sign * driveway.from, f.sign * driveway.to);
+    [width, depth] = u1 - u0 > DW.single + 0.1 ? GP.double : GP.single;
+    centre = (u0 + u1) / 2;
+  } else {
+    [width, depth] = r() < 0.6 ? GP.double : GP.single;
+    centre = a0 + GP.sideGap + width / 2 + r() * Math.max(0, a1 - a0 - 2 * GP.sideGap - width);
+  }
+  centre = Math.min(a1 - GP.sideGap - width / 2, Math.max(a0 + GP.sideGap + width / 2, centre));
+  const back = D - (garage === 'drive' ? GP.backGap : GP.laneGap);
+  // Distances into the lot from its front (property) line, then to world coordinates.
+  const i0 = back - depth, i1 = back;
+  const front = f.alongZ ? (f.faces === 'west' ? P : -P) : (f.faces === 'north' ? P : -P);
+  const inward = f.faces === 'west' || f.faces === 'north' ? 1 : -1;
+  const c0 = front + inward * i0, c1 = front + inward * i1;
+  const s0 = f.sign * (centre - width / 2), s1 = f.sign * (centre + width / 2);
+  const across = [Math.min(c0, c1), Math.max(c0, c1)].map(round), along = [Math.min(s0, s1), Math.max(s0, s1)].map(round);
+  return f.alongZ ? { x0: across[0], x1: across[1], z0: along[0], z1: along[1] } : { x0: along[0], x1: along[1], z0: across[0], z1: across[1] };
 }
 
 const lanes = [];

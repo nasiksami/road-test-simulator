@@ -6,10 +6,8 @@ import { streetSurfaces } from './street';
 import { setWorldUvs, surfaceMaterial } from './surfaces';
 
 /* The static scene: the ground, the street from the road mesh generator (R5 stage (a)), signs, the pull-over marker,
-   and placeholder houses and trees standing on the lots from the world data. Houses arrive in R5 stage (b) and trees
-   in stage (c); until then they are boxes and balls, but in the right places. */
-
-const HOUSE_COLORS = [0xd9cbb0, 0xc7b299, 0xb8c4c9, 0xd6d1c4, 0xa9b7a1, 0xc9a98a];
+   the school's flagpole, and placeholder trees on the lots. The houses are in houses.ts (R5 stage (b)); trees arrive
+   in stage (c) and until then are balls on sticks, in the right places. */
 
 /** Ground sheet: overall size, the size of the finely tiled middle, and its height (m). */
 const GROUND_SIZE = 4000, GROUND_Y = -0.05;
@@ -86,26 +84,13 @@ function buildPlaceholders(scene: THREE.Object3D, world: World): void {
       f.alongZ ? [f.front + f.inX * into, along] : [along, f.front + f.inZ * into];
 
     if (lot.kind === 'school') {
-      const depth = 22, width = Math.min(46, frontage - 10), mid = (f.a0 + f.a1) / 2;
-      const [x, z] = at(12 + depth / 2, mid);
-      const [w, d] = f.alongZ ? [depth, width] : [width, depth];
-      put(box(w, 7, d, 0xa8573a), x, G + 3.5, z, scene);
-      put(box(w + 0.6, 0.5, d + 0.6, 0x4a3b36), x, G + 7.25, z, scene);
-      const [fx, fz] = at(4, mid + width / 2);
+      // The flagpole by the front walk, toward one end of the school's frontage.
+      const mid = (f.a0 + f.a1) / 2;
+      const [fx, fz] = at(4, mid + Math.min(23, frontage / 2 - 6));
       put(box(0.1, 9, 0.1, 0xd0d4d6), fx, G + 4.5, fz, scene);
       put(box(0.05, 0.9, 1.6, 0xc4161c), fx, G + 8.4, fz + 0.8, scene);
       continue;
     }
-
-    // House box: set back from the property line, with side yards, taller for bi-levels and two-storeys.
-    const depth = 9 + rnd() * 3;
-    const width = Math.max(7, frontage - 3 - rnd() * 1.5);
-    const height = lot.kind === 'bungalow' ? 3.6 + rnd() * 0.6 : lot.kind === 'bilevel' ? 4.6 + rnd() * 0.6 : 6.2 + rnd() * 0.8;
-    const color = HOUSE_COLORS[Math.floor(rnd() * HOUSE_COLORS.length)] ?? HOUSE_COLORS[0]!;
-    const [x, z] = at(setback + depth / 2, (f.a0 + f.a1) / 2);
-    const [w, d] = f.alongZ ? [depth, width] : [width, depth];
-    put(box(w, height, d, color), x, G + height / 2, z, scene);
-    put(box(w + 0.6, 0.35, d + 0.6, 0x5a4a42), x, G + height + 0.17, z, scene);
 
     // A boulevard tree in front of the lot, clear of the driveway, and one in the back yard.
     let along = (f.a0 + f.a1) / 2;
@@ -115,7 +100,8 @@ function buildPlaceholders(scene: THREE.Object3D, world: World): void {
     const sx = f.alongZ ? Math.sign(f.inX) : 0, sz = f.alongZ ? 0 : Math.sign(f.inZ);
     const bx = f.alongZ ? sx * boulevardMid : along, bz = f.alongZ ? along : sz * boulevardMid;
     if (clearOfSigns(bx, bz)) tree(bx, bz, rnd);
-    const [tx, tz] = at(setback + depth + 6 + rnd() * 8, f.a0 + frontage * (0.25 + rnd() * 0.5));
+    // Behind the house (the deepest is about 10 m) and short of a garage at the back (from about 27 m in).
+    const [tx, tz] = at(setback + 13 + rnd() * 4, f.a0 + frontage * (0.25 + rnd() * 0.5));
     tree(tx, tz, rnd);
   }
 }

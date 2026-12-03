@@ -230,6 +230,14 @@ export const TUNING_SPEC = {
     markingFarBoost: p(1.5, 0, 4, 0.1, '×', 'Road paint opacity boost far away (offsets mipmap thinning)'),
     markingFarStart: p(25, 5, 100, 1, 'm', 'Paint boost starts'),
     markingFarFull: p(150, 30, 400, 5, 'm', 'Paint boost full'),
+    // --- houses (R5 stage (b)). One material for every house, garage and the school; colours come per house.
+    houseBrightness: p(1, 0.4, 2, 0.05, '×', 'House colours brightness'),
+    houseSaturation: p(1, 0, 1.6, 0.05, '×', 'House colours saturation'),
+    houseTexture: p(1, 0, 1.5, 0.05, '×', 'Wall and roof texture strength (0 = flat paint)'),
+    houseNormalStrength: p(1, 0, 3, 0.1, '×', 'Siding, brick and shingle bump strength'),
+    houseRoughness: p(1, 0.3, 1.5, 0.05, '×', 'House surfaces roughness'),
+    houseGlassRoughness: p(0.08, 0.02, 0.5, 0.01, '', 'Window glass roughness (lower = sharper reflections)'),
+    houseGlassReflection: p(0.6, 0, 1, 0.05, '', 'Window glass reflection of the sky (0 = dark, 1 = mirror)'),
     // --- shadows (R1). Distances are from the camera. Which cascades exist depends on the quality setting.
     shadowDistance: p(140, 40, 300, 5, 'm', 'Shadow distance (cascades)'),
     cascade1End: p(9, 2, 40, 0.5, 'm', 'Cascade 1 ends (sharpest, near the car)'),

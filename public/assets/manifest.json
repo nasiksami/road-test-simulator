@@ -222,6 +222,68 @@
       ]
     }
   },
+  "houseTextures": {
+    "layers": [
+      {
+        "name": "siding",
+        "tileMetres": 1.6,
+        "level": 0.78
+      },
+      {
+        "name": "stucco",
+        "tileMetres": 2,
+        "level": 0.8
+      },
+      {
+        "name": "brick",
+        "tileMetres": 1.15,
+        "level": 0.42
+      },
+      {
+        "name": "shingles",
+        "tileMetres": 3,
+        "level": 0.5
+      }
+    ],
+    "files": [
+      {
+        "map": "color",
+        "size": 512,
+        "file": "textures/house/house_color_512.ktx2",
+        "bytes": 215166
+      },
+      {
+        "map": "normal",
+        "size": 512,
+        "file": "textures/house/house_normal_512.ktx2",
+        "bytes": 928274
+      },
+      {
+        "map": "orm",
+        "size": 512,
+        "file": "textures/house/house_orm_512.ktx2",
+        "bytes": 138286
+      },
+      {
+        "map": "color",
+        "size": 1024,
+        "file": "textures/house/house_color_1024.ktx2",
+        "bytes": 780002
+      },
+      {
+        "map": "normal",
+        "size": 1024,
+        "file": "textures/house/house_normal_1024.ktx2",
+        "bytes": 4155028
+      },
+      {
+        "map": "orm",
+        "size": 1024,
+        "file": "textures/house/house_orm_1024.ktx2",
+        "bytes": 510888
+      }
+    ]
+  },
   "models": [
     {
       "name": "cone",
@@ -252,6 +314,11 @@
       "bytes": 4139088,
       "triangles": 60317,
       "source": "models/generic_sedan_car/scene.gltf"
+    },
+    {
+      "name": "houses",
+      "file": "models/houses.glb",
+      "bytes": 227628
     }
   ],
   "libs": [

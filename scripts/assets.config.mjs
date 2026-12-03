@@ -45,6 +45,84 @@ export const TEXTURES = {
   },
 };
 
+/** Wall and roof textures for the houses, built as one texture array per map (colour, normal, packed
+    occlusion/roughness/metalness) with one layer each, so every house shares one material (R5 stage (b)).
+    Houses are seen from 8 m and more, so the array stops at 1024 px: the High preset loads 1024 too.
+    `tone`: how the colour image is prepared for tinting (the game multiplies it by each house's colour):
+      'grey'  - colour removed, average brightness moved to `level` (siding, stucco, shingles take any paint colour)
+      'keep'  - colour kept, average brightness moved to `level` (brick keeps its mortar lines and its red)
+    `tileMetres`: wall or roof area one copy of the texture covers (measured from the image: see each note). */
+export const HOUSE_LAYERS = [
+  {
+    name: 'siding', tone: 'grey', level: 0.78,
+    tileMetres: 1.6,   // 8 lap boards per image; boards of 20 cm exposure, typical of 1970s siding
+    fetch: [ambientCg('WoodSiding009')],
+    color: 'textures/WoodSiding009/WoodSiding009_2K-PNG_Color.png',
+    normal: 'textures/WoodSiding009/WoodSiding009_2K-PNG_NormalGL.png',
+    occlusion: 'textures/WoodSiding009/WoodSiding009_2K-PNG_AmbientOcclusion.png',
+    roughness: 'textures/WoodSiding009/WoodSiding009_2K-PNG_Roughness.png',
+  },
+  {
+    name: 'stucco', tone: 'grey', level: 0.8,
+    tileMetres: 2,     // no scale given; a trowelled finish at 2 m reads right at house distance
+    fetch: [ambientCg('Plaster001')],
+    color: 'textures/Plaster001/Plaster001_2K-PNG_Color.png',
+    normal: 'textures/Plaster001/Plaster001_2K-PNG_NormalGL.png',
+    roughness: 'textures/Plaster001/Plaster001_2K-PNG_Roughness.png',
+  },
+  {
+    name: 'brick', tone: 'keep', level: 0.42,
+    tileMetres: 1.15,  // 15 courses per image at 65 mm brick and 10 mm mortar
+    fetch: [ambientCg('Bricks005')],
+    color: 'textures/Bricks005/Bricks005_2K-PNG_Color.png',
+    normal: 'textures/Bricks005/Bricks005_2K-PNG_NormalGL.png',
+    roughness: 'textures/Bricks005/Bricks005_2K-PNG_Roughness.png',
+  },
+  {
+    name: 'shingles', tone: 'grey', level: 0.5,
+    tileMetres: 3,     // the scan is 3 m across (Poly Haven); flat even tabs that read as asphalt shingles
+    fetch: [polyHaven('roof_slates_03', 'diff'), polyHaven('roof_slates_03', 'nor_gl'), polyHaven('roof_slates_03', 'arm')],
+    color: 'textures/roof_slates_03/roof_slates_03_diff_2k.png',
+    normal: 'textures/roof_slates_03/roof_slates_03_nor_gl_2k.png',
+    arm: 'textures/roof_slates_03/roof_slates_03_arm_2k.png',
+  },
+];
+/** Texture sizes built for the house array: Low gets the first, Medium and High the second. */
+export const HOUSE_TEXTURE_SIZES = [512, 1024];
+
+/** The house pack: 11 houses in one file, rebuilt as one mesh per house, in metres, front wall at z = 0 facing +z,
+    ground at y = 0, centred across. Textures and the pack's own materials are dropped: each triangle keeps only
+    which part of the house it is (`slots`), and the game paints and textures each part.
+    - `scale`: metres per unit. Measured from Cube.004's garage door, 1.17 x 0.90 units: a standard 9 x 7 ft door
+      (2.74 x 2.13 m) gives 2.35.
+    - `ground`: the pack's ground plane height, in units.
+    - per house: `name` the game uses; `front` the z (units) of the main front wall (or of the garage door, where
+      there is one), placed on the setback line; `garage` / `carport` the x span (units) of the built-in garage door
+      or carport slab, so a driveway can be lined up with it; `kinds` the lot kinds it may stand on; `lift` units
+      to raise it by. */
+export const HOUSE_PACK = {
+  source: 'models/house_asset_pack/scene.gltf',
+  scale: 2.35,
+  ground: -0.04,
+  simplify: 0.0005,   // greatest surface movement when merging needless triangles, as a share of each house's size
+  slots: { bricks: 'accent', panneling: 'cladding', shingles: 'roof', material: 'trim', glass: 'glass', iron: 'metal', Plaster17_6K: 'slab' },
+  dropMaterials: ['handle', 'black', 'Material'],   // door handles (463 triangles each), the ground plane, the 3D text labels
+  houses: {
+    'Cube': { name: 'cottage', front: 0.73, kinds: [] },   // 5.6 m wide: too small for any lot here; kept out
+    'Cube.001': { name: 'carport-ranch', front: 0.74, carport: [15.99, 17.14], kinds: ['bungalow'] },
+    'Cube.002': { name: 'porch-ell', front: -5.23, kinds: ['bungalow'] },
+    'Cube.003': { name: 'gable-ranch', front: -3.83, kinds: ['bungalow'] },
+    'Cube.004': { name: 'garage-ranch', front: -5.36, garage: [-4.35, -3.18], kinds: ['bungalow', 'bilevel'] },
+    'Cube.005': { name: 'split-carport', front: 1.12, carport: [9.96, 11.02], kinds: ['bilevel', 'twoStorey'] },
+    // Its garage sits 0.35 units below the ground, down a ramp: lifted so the garage floor meets a level driveway.
+    'Cube.006': { name: 'raised-bilevel', front: -0.24, lift: 0.35, garage: [2.82, 3.74], kinds: ['bilevel', 'twoStorey'] },
+    'Cube.007': { name: 'double-ranch', front: -4.97, garage: [7.46, 9.44], kinds: ['bungalow', 'twoStorey'] },
+    'Cube.008': { name: 'long-ranch', front: -5.84, kinds: ['bungalow'] },
+    'Cube.009': { name: 'garage-split', front: 0.77, garage: [-3.90, -2.82], kinds: ['bilevel', 'twoStorey'] },
+    'Cube.010': { name: 'split-patio', front: 0.84, carport: [-9.61, -8.65], kinds: ['bilevel', 'twoStorey'] },
+  },
+};
+
 /** HDRI skies, fetched as they are. */
 export const HDRIS = {
   fetch: ['1k', '2k'].map((size) => ({

@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-03 (R5 stage (a), the road mesh generator, built. Waiting for the user's verdict before stage (b), houses.)
+Last updated: 2026-12-03 (R5 stage (a) accepted and fixed; stage (b), houses, built. Waiting for the user's verdict before stage (c), trees.)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -14,14 +14,107 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | R2 The car | Real car model, wheels, interior, lights, three mirrors | Done. All four stages accepted by the user, merged into master. Generic Sedan (scaled to 0.9) as the player's car; the Kiri '86 is kept for traffic in R6. **Frame rate on the reference machine still not reported.** |
 | R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | Done. All three stages accepted, merged into master. Smaller HUD in the bonnet view too (the user's last fix). **Frame rate on the reference machine still not reported.** |
 | R4 Sound | Engine loops by rpm and load, tyres, wind, indicator, horn, ambience | Not started |
-| R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | **In progress.** Done before R4 by the user's decision. Branch `r5-street`, stages (a) to (e), a stop after each. **Stage (a) road mesh built, waiting for the user's verdict.** |
+| R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | **In progress.** Done before R4 by the user's decision. Branch `r5-street`, stages (a) to (e), a stop after each. Stage (a) road mesh accepted, with fixes done. **Stage (b) houses built, waiting for the user's verdict.** |
 | R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | Not started |
 | R7 Atmosphere | Time of day, night, rain, snow, grip by conditions | Not started |
 | Later | Rules and score sheet v2 with replay, Saskatoon slice from OpenStreetMap, parking | Not started |
 
 R2 was built in four stages with a stop after each; all four were accepted.
 
-## R5 stage (a): road mesh generator (2026-12-03, waiting for the user's verdict)
+## R5 stage (b): houses (2026-12-03, waiting for the user's verdict)
+Shots: `docs/shots/r5b/`. "Before" is stage (a) with the fixes below; "after" has the houses. Same bookmarks, seed and
+preset (High).
+
+### Stage (a) fixes (commit f888bc6, done first, as asked)
+- **Distant paint:** anisotropic filtering at the GPU's maximum (asked for 16) on Medium and High for the road and
+  decal textures; 2 on Low. Decal atlas premultiplied with 2 px padding so mipmaps don't bleed, and a far-opacity
+  boost (sliders). The centre dashes now read from the driver's seat to about 150 m (bookmark 1).
+- **Wear:** wheel tracks 0.28, oil stripe 0.45, parking-lane edge 0.15, broken up at two scales. Visible from
+  the driver's seat in bookmarks 1 and 4. Sliders kept.
+- **Road ends:** roads run on to 900 m in 40 m tiles, lots and houses to 300 m, and the haze hides the far end. The
+  ground is tiled to 2000 m, which fixes a grass sheet that showed through the far road.
+- **Curb:** a 2 cm 45° bevel on the top edge, at no extra draw calls.
+- Corner pads and tar snakes are left as they were, as asked.
+
+### What was built
+- **Ten house shapes** from the House Asset Pack (lazercar, CC BY 4.0), **geometry only**. Its textures do not ship.
+  - Every part is repainted by one shader from a per-house palette:
+    - Walls: siding, stucco or brick.
+    - Accent band: brick or stone.
+    - Roof: shingles in 6 colours.
+    - Trim, door, glass and metal.
+  - The textures are four CC0 sets in one texture array: ambientCG WoodSiding009, Plaster001 and Bricks005, and Poly
+    Haven roof_slates_03. They are toned grey so each house can be tinted. 512 px on Low, 1024 px on Medium and High.
+  - Material, colour and roof are chosen from weighted Saskatoon-style schemes, seeded per lot.
+  - Shapes are mirrored left/right at random, so there are 20 footprints.
+  - Simplified to 23,309 triangles in total (the 0.23 MB `houses.glb`).
+- **Garages:**
+  - Lots whose driveway ends at the house get a pack model with a built-in garage lined up on the driveway, or a
+    plain model with a built garage attached.
+  - Lots whose driveway runs past the house get a detached garage at the back, single or double to match the
+    driveway, and either a carport house over the drive or a house beside it.
+  - Lane lots get a detached garage facing the lane, with a concrete apron.
+  - `npm run world` writes each lot's garage rectangle into the world JSON; the driveway runs on to the garage door.
+- **School:** a single-storey brick classroom wing with bands of windows, a taller gym, parapet caps, and a canopy
+  over the entrance on two posts. The flagpole is kept.
+- **Draw calls:** every house, garage and the school is one `BatchedMesh`, so one draw call per pass. Each camera,
+  shadow cascades included, culls the instances it cannot see.
+- **Sliders** (F1, render): house brightness, saturation, texture strength, normal strength, roughness, glass
+  roughness, glass reflection.
+- **Tests:** 196 in all. `tests/houseLayout.test.ts` has 8, read from the real model file:
+  - Every lot 12 m or wider gets a house.
+  - At least 6 models, with under 10% repeats next door.
+  - Side yards and the setback are kept.
+  - Houses stay clear of garages.
+  - Garage doors line up with driveways.
+  - Houses stay off through-driveways.
+  - Detached garages face the right way.
+  - A 6 m lot is left empty, as the failing case.
+
+  `tests/streetGeometry.test.ts` has 2 new ones: a driveway runs on to a detached garage, and a lane garage gets an
+  apron.
+
+### Numbers (High, bookmarks 1 to 5)
+| Bookmark | Draw calls before | after | Triangles before | after |
+| --- | --- | --- | --- | --- |
+| 1 driver's seat | 283 | 221 | 925,321 | 1,667,114 |
+| 2 chase | 246 | 202 | 570,428 | 989,103 |
+| 3 corner | 262 | 218 | 570,000 | 1,012,748 |
+| 4 school zone | 210 | 163 | 569,384 | 898,853 |
+| 5 pull-over | 204 | 164 | 570,208 | 1,105,619 |
+
+- **Draw calls fell by 40 to 60:** the batched houses replace the per-colour placeholder boxes.
+- **Triangles roughly doubled.** The counts include all four shadow cascades and, in bookmark 1, three mirrors, so
+  each house is counted several times. Simplifying the houses took bookmark 1 down from 2.13M.
+- **Download** on High is 32.9 MB (house textures 5.45 MB), Medium 17.7 MB, Low 5.2 MB.
+- **Frame rate:** not measured. It needs the F1 panel on the reference machine.
+
+### My critique
+- **The street reads as a 60s and 70s Saskatoon street.** Bungalows, split levels and ranches are mixed, with
+  siding, stucco and brick, garages on driveways and gable roofs in several colours.
+  - In bookmark 1 the houses run down both sides into the haze.
+  - The school reads as a school.
+- **The pack models are boxy and plain up close.**
+  - Flat walls, with no window trim depth on most of them.
+  - Eaves are thin.
+  - The windows are flat blue-grey panels: they show no sky reflection or curtains, so they read as painted on.
+  - The raised bilevel looks odd from the side: its lift shows as a tall bare wall.
+- **The siding texture is fine**, but its scale reads slightly large on the smaller houses.
+- **The school is a plain box.** It has no signage, no doors with frames, and no playground yet.
+- **The yards are bare grass:** no shrubs, fences, walks to the door or steps on most houses. Trees, shrubs and
+  furniture come in stages (c) and (d).
+- **The far lot S-E-20** (8.8 m wide, at 291 to 300 m) has no house because no model fits. It sits in the haze.
+- The trees are still placeholder balls (stage (c)).
+
+### What to judge
+1. **Frame rate on High** from the F1 panel in bookmarks 1 and 3, and on Low if you can. I need these numbers before
+   we revisit the draw-call limit.
+2. Whether the house mix, colours and roofs look like the area you have in mind. The F1 house sliders change
+   brightness and saturation live.
+3. Garages, carports and driveways: do they make sense as you drive past?
+4. The school building.
+
+## R5 stage (a): road mesh generator (2026-12-03, accepted with fixes, done above)
 Shots: `docs/shots/r5a/`, the five bookmarks before and after, and `extra-*.png` (`e2e/street.spec.ts`): kerb at a
 driveway, the corner ramps, the back lane entry, overhead, the driver's seat at the stop line.
 

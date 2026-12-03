@@ -5,6 +5,8 @@
 //   assets-src/hdri/*.hdr          ->  hdri/*.hdr plus <name>.json with the sun's direction and the horizon colour
 //   texture sets in the config     ->  textures/<name>/<name>_{color,normal,orm}_{512,1024,2048}.ktx2
 //   a generated cone               ->  models/cone.glb (Meshopt compression)
+//   the house pack                 ->  models/houses.glb (one mesh per house, no textures)
+//   house wall and roof textures   ->  textures/house/house_{color,normal,orm}_{512,1024}.ktx2 (texture arrays)
 //   models in the config           ->  models/<name>_{512,1024,2048}.glb (named parts, KTX2 textures inside, Meshopt)
 //   Three.js's Basis transcoder    ->  libs/basis/ (the game decodes KTX2 with it; nothing is fetched from elsewhere)
 //   everything                     ->  manifest.json, which the game's loader reads first
@@ -14,7 +16,11 @@
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { BUDGET_MB, HDRIS, MODELS, PRESET_LOADS, TEXTURES, TEXTURE_SIZES } from './assets.config.mjs';
+import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { MeshoptEncoder } from 'meshoptimizer';
+import { BUDGET_MB, HDRIS, HOUSE_LAYERS, HOUSE_PACK, HOUSE_TEXTURE_SIZES, MODELS, PRESET_LOADS, TEXTURES, TEXTURE_SIZES } from './assets.config.mjs';
+import { buildHouses } from './lib/houses.mjs';
 import { buildModels } from './lib/models.mjs';
 import { buildTextureSet, findKtx } from './lib/textures.mjs';
 
@@ -138,7 +144,7 @@ function processHdris() {
 
 /** Download originals that are missing. Only sources that need no login are listed in the config. */
 async function fetchSources() {
-  const wanted = [...HDRIS.fetch, ...Object.values(TEXTURES).flatMap((set) => set.fetch)];
+  const wanted = [...HDRIS.fetch, ...Object.values(TEXTURES).flatMap((set) => set.fetch), ...HOUSE_LAYERS.flatMap((layer) => layer.fetch)];
   for (const { url, to, unzip } of wanted) {
     const target = join(SRC, to);
     if (existsSync(target)) continue;
@@ -173,6 +179,8 @@ function checkBudget(manifest) {
   for (const [preset, load] of Object.entries(PRESET_LOADS)) {
     const sky = manifest.hdris.find((h) => h.file.includes(`_${load.sky}.hdr`))?.bytes ?? 0;
     const textures = Object.values(manifest.textures).flatMap((t) => t.files).filter((f) => f.size === load.textureSize);
+    const houseSize = Math.min(load.textureSize, Math.max(...manifest.houseTextures.files.map((f) => f.size)));
+    textures.push(...manifest.houseTextures.files.filter((f) => f.size === houseSize));
     const models = manifest.models.filter((m) => m.size === undefined || m.size === load.textureSize);
     const bytes = sky + [...textures, ...models, ...manifest.libs].reduce((sum, f) => sum + f.bytes, 0);
     const mb = bytes / 1e6, limit = BUDGET_MB[preset];
@@ -197,7 +205,7 @@ if (!ktx) {
 
 const manifestPath = join(OUT, 'manifest.json');
 const previous = existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, 'utf8')) : { textures: {} };
-const manifest = { textureSizes: TEXTURE_SIZES, hdris: processHdris(), textures: {}, models: [], libs: copyTranscoder() };
+const manifest = { textureSizes: TEXTURE_SIZES, hdris: processHdris(), textures: {}, houseTextures: null, models: [], libs: copyTranscoder() };
 for (const [name, set] of Object.entries(TEXTURES)) {
   const files = await buildTextureSet(name, set, TEXTURE_SIZES, {
     src: SRC, out: OUT, ktx, force: args.has('--force'), previous: previous.textures?.[name]?.files,
@@ -207,6 +215,12 @@ for (const [name, set] of Object.entries(TEXTURES)) {
 manifest.models = await buildModels({
   src: SRC, out: OUT, ktx, models: MODELS, sizes: TEXTURE_SIZES, force: args.has('--force'), previous: previous.models,
 });
+const houses = await buildHouses({
+  src: SRC, out: OUT, ktx, pack: HOUSE_PACK, layers: HOUSE_LAYERS, sizes: HOUSE_TEXTURE_SIZES, force: args.has('--force'),
+  io: new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder }),
+});
+manifest.models.push(houses.model);
+manifest.houseTextures = houses.textures;
 writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 
 if (!checkBudget(manifest)) {
