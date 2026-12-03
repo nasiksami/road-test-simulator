@@ -139,7 +139,8 @@ export const HOUSE_PACK = {
       part of each mesh name after the prefix); its billboard is a level too. A variant with `generated` levels is
       thinned here: `bark` keeps that share of the bark triangles (meshoptimizer), `cards` keeps that share of the leaf
       cards, each grown by `grow` about its middle so the crown stays as full. `{ billboard: true }` bakes a far level
-      for packs that have none: two crossed quads, each showing the full tree drawn from that side.
+      for packs that have none: two crossed quads, each showing the full tree drawn from that side. `trunk` slims the
+      lower trunk (see slimTrunk in scripts/lib/trees.mjs): the elm's is as thick as an old tree's at any size.
     - `bend`: how far leaf normals are turned outward from the crown's middle (0 = as the cards face, 1 = a ball),
       which shades a crown as one soft mass instead of a noise of card facings. */
 export const TREE_PACK = {
@@ -166,7 +167,7 @@ export const TREE_PACK = {
   // Baked billboards: bark colour multiplier, as the bark shader applies it (tint 0.8, 0.72, 0.64 x brightness 0.75).
   billboardBark: [0.6, 0.54, 0.48],
   variants: {
-    elm: { source: 'elm', kind: 'elm', generated: [{ bark: 1, cards: 1, grow: 1 }, { bark: 0.35, cards: 0.6, grow: 1.22 }, { billboard: true }] },
+    elm: { source: 'elm', kind: 'elm', trunk: { slim: 0.7, from: 1.2, to: 3.2, radius: 0.7 }, generated: [{ bark: 1, cards: 1, grow: 1 }, { bark: 0.35, cards: 0.6, grow: 1.22 }, { billboard: true }] },
     spruce: { source: 'spruce', kind: 'spruce', generated: [{ bark: 1, cards: 1, grow: 1 }, { bark: 0.25, cards: 0.6, grow: 1.2 }, { billboard: true }] },
     'maple-l1': { source: 'maple', kind: 'maple', size: 'large', prefix: 'Acer_large_1_', levels: ['LOD1', 'LOD2', 'Billboard_LOD3'] },
     'maple-l3': { source: 'maple', kind: 'maple', size: 'large', prefix: 'Acer_large_3_', levels: ['LOD1', 'LOD2', 'Billboard_LOD3'] },
@@ -257,10 +258,10 @@ export const MODELS = {
         lamp: [
           // Outer red lenses: tail, brake, and the rear indicators (red, as on many North American cars: the amber
           // strips below sit inside the housing, hidden behind these lenses).
-          ['taillight-lens-l', [0.16, 0.004, 0.004], LAMP.tailLeft],
-          ['taillight-lens-r', [0.16, 0.004, 0.004], LAMP.tailRight],
+          ['taillight-lens-l', [0.42, 0.012, 0.01], LAMP.tailLeft],    // a clear red when off (it read dark grey at 0.16)
+          ['taillight-lens-r', [0.42, 0.012, 0.01], LAMP.tailRight],
           [/^taillight-led-02-[lr]$/, [0.1, 0.1, 0.1], LAMP.none],                  // reflectors behind the boot-lid lenses
-          [/^taillight-(lens-trunk|led)-[lr]$/, [0.035, 0.035, 0.04], LAMP.reverse],  // boot-lid lenses, now clear: reverse
+          [/^taillight-(lens-trunk|led)-[lr]$/, [0.42, 0.012, 0.01], LAMP.reverse],  // boot-lid lenses: red when off, white light when reversing
           [/^taillight-trim-top-[lr]$/, [0.2, 0.06, 0.004], LAMP.none],              // amber strips, hidden inside the housing
           ['headlights-led-l', [0.05, 0.05, 0.055], LAMP.left],                      // headlamp LED strips: front indicators
           ['headlights-led-r', [0.05, 0.05, 0.055], LAMP.right],

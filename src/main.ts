@@ -21,7 +21,7 @@ import { phase0World } from './world';
 declare global {
   interface Window {
     /** Read-only handle for the Playwright scripted drive. Not an API. */
-    __rts?: { readonly sim: SimState; readonly draw: { calls: number; triangles: number; mirrors: Record<string, number> }; readonly quality: Readonly<Record<string, number>>; readonly relayClicks: number; readonly tuning: Readonly<Tuning>; showCar(visible: boolean): void; mouseLook(dx: number, dy: number): void; recentre(): void };
+    __rts?: { readonly sim: SimState; readonly draw: { calls: number; triangles: number; shadowTriangles: number; mirrors: Record<string, number> }; readonly quality: Readonly<Record<string, number>>; readonly relayClicks: number; readonly tuning: Readonly<Tuning>; showCar(visible: boolean): void; mouseLook(dx: number, dy: number): void; recentre(): void };
   }
 }
 

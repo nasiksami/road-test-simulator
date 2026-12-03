@@ -63,6 +63,8 @@ export class View {
   get peekYaw(): number { return this.rig.peekYaw; }
   set peekYaw(value: number) { this.rig.peekYaw = value; }
   private width = 1;
+  /** Triangles drawn into the shadow maps this frame (counted round the shadow map's render call). */
+  private shadowTriangles = 0;
   private height = 1;
   private pixelRatio = 0;
   /** Sky size last asked for, or -1 before the first load. */
@@ -83,6 +85,13 @@ export class View {
     // One frame is several internal passes; count draw calls across all of them (reset in draw()).
     this.renderer.info.autoReset = false;
     this.camera.rotation.order = 'YXZ';
+    const shadowMap = this.renderer.shadowMap, info = this.renderer.info;
+    const renderShadows = shadowMap.render.bind(shadowMap);
+    shadowMap.render = (lights, scene, camera) => {
+      const before = info.render.triangles;
+      renderShadows(lights, scene, camera);
+      this.shadowTriangles += info.render.triangles - before;
+    };
 
     this.assets = new Assets(this.renderer);
     this.environment = new Environment(this.scene, this.assets);
@@ -163,10 +172,11 @@ export class View {
     return typeof name === 'string' ? name : 'unknown';
   }
 
-  /** Draw calls and triangles in the last frame, shadow and effect passes included. */
-  stats(): { calls: number; triangles: number; mirrors: Record<MirrorName, number> } {
+  /** Draw calls and triangles in the last frame, shadow and effect passes included; `shadowTriangles` is the part
+      drawn into the shadow maps. */
+  stats(): { calls: number; triangles: number; shadowTriangles: number; mirrors: Record<MirrorName, number> } {
     const { calls, triangles } = this.renderer.info.render;
-    return { calls, triangles, mirrors: this.mirrors.costs() };
+    return { calls, triangles, shadowTriangles: this.shadowTriangles, mirrors: this.mirrors.costs() };
   }
 
   /** Show or hide the player's car. For measuring what the car costs to draw; the game never hides it. */
@@ -286,10 +296,11 @@ export class View {
     this.shadows.update(this.render, this.environment.sunDirection, this.environment.sun.color);
     this.surfaces.update(this.render);
     this.houses.update(this.render);
-    this.trees.update(this.render, this.quality, this.camera.position, sim.t);
+    this.trees.update(this.render, this.quality, this.camera, sim.t, this.environment.sunDirection, this.shadows.cascadeInfo());
     updateDecals(this.render);
 
     this.renderer.info.reset();
+    this.shadowTriangles = 0;
     // Mirrors first, so their pictures are on the glass in this frame. They reuse last frame's shadow maps.
     this.scene.updateMatrixWorld();
     this.mirrors.render(inside ? this.camera.position : null, this.quality, this.car);

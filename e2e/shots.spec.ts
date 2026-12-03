@@ -32,7 +32,7 @@ for (const bookmark of BOOKMARKS) {
     await page.evaluate(() => window.__rts!.showCar(false));
     await page.waitForTimeout(1500);
     const without = await page.evaluate(() => window.__rts!.draw);
-    console.log(`bookmark ${bookmark.id}: ${frame.calls} draw calls, ${frame.triangles} triangles; ` +
+    console.log(`bookmark ${bookmark.id}: ${frame.calls} draw calls, ${frame.triangles} triangles (${frame.shadowTriangles} of them in shadow maps); ` +
       `the player's car is ${frame.calls - without.calls} calls and ${frame.triangles - without.triangles} triangles of that; ` +
       `mirrors (driver's seat only) rear ${frame.mirrors.rear}, left ${frame.mirrors.left}, right ${frame.mirrors.right}`);
     expect(problems, problems.join('\n')).toEqual([]);

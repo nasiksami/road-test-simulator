@@ -110,6 +110,7 @@ export class Environment {
 
     this.sun.visible = !cascadesActive;
     this.sun.intensity = t.sunIntensity;
+    this.sun.shadow.intensity = t.shadowStrength;
     this.bounce.intensity = t.bounceLightIntensity;
     this.floor.intensity = t.ambientFloor;
     this.sun.target.position.copy(focus);

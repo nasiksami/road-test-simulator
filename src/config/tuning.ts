@@ -242,12 +242,14 @@ export const TUNING_SPEC = {
     // from the camera, scaled by each tree's size (a 20 m elm switches later than a 3 m lilac).
     treeLodNear: p(32, 10, 120, 1, 'm', 'Trees: full detail out to (for a 10 m tree)'),
     treeLodFar: p(90, 30, 300, 5, 'm', 'Trees: middle detail out to, then the far version'),
+    treeLodFade: p(8, 0, 30, 1, 'm', 'Trees: cross-fade between detail levels over (for a 10 m tree; 0 = snap)'),
     treeShrubRange: p(160, 40, 600, 10, 'm', 'Shrubs and hedges drawn out to'),
     treeWind: p(1, 0, 3, 0.05, '×', 'Trees: wind sway strength (needs "Tree sway" on in Quality)'),
     treeFlutter: p(1, 0, 3, 0.05, '×', 'Trees: leaf flutter'),
     treeWindDirDeg: p(250, 0, 360, 5, '°', 'Trees: wind from (compass bearing)'),
     treeLeafBrightness: p(1, 0.3, 2, 0.05, '×', 'Leaves brightness'),
     treeLeafSaturation: p(1, 0, 1.6, 0.05, '×', 'Leaves saturation'),
+    treeLeafDeepen: p(0.5, 0, 1, 0.05, '', 'Leaves: toward a deeper summer green (0 = as the textures are)'),
     treeBarkBrightness: p(0.75, 0.3, 2, 0.05, '×', 'Bark brightness'),
     treeAlphaCut: p(0.42, 0.1, 0.9, 0.01, '', 'Leaves: alpha cut-off (higher = thinner leaves)'),
     treeMipAlpha: p(0.3, 0, 1, 0.05, '', 'Leaves: thicken alpha with distance (keeps far crowns full)'),
@@ -260,6 +262,7 @@ export const TUNING_SPEC = {
     shadowDistanceSingle: p(70, 20, 200, 5, 'm', 'Shadow distance (single map)'),
     shadowBias: p(-2, -30, 30, 0.5, '×0.0001', 'Shadow bias'),
     shadowNormalBias: p(0.04, 0, 0.5, 0.01, 'm', 'Shadow normal bias'),
+    shadowStrength: p(0.82, 0.3, 1, 0.01, '', 'Shadow darkness (1 = all sunlight blocked; lower lets sky light into the shade)'),
     // --- post-processing (R1)
     aoIntensity: p(0.9, 0, 2, 0.05, '', 'Ambient occlusion strength'),
     aoRadius: p(0.8, 0.1, 4, 0.05, 'm', 'Ambient occlusion radius'),
@@ -296,6 +299,7 @@ export const TUNING_SPEC = {
     // --- lamps (R2 stage (c)). Brightness of a lit lens; bloom starts at 20 (by luminance, so a red lamp needs about
     // 5 times that, an amber one about 2 times). Tail and position lamps stay below it: they do not glow.
     lampTail: p(2.5, 0, 40, 0.5, '', 'Lamps: tail lamps (with the headlights)'),
+    lampTailIdle: p(0.08, 0, 1, 0.01, '', 'Lamps: tail lenses when off (daylight through the red lens)'),
     lampBrake: p(110, 0, 400, 5, '', 'Lamps: brake lamps'),
     lampReverse: p(40, 0, 200, 1, '', 'Lamps: reverse lamps'),
     lampIndicator: p(60, 0, 200, 1, '', 'Lamps: indicators'),

@@ -70,6 +70,35 @@ function trunkBase(bark) {
   return [x / n, b[0][1], z / n];
 }
 
+/** Make the lower trunk slimmer: bark within `radius` of the trunk's middle line is drawn toward it by `slim` up to
+    `from` m above the base, easing back to its own width at `to` m. The middle line is found per 0.25 m slice, so a
+    leaning trunk stays where it was. Changes `bark` in place. */
+function slimTrunk(bark, base, { slim, from, to, radius }) {
+  const centres = [];
+  for (let y = 0; y <= to + 0.25; y += 0.25) {
+    let x = 0, z = 0, n = 0;
+    const prev = centres.length ? centres[centres.length - 1] : [base[0], base[2]];
+    for (const p of bark) for (let i = 0; i < p.positions.length; i += 3) {
+      const h = p.positions[i + 1] - base[1];
+      if (Math.abs(h - y) > 0.15) continue;
+      if (Math.hypot(p.positions[i] - prev[0], p.positions[i + 2] - prev[1]) > radius) continue;
+      x += p.positions[i]; z += p.positions[i + 2]; n++;
+    }
+    centres.push(n ? [x / n, z / n] : prev);
+  }
+  const smooth = (t) => t * t * (3 - 2 * t);
+  for (const p of bark) for (let i = 0; i < p.positions.length; i += 3) {
+    const h = p.positions[i + 1] - base[1];
+    if (h > to) continue;
+    const c = centres[Math.min(centres.length - 1, Math.max(0, Math.round(h / 0.25)))];
+    const dx = p.positions[i] - c[0], dz = p.positions[i + 2] - c[1];
+    if (Math.hypot(dx, dz) > radius) continue;
+    const k = h <= from ? slim : slim + (1 - slim) * smooth((h - from) / (to - from));
+    p.positions[i] = c[0] + dx * k;
+    p.positions[i + 2] = c[1] + dz * k;
+  }
+}
+
 /** Leaf cards: groups of triangles joined by shared corners. Returns a component id per triangle. */
 function cardsOf(part) {
   const key = new Map(), id = [];
@@ -293,6 +322,9 @@ async function buildTreeModel({ src, out, io, pack, imageOf, bakeSize }) {
     let levels;
     if (v.generated) {
       const parts = prims.map(classify).filter(Boolean);
+      // Copies, so slimming the trunk does not touch the source primitives other variants may share.
+      for (const p of parts) if (p.part === 'bark') p.positions = p.positions.slice();
+      if (v.trunk) { const bark = parts.filter((p) => p.part === 'bark'); slimTrunk(bark, trunkBase(bark), v.trunk); }
       levels = v.generated.map((g) => (g.billboard ? 'billboard' : parts.map((p) => (p.part === 'leaves' ? thinCards(p, g.cards, g.grow) : { ...p, simplify: g.bark }))));
     } else {
       levels = v.levels.map((l) => prims.filter((p) => p.node.startsWith(`${v.prefix}${l}_`)).map(classify).filter(Boolean));

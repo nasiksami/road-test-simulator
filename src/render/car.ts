@@ -223,11 +223,14 @@ export class PlayerCar {
     const glow = this.lampGlow;
     // The rear indicators are the red tail lamps (the model has no amber lens at the back that can be seen): the
     // signalling side flashes between off and full, whatever the brake is doing; the other side is tail or brake.
+    // Off, a red lens still glows faintly with daylight coming through it and off the reflector behind (lampTailIdle).
     const rear = (indicating: boolean, flash: boolean): number =>
-      indicating ? (flash ? t.lampBrake : 0) : on.brake ? t.lampBrake : on.lowBeam ? t.lampTail : 0;
+      indicating ? (flash ? t.lampBrake : t.lampTailIdle) : on.brake ? t.lampBrake : on.lowBeam ? t.lampTail : t.lampTailIdle;
     glow[LAMP.tailLeft]!.copy(RED).multiplyScalar(rear(sim.signal === -1, on.left));
     glow[LAMP.tailRight]!.copy(RED).multiplyScalar(rear(sim.signal === 1, on.right));
-    glow[LAMP.reverse]!.copy(WHITE).multiplyScalar(on.reverse ? t.lampReverse : 0);
+    // The boot-lid lenses are red; reversing, their white light outshines the red.
+    if (on.reverse) glow[LAMP.reverse]!.copy(WHITE).multiplyScalar(t.lampReverse);
+    else glow[LAMP.reverse]!.copy(RED).multiplyScalar(t.lampTailIdle);
     glow[LAMP.left]!.copy(AMBER).multiplyScalar(on.left ? t.lampIndicator : 0);
     glow[LAMP.right]!.copy(AMBER).multiplyScalar(on.right ? t.lampIndicator : 0);
     glow[LAMP.lowBeam]!.copy(HEADLAMP).multiplyScalar(on.lowBeam ? t.lampLowBeam : 0);

@@ -352,12 +352,12 @@
         {
           "size": 256,
           "file": "textures/trees/billboards_256.ktx2",
-          "bytes": 346173
+          "bytes": 346305
         },
         {
           "size": 512,
           "file": "textures/trees/billboards_512.ktx2",
-          "bytes": 1058437
+          "bytes": 1058659
         }
       ]
     }
@@ -373,7 +373,7 @@
       "name": "car",
       "size": 512,
       "file": "models/car_512.glb",
-      "bytes": 573132,
+      "bytes": 573092,
       "triangles": 25915,
       "source": "models/generic_sedan_car/scene.gltf"
     },
@@ -381,7 +381,7 @@
       "name": "car",
       "size": 1024,
       "file": "models/car_1024.glb",
-      "bytes": 1514480,
+      "bytes": 1514440,
       "triangles": 60317,
       "source": "models/generic_sedan_car/scene.gltf"
     },
@@ -389,7 +389,7 @@
       "name": "car",
       "size": 2048,
       "file": "models/car_2048.glb",
-      "bytes": 4139088,
+      "bytes": 4139048,
       "triangles": 60317,
       "source": "models/generic_sedan_car/scene.gltf"
     },
@@ -401,7 +401,7 @@
     {
       "name": "trees",
       "file": "models/trees.glb",
-      "bytes": 1598684
+      "bytes": 1599000
     }
   ],
   "libs": [

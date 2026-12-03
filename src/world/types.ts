@@ -106,9 +106,22 @@ export interface LotPlan {
     houses; nothing is placed by hand. Distances in metres. */
 export interface TreePlan {
   seed: number;
-  /** Elms on the boulevards: gap range between trunks, how far along each road from the centre, the height range,
-      crown spread range, and the clear distance from a driveway or lane edge to a trunk. */
-  boulevard: { spacing: [number, number]; extent: number; height: [number, number]; spread: [number, number]; drivewayClear: number };
+  /** Elms on the boulevards: gap range between trunks, how far along each road from the centre, and the clear
+      distance from a driveway or lane edge to a trunk. `ages`: young, middle-aged and mature trees, each with its
+      share of the row, height range (m) and crown spread range; the trunk thickens with both. `stretch`: crown wider
+      one way than the other (x times, the other way divided). `lean`: tilt from upright (radians). `mirrorEvery`:
+      every second or third tree (a range) is mirrored left to right, so the one model does not repeat as plainly. */
+  boulevard: {
+    spacing: [number, number];
+    extent: number;
+    ages: Array<{ share: number; height: [number, number]; spread: [number, number] }>;
+    stretch: [number, number];
+    lean: [number, number];
+    mirrorEvery: [number, number];
+    drivewayClear: number;
+  };
+  /** The same for every other tree and shrub; `mirrorChance` instead of a pattern. */
+  variety: { stretch: [number, number]; lean: [number, number]; mirrorChance: number };
   /** Clear-vision triangle at each corner of the intersection: legs this long along both curbs from where the curb
       lines cross. No trunk and no crown lower than `sight.height` inside it. */
   cornerLeg: number;

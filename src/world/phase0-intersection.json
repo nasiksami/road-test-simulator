@@ -103,10 +103,17 @@
     "boulevard": {
       "spacing": [9.5, 12.5],
       "extent": 520,
-      "height": [14, 19],
-      "spread": [1, 1.22],
+      "ages": [
+        {"share": 0.22, "height": [9.5, 12.5], "spread": [0.82, 0.95]},
+        {"share": 0.63, "height": [12.5, 16], "spread": [0.95, 1.1]},
+        {"share": 0.15, "height": [16.5, 19.5], "spread": [1.12, 1.26]}
+      ],
+      "stretch": [0.8, 1.25],
+      "lean": [0, 0.07],
+      "mirrorEvery": [2, 3],
       "drivewayClear": 1.8
     },
+    "variety": {"stretch": [0.88, 1.14], "lean": [0, 0.045], "mirrorChance": 0.5},
     "cornerLeg": 18,
     "sight": {
       "height": 2.6,

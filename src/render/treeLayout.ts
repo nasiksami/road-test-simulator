@@ -39,6 +39,13 @@ export interface TreePlacement {
   scale: number;
   /** Crown width on top of `scale` (stretches across, not up). */
   spread: number;
+  /** Width along the tree's own x over `spread` (its z width is `spread` divided by it), so crowns are not round. */
+  stretch: number;
+  /** Tilt from upright (radians), toward the bearing `leanDir` (radians, 0 = north, clockwise). */
+  lean: number;
+  leanDir: number;
+  /** Mirrored left to right. */
+  mirror: boolean;
   /** For colour variety, 0 to 1. */
   tint: number;
   lotId: string | null;
@@ -67,8 +74,10 @@ function rng(seed: number): () => number {
 const between = (r: () => number, [lo, hi]: readonly [number, number]): number => lo + r() * (hi - lo);
 
 /** Sizes of a placed tree in metres. */
-export function treeSize(p: Pick<TreePlacement, 'scale' | 'spread'>, s: TreeSpecies): { trunk: number; crown: number; crownBase: number; height: number } {
-  return { trunk: s.trunkRadius * p.scale * p.spread, crown: s.crownRadius * p.scale * p.spread, crownBase: s.crownBase * p.scale, height: s.height * p.scale };
+export function treeSize(p: Pick<TreePlacement, 'scale' | 'spread'> & { stretch?: number }, s: TreeSpecies): { trunk: number; crown: number; crownBase: number; height: number } {
+  // The widest way across, for clearances.
+  const wide = p.spread * Math.max(p.stretch ?? 1, 1 / (p.stretch ?? 1));
+  return { trunk: s.trunkRadius * p.scale * wide, crown: s.crownRadius * p.scale * wide, crownBase: s.crownBase * p.scale, height: s.height * p.scale };
 }
 
 function distToSegment(x: number, z: number, [ax, az]: P2, [bx, bz]: P2): number {
@@ -195,6 +204,13 @@ export function layoutTrees(world: World, houses: Layout, houseModels: HouseMode
     return choices.length ? choices[Math.floor(r() * choices.length)]! : null;
   };
   const of = (kind: TreeKind, size?: TreeSpecies['size']): TreeSpecies[] => species.filter((s) => s.kind === kind && (size === undefined || s.size === size));
+  /** Stretch, lean and mirroring for a yard tree, shrub or fill tree. */
+  const vary = (r: () => number): Pick<TreePlacement, 'stretch' | 'lean' | 'leanDir' | 'mirror'> => {
+    const v = plan.variety;
+    const s = between(r, v.stretch);
+    return { stretch: r() < 0.5 ? s : 1 / s, lean: between(r, v.lean), leanDir: r() * Math.PI * 2, mirror: r() < v.mirrorChance };
+  };
+  const wide = (spread: number, stretch: number): number => spread * Math.max(stretch, 1 / stretch);
 
   // --- Boulevard elms: a row each side of each road leg. -------------------------------------------------------
   const elm = of('elm')[0];
@@ -224,22 +240,38 @@ export function layoutTrees(world: World, houses: Layout, houseModels: HouseMode
         });
       }
     }
+    const lowest = Math.min(...b.ages.map((g) => g.height[0])), highest = Math.max(...b.ages.map((g) => g.height[1]));
+    const shares = b.ages.reduce((sum, g) => sum + g.share, 0);
+    /** An age class by its share of the row. */
+    const age = (r: () => number): (typeof b.ages)[number] => {
+      let roll = r() * shares;
+      for (const g of b.ages) { roll -= g.share; if (roll <= 0) return g; }
+      return b.ages[b.ages.length - 1]!;
+    };
     for (const [ri, row] of rows.entries()) {
       const r = rng(plan.seed ^ Math.imul(ri + 1, 0x9e3779b1));
       let a = H + road.cornerRadius + 2 + r() * 2;
       let prevH: number | null = null, prevTurn: number | null = null;
+      let untilMirror = Math.round(between(r, b.mirrorEvery));
       while (a <= b.extent) {
-        let height = between(r, b.height);
+        const g = age(r);
+        let height = between(r, g.height);
         if (prevH !== null && Math.abs(height - prevH) < prevH * 0.06) height = prevH + (height > prevH ? 1 : -1) * prevH * (0.06 + r() * 0.06);
-        height = Math.min(b.height[1] * 1.05, Math.max(b.height[0] * 0.95, height));
-        const scale = height / elm.height, spread = between(r, b.spread);
+        height = Math.min(highest * 1.05, Math.max(lowest * 0.95, height));
+        // The spread follows the height inside its class, so a tall young tree is not as broad as a mature one.
+        const t = (height - g.height[0]) / (g.height[1] - g.height[0] || 1);
+        const spread = g.spread[0] + (g.spread[1] - g.spread[0]) * Math.min(1, Math.max(0, 0.5 * t + 0.5 * r()));
+        const s = between(r, b.stretch), stretch = r() < 0.5 ? s : 1 / s;
+        const scale = height / elm.height;
         const [x, z] = row.at(a);
         const along = row.id.startsWith('ns') ? z : x;
-        const trunk = elm.trunkRadius * scale * spread;
+        const trunk = elm.trunkRadius * scale * wide(spread, stretch);
         const inOpening = row.openings.some(([o0, o1]) => along > o0 - b.drivewayClear - trunk && along < o1 + b.drivewayClear + trunk);
-        if (inOpening || !fits(x, z, elm, scale, spread, 'boulevard', { boulevard: true })) { a += 0.75; continue; }
+        if (inOpening || !fits(x, z, elm, scale, wide(spread, stretch), 'boulevard', { boulevard: true })) { a += 0.75; continue; }
         const rotation = turn(r, prevTurn);
-        add({ variant: elm.variant, role: 'boulevard', x, z, rotation, scale, spread, tint: r(), lotId: null, row: row.id });
+        const mirror = --untilMirror <= 0;
+        if (mirror) untilMirror = Math.round(between(r, b.mirrorEvery));
+        add({ variant: elm.variant, role: 'boulevard', x, z, rotation, scale, spread, stretch, lean: between(r, b.lean), leanDir: r() * Math.PI * 2, mirror, tint: r(), lotId: null, row: row.id });
         prevH = height; prevTurn = rotation;
         a += between(r, b.spacing);
       }
@@ -276,10 +308,11 @@ export function layoutTrees(world: World, houses: Layout, houseModels: HouseMode
       const sp = pick(r, list, avoid);
       if (!sp) return null;
       const [scale, spread] = sized(sp);
+      const look = vary(r);
       for (let t = 0; t < tries; t++) {
         const [x, z] = spot();
-        if (fits(x, z, sp, scale, spread, role)) {
-          add({ variant: sp.variant, role, x, z, rotation: r() * Math.PI * 2, scale, spread, tint: r(), lotId: lot.id, row: null });
+        if (fits(x, z, sp, scale, wide(spread, look.stretch), role)) {
+          add({ variant: sp.variant, role, x, z, rotation: r() * Math.PI * 2, scale, spread, ...look, tint: r(), lotId: lot.id, row: null });
           return sp.variant;
         }
       }
@@ -342,8 +375,9 @@ export function layoutTrees(world: World, houses: Layout, houseModels: HouseMode
         if (!sp) continue;
         const range = sp.kind === 'spruce' ? plan.scale.spruce : sp.size === 'large' ? plan.scale.mapleLarge : plan.scale.maple;
         const scale = between(r, range), spread = 0.9 + r() * 0.2;
-        if (!fits(x, z, sp, scale, spread, 'fill')) continue;
-        add({ variant: sp.variant, role: 'fill', x, z, rotation: r() * Math.PI * 2, scale, spread, tint: r(), lotId: null, row: null });
+        const look = vary(r);
+        if (!fits(x, z, sp, scale, wide(spread, look.stretch), 'fill')) continue;
+        add({ variant: sp.variant, role: 'fill', x, z, rotation: r() * Math.PI * 2, scale, spread, ...look, tint: r(), lotId: null, row: null });
         prev = sp.variant;
       }
     }

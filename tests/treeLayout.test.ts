@@ -67,6 +67,53 @@ describe('tree layout', () => {
     }
   });
 
+  it('mirrors every second or third boulevard elm', () => {
+    const [lo, hi] = W.treePlan.boulevard.mirrorEvery;
+    const rows = new Map<string, TreePlacement[]>();
+    for (const t of trees) if (t.row) rows.set(t.row, [...(rows.get(t.row) ?? []), t]);
+    for (const [id, row] of rows) {
+      let since = 0, first = true;
+      for (const t of row) {
+        since++;
+        if (!t.mirror) continue;
+        // The first gap starts part-way into a count; after that every gap is in the range.
+        if (!first) expect(since, id).toBeGreaterThanOrEqual(lo);
+        expect(since, id).toBeLessThanOrEqual(hi);
+        since = 0;
+        first = false;
+      }
+      expect(since, `${id} ends with a long unmirrored run`).toBeLessThan(hi);
+    }
+  });
+
+  it('plants boulevard elms of every age, mostly middle-aged, with slimmer trunks on young ones', () => {
+    const elms = trees.filter((t) => t.role === 'boulevard');
+    const elm = species.find((s) => s.kind === 'elm')!;
+    const heights = elms.map((t) => treeSize(t, elm).height);
+    const [young, middle, mature] = W.treePlan.boulevard.ages;
+    const inRange = (h: number, [a, b]: [number, number]) => h >= a * 0.95 - 1e-6 && h <= b * 1.05 + 1e-6;
+    const share = (g: typeof young) => heights.filter((h) => inRange(h, g!.height)).length / heights.length;
+    expect(share(middle)).toBeGreaterThan(0.45);
+    expect(share(young)).toBeGreaterThan(0.1);
+    expect(share(mature)).toBeGreaterThan(0.06);
+    expect(share(mature)).toBeLessThan(share(middle));
+    // Trunk girth at the base follows size: the slimmest is under 60% of the thickest.
+    const trunks = elms.map((t) => treeSize(t, elm).trunk);
+    expect(Math.min(...trunks) / Math.max(...trunks)).toBeLessThan(0.6);
+  });
+
+  it('keeps stretch and lean in their ranges', () => {
+    for (const t of trees) {
+      const range = t.role === 'boulevard' ? W.treePlan.boulevard : W.treePlan.variety;
+      const s = Math.max(t.stretch, 1 / t.stretch);
+      expect(s).toBeGreaterThanOrEqual(1);
+      expect(s).toBeLessThanOrEqual(Math.max(range.stretch[1], 1 / range.stretch[0]) + 1e-9);
+      expect(t.lean).toBeGreaterThanOrEqual(range.lean[0]);
+      expect(t.lean).toBeLessThanOrEqual(range.lean[1]);
+    }
+    expect(trees.some((t) => t.mirror && t.role !== 'boulevard')).toBe(true);
+  });
+
   it('keeps every corner triangle and line of sight clear', () => {
     expect(sightViolations(W, trees, bySpecies)).toEqual([]);
   });
@@ -118,7 +165,7 @@ describe('tree layout', () => {
 describe('sight checks catch a badly placed tree', () => {
   const elm = species.find((s) => s.kind === 'elm')!;
   const lilac = species.find((s) => s.kind === 'lilac')!;
-  const at = (sp: TreeSpecies, x: number, z: number): TreePlacement => ({ variant: sp.variant, role: 'front', x, z, rotation: 0, scale: 1, spread: 1, tint: 0, lotId: null, row: null });
+  const at = (sp: TreeSpecies, x: number, z: number): TreePlacement => ({ variant: sp.variant, role: 'front', x, z, rotation: 0, scale: 1, spread: 1, stretch: 1, lean: 0, leanDir: 0, mirror: false, tint: 0, lotId: null, row: null });
   const H = W.road.halfWidth;
 
   it('reports a trunk inside a corner triangle', () => {
