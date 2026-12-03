@@ -50,7 +50,7 @@
   </div>
 
   <section class="card" id="startCard" aria-labelledby="startTitle">
-    <span class="eyebrow">R1 rendering &middot; Route 1</span>
+    <span class="eyebrow">R2 the car &middot; Route 1</span>
     <h1 id="startTitle">One stop sign, one school zone, one examiner</h1>
     <p class="lede">Drive the route the way you would on a road test. Every error is marked, and you see the score sheet at the end.</p>
     <p id="loadError" hidden></p>
@@ -67,12 +67,13 @@
       <div><span>Shoulder check</span><span><kbd>Q</kbd> <kbd>E</kbd> hold</span></div>
       <div><span>Signal left, right</span><span><kbd>Z</kbd> <kbd>C</kbd></span></div>
       <div><span>Gear: Park, Drive, Reverse</span><span><kbd>X</kbd></span></div>
+      <div><span>Headlights (low beam)</span><span><kbd>H</kbd></span></div>
       <div><span>Camera</span><span><kbd>V</kbd></span></div>
       <div><span>Restart</span><span><kbd>R</kbd></span></div>
       <div><span>Arrow keys also drive</span><span><kbd>Space</kbd> hard brake</span></div>
       <div><span>Tuning panel</span><span><kbd>F1</kbd></span></div>
     </div>
-    <p class="devices">Gamepad: left stick steers, right trigger gas, left trigger brake, LB / RB signals, X gear, Y camera.</p>
+    <p class="devices">Gamepad: left stick steers, right trigger gas, left trigger brake, LB / RB signals, X gear, D-pad up headlights, Y camera.</p>
     <label class="option" for="mouseMode">
       <span>Mouse</span>
       <select id="mouseMode">
@@ -96,6 +97,15 @@
         <span id="loadLabel">Loading sky, textures and models</span>
       </div>
       <p class="fine">Point values are placeholders until checked against a real SGI score sheet. Independent project, not affiliated with SGI.</p>
+      <details class="fine credits">
+        <summary>Credits</summary>
+        <p>Car: based on "Generic Sedan Car" by Márcio Meireles, licensed under
+          <a href="https://creativecommons.org/licenses/by/4.0/" rel="license noopener" target="_blank">CC BY 4.0</a>
+          (<a href="https://sketchfab.com/3d-models/generic-sedan-car-58c33766470d46e7b2aed542650494e5" rel="noopener" target="_blank">source</a>).
+          Changed: scaled, engine and suspension removed, geometry thinned, materials merged, centre screen blanked,
+          rear-view mirror housing added, paint and glass re-set.</p>
+        <p>Sky, asphalt, concrete and grass: Poly Haven and ambientCG, CC0. Full list in ASSETS.md.</p>
+      </details>
     </div>
   </section>
 

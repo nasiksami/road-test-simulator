@@ -81,6 +81,8 @@ export const TUNING_SPEC = {
     brakeExponent: p(1.6, 1, 3, 0.05, '', 'Brake pedal curve (1 = linear)'),
     dragArea: p(0.65, 0.3, 1.2, 0.01, 'm²', 'Drag area CdA'),
     rollingResistance: p(0.013, 0.005, 0.03, 0.001, '', 'Rolling resistance'),
+    // --- lamps
+    indicatorHz: p(1.5, 1, 2, 0.05, 'Hz', 'Indicator flash rate (1.5 = 90 a minute)'),
   },
   input: {
     // --- keyboard easing
@@ -140,9 +142,59 @@ export const TUNING_SPEC = {
     // --- post-processing (R1)
     aoIntensity: p(0.9, 0, 2, 0.05, '', 'Ambient occlusion strength'),
     aoRadius: p(0.8, 0.1, 4, 0.05, 'm', 'Ambient occlusion radius'),
-    bloomStrength: p(0.12, 0, 1, 0.01, '', 'Bloom strength'),
-    bloomThreshold: p(1.6, 0, 8, 0.1, '', 'Bloom starts at brightness'),
+    bloomStrength: p(0.03, 0, 1, 0.005, '', 'Bloom strength'),
+    // Bloom passes on a pixel's whole brightness, not just the part above the threshold, so a lamp bright enough to
+    // pass (a red one needs about 100) floods the frame at strength 0.15. 0.03 gives lamps a halo of about 2 to 3.
+    bloomThreshold: p(20, 0, 40, 0.5, '', 'Bloom starts at brightness'),
     bloomRadius: p(0.4, 0, 1, 0.05, '', 'Bloom spread'),
+  },
+  car: {
+    // --- the player's car (R2). Looks only: none of this changes how the car drives.
+    paintHue: p(355, 0, 360, 1, '°', 'Paint hue (0 red, 120 green, 240 blue)'),
+    paintSaturation: p(0.8, 0, 1, 0.01, '', 'Paint saturation (0 = white, grey or black)'),
+    paintLightness: p(0.3, 0.02, 0.95, 0.01, '', 'Paint lightness'),
+    paintRoughness: p(0.35, 0.05, 1, 0.01, '', 'Paint roughness under the clear coat'),
+    paintMetalness: p(0.5, 0, 1, 0.01, '', 'Paint metallic flake (0 = solid colour, 1 = full metallic)'),
+    clearcoat: p(1, 0, 1, 0.05, '', 'Clear coat strength'),
+    clearcoatRoughness: p(0.04, 0, 0.5, 0.01, '', 'Clear coat roughness'),
+    glassOpacity: p(0.45, 0, 1, 0.01, '', 'Window tint seen from outside'),
+    glassOpacityInside: p(0.08, 0, 1, 0.01, '', "Window tint seen from the driver's seat"),
+    bodyRollDeg: p(0.5, 0, 2, 0.05, '° per m/s²', 'Body roll in corners'),
+    bodyPitchDeg: p(0.3, 0, 2, 0.05, '° per m/s²', 'Body pitch when braking or accelerating'),
+    bodyEase: p(6, 1, 20, 0.5, '1/s', 'Body lean: how quickly it follows'),
+    // --- cockpit (R2 stage (b))
+    steeringTurns: p(2.7, 1.5, 4.5, 0.1, 'turns', 'Steering wheel: turns lock to lock'),
+    eyeLeft: p(0.34, 0.1, 0.6, 0.01, 'm', "Driver's eye: left of the car's centre line"),
+    eyeBack: p(-0.03, -0.4, 0.4, 0.01, 'm', "Driver's eye: behind the car's middle"),
+    eyeUp: p(1.13, 0.9, 1.4, 0.01, 'm', "Driver's eye: height above the road"),
+    eyePitchDeg: p(-4, -15, 10, 0.5, '°', "Driver's eye: look down (negative) or up"),
+    cockpitFov: p(68, 45, 95, 1, '°', "Driver's view: vertical field of view"),
+    cabinLight: p(0.6, 0, 4, 0.05, 'cd', 'Cabin fill light (daylight through the windscreen)'),
+    cabinSky: p(1, 0, 3, 0.05, '×', 'Cabin: sky light on the interior'),
+    gaugeBrightness: p(1.2, 0.2, 4, 0.05, '', 'Instrument panel brightness'),
+    // --- lamps (R2 stage (c)). Brightness of a lit lens; bloom starts at 20 (by luminance, so a red lamp needs about
+    // 5 times that, an amber one about 2 times). Tail and position lamps stay below it: they do not glow.
+    lampTail: p(2.5, 0, 40, 0.5, '', 'Lamps: tail lamps (with the headlights)'),
+    lampBrake: p(110, 0, 400, 5, '', 'Lamps: brake lamps'),
+    lampReverse: p(40, 0, 200, 1, '', 'Lamps: reverse lamps'),
+    lampIndicator: p(60, 0, 200, 1, '', 'Lamps: indicators'),
+    lampLowBeam: p(45, 0, 200, 1, '', 'Lamps: headlight lenses on low beam'),
+    lampPosition: p(3, 0, 40, 0.5, '', 'Lamps: front position lamps (with the headlights)'),
+    // Real low beams are about 1% of daylight on the road, so they barely show by day. R7 (night) tunes these for dark.
+    headlightIntensity: p(4, 0, 200, 0.5, 'cd', 'Headlight beams: strength on the road'),
+    headlightRange: p(60, 10, 150, 1, 'm', 'Headlight beams: reach'),
+    headlightAngleDeg: p(24, 5, 45, 0.5, '°', 'Headlight beams: half-width of the cone'),
+    // --- mirrors (R2 stage (d)). Each shows what a flat mirror at its glass shows from the driver's eye; these turn
+    // the glass as a driver adjusts it. Positive turn aims the view further right, positive tip aims it higher.
+    mirrorRearYawDeg: p(0, -20, 20, 0.5, '°', 'Rear-view mirror: turn'),
+    mirrorRearPitchDeg: p(0, -15, 15, 0.5, '°', 'Rear-view mirror: tip'),
+    mirrorLeftYawDeg: p(0, -25, 25, 0.5, '°', 'Left door mirror: turn'),
+    mirrorRightYawDeg: p(-8, -25, 25, 0.5, '°', 'Right door mirror: turn'),
+    mirrorLeftPitchDeg: p(6, -15, 15, 0.1, '°', 'Left door mirror: tip'),
+    mirrorRightPitchDeg: p(3.8, -15, 15, 0.1, '°', 'Right door mirror: tip'),
+    // Canadian passenger-side mirrors are convex ("objects are closer than they appear"): a wider view.
+    mirrorRightWiden: p(1.4, 1, 2.5, 0.05, '×', 'Right door mirror: convex widening'),
+    mirrorRange: p(150, 30, 400, 10, 'm', 'Mirrors: how far they show'),
   },
   quality: {
     // Picking a preset sets the rows below it. Changing a row by hand switches the preset to Custom.
@@ -155,6 +207,12 @@ export const TUNING_SPEC = {
     antialiasing: choice(2, 'Anti-aliasing', ANTIALIAS_MODES),
     skySize: choice(1, 'Sky image', SKY_SIZES),
     textureSize: choice(2, 'Textures', TEXTURE_SIZE_NAMES),
+    headlightBeams: choice(1, 'Headlight beams light the road', OFF_ON),
+    mirrorRear: choice(1, 'Rear-view mirror', OFF_ON),
+    mirrorLeft: choice(1, 'Left door mirror', OFF_ON),
+    mirrorRight: choice(1, 'Right door mirror', OFF_ON),
+    mirrorSize: choice(2, 'Mirror resolution (width)', ['128 px', '256 px', '512 px']),
+    mirrorRate: choice(0, 'Mirror update', ['Every frame', 'Every 2nd frame', 'Every 3rd frame']),
     maxPixelRatio: p(2, 0.5, 2, 0.25, '×', 'Resolution cap (device pixels per CSS pixel)'),
   },
 } as const satisfies Record<string, Record<string, ParamSpec>>;
@@ -165,11 +223,13 @@ type Values<S> = { -readonly [K in keyof S]: number };
 export type VehicleTuning = Values<typeof TUNING_SPEC.vehicle>;
 export type InputTuning = Values<typeof TUNING_SPEC.input>;
 export type RenderTuning = Values<typeof TUNING_SPEC.render>;
+export type CarTuning = Values<typeof TUNING_SPEC.car>;
 export type QualityTuning = Values<typeof TUNING_SPEC.quality>;
 export interface Tuning {
   vehicle: VehicleTuning;
   input: InputTuning;
   render: RenderTuning;
+  car: CarTuning;
   quality: QualityTuning;
 }
 
@@ -178,6 +238,7 @@ export const TUNING_SECTIONS: { key: TuningSection; title: string }[] = [
   { key: 'input', title: 'Input' },
   { key: 'quality', title: 'Quality' },
   { key: 'render', title: 'Lighting, shadows and effects' },
+  { key: 'car', title: 'Car look, cockpit and body lean' },
 ];
 
 /** A fresh, independent copy of the starting values. */

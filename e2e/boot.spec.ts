@@ -37,6 +37,7 @@ const simWait = async (page: Page, seconds: number): Promise<void> => {
 };
 
 test('boots, drives a scripted route start, and shows the score sheet', async ({ page }) => {
+  test.setTimeout(240_000);   // software rendering runs the sim well below real time now that the car is a real model
   const problems: string[] = [];
   page.on('console', (msg) => {
     if (msg.type() === 'error') problems.push(`console.error: ${msg.text()}`);

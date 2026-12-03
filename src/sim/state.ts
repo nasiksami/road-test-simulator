@@ -39,6 +39,8 @@ export function createSim({ seed, world, rules, tuning = defaultTuning() }: SimO
     car: { ...newCar(world.start.x, world.start.z, world.start.heading), park: true },
     brake: 0,
     signal: 0,
+    sigT: 0,
+    lowBeam: false,
     sigHeading: 0,
     sigOdo: 0,
     odo: 0,
@@ -83,6 +85,13 @@ export function setSignal(s: SimState, dir: -1 | 1): void {
   s.signal = s.signal === dir ? 0 : dir;
   s.sigHeading = s.car.h;
   s.sigOdo = s.odo;
+  s.sigT = s.t;
+}
+
+/** The headlight switch: low beam on or off. */
+export function toggleLowBeam(s: SimState): void {
+  if (s.phase !== 'driving') return;
+  s.lowBeam = !s.lowBeam;
 }
 
 const SELECTOR_MAX_SPEED = 0.3;   // m/s, the selector only moves when nearly stopped

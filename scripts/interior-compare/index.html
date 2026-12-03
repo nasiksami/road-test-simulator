@@ -1,0 +1,136 @@
+<!doctype html>
+<!-- Development tool, not part of the game: shows a downloaded car model straight from assets-src/ with the cabin
+     lit, from fixed viewpoints, so two candidate interiors can be compared like for like.
+     Open through the dev server: /scripts/interior-compare/index.html?car=kiri&view=driver
+     `node scripts/interior-compare/shoot.mjs` photographs every car and view. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Interior comparison</title>
+  <style>html, body { margin: 0; height: 100%; background: #000; } canvas { display: block; }</style>
+</head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+// `turn` brings the model's nose to -z, the game's "ahead". `hide` lists node-name fragments that would not ship.
+const CARS = {
+  kiri: { file: 'kiri_86', turn: Math.PI / 2, steering: 'Steering_Wheel', wheel: 'Wheel_FL', hide: ['Badges', 'Numberplates'], trim: 'UCB_Interior_Trim' },
+  sedan: { file: 'generic_sedan_car', turn: Math.PI, steering: 'steering-wheel', wheel: 'WheelFtL', hide: [], trim: 'interior' },
+};
+// The same rule places the eye in both cars: behind and above the middle of the steering wheel (m).
+const EYE_BACK = 0.55, EYE_UP = 0.29;
+
+const params = new URLSearchParams(location.search);
+const car = CARS[params.get('car') ?? 'kiri'];
+const view = params.get('view') ?? 'driver';
+const fill = params.get('fill') !== '0';
+// lift=3 makes the cabin trim three times lighter, to show its shape when the model's own texture is near black.
+const lift = Number(params.get('lift') ?? 1);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1;
+document.body.append(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9fc3e6);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.6;
+const sun = new THREE.DirectionalLight(0xfff2dd, 3);
+sun.position.set(-4, 8, -3);
+scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: 0x4b4d50, roughness: 0.95 }));
+ground.rotation.x = -Math.PI / 2;
+scene.add(ground);
+
+const gltf = await new GLTFLoader().loadAsync(`/assets-src/models/${car.file}/scene.gltf`);
+const model = gltf.scene;
+model.rotation.y = car.turn;
+scene.add(model);
+model.updateMatrixWorld(true);
+
+let triangles = 0;
+const find = (fragment) => {
+  let found = null;
+  model.traverse((o) => { if (!found && o.name.replace(/[ ._]/g, '').includes(fragment.replace(/[ ._]/g, ''))) found = o; });
+  if (!found) throw new Error(`No node named like "${fragment}"`);
+  return found;
+};
+model.traverse((o) => {
+  if (car.hide.some((h) => o.name.includes(h))) o.visible = false;
+  if (!o.isMesh) return;
+  triangles += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
+  if (lift !== 1 && o.material.name === car.trim) {
+    o.material = o.material.clone();
+    o.material.color.multiplyScalar(lift);
+  }
+  if (o.material.transparent) {
+    // Window and lamp glass: nearly clear, as the game shows it from inside.
+    o.material = o.material.clone();
+    o.material.opacity = Math.min(o.material.opacity, 0.1);
+    o.material.depthWrite = false;
+  }
+});
+
+const steering = new THREE.Box3().setFromObject(find(car.steering)).getCenter(new THREE.Vector3());
+const eye = steering.clone().add(new THREE.Vector3(0, EYE_UP, EYE_BACK));
+
+if (fill) {
+  // Interior fill: one soft lamp under the roof between the front seats, one low in front of the passenger seat.
+  const dome = new THREE.PointLight(0xfff4e6, 1.6, 4, 2);
+  dome.position.set(0, eye.y + 0.12, eye.z - 0.05);
+  const foot = new THREE.PointLight(0xfff4e6, 0.8, 3, 2);
+  foot.position.set(-steering.x, steering.y - 0.15, steering.z + 0.35);
+  scene.add(dome, foot);
+}
+
+const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.03, 500);
+if (view === 'driver') {
+  camera.position.copy(eye);
+  camera.lookAt(eye.x, eye.y - 0.12, eye.z - 2);
+} else if (view === 'passenger') {
+  // From the passenger's head, looking across the dashboard at the steering wheel and instruments.
+  camera.fov = 62;
+  camera.position.set(-eye.x * 0.8, eye.y, eye.z - 0.1);
+  camera.lookAt(steering.x * 0.6, steering.y + 0.02, steering.z - 0.25);
+} else if (view === 'right') {
+  // The driver glancing at the right-hand pillar and door mirror.
+  camera.position.copy(eye);
+  camera.lookAt(-eye.x * 2.6, eye.y - 0.1, eye.z - 1);
+} else if (view === 'binnacle') {
+  // From the driver's eye, zoomed on where the instruments are (or would be).
+  camera.fov = 38;
+  camera.position.copy(eye);
+  camera.lookAt(steering.x, steering.y + 0.05, steering.z - 0.3);
+} else if (view === 'front' || view === 'rear') {
+  // Outside, three-quarter: for checking badges and lettering as much as looks.
+  const side = view === 'front' ? -1 : 1;
+  camera.fov = 40;
+  camera.position.set(-3.2, 1.5, side * 5.2);
+  camera.lookAt(0, 0.7, 0);
+} else if (view === 'wheel') {
+  const hub = new THREE.Box3().setFromObject(find(car.wheel)).getCenter(new THREE.Vector3());
+  camera.fov = 30;
+  camera.position.set(hub.x - 1.4, hub.y + 0.15, hub.z - 0.25);
+  camera.lookAt(hub);
+} else {
+  throw new Error(`Unknown view "${view}"`);
+}
+camera.updateProjectionMatrix();
+
+renderer.render(scene, camera);
+window.__compare = { triangles, drawCalls: renderer.info.render.calls, eye: eye.toArray(), steering: steering.toArray() };
+document.body.dataset.ready = 'yes';
+addEventListener('resize', () => {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>

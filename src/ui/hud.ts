@@ -1,4 +1,5 @@
 import { currentHint, type HintId } from '../sim/hint';
+import { indicatorLit } from '../sim/lamps';
 import { gearLabel } from '../sim/vehicle';
 import { MS_TO_KMH } from '../sim/math';
 import type { SimEvent, SimState } from '../sim/types';
@@ -16,7 +17,6 @@ const HINT_TEXT: Record<HintId, string> = {
   pullOver: 'Signal right, check your right shoulder, and pull over to the curb at the green marker.',
 };
 
-const BLINK_PERIOD = 0.8;     // s
 const OVER_LIMIT_KMH = 3;     // the speed readout turns red above limit + this
 const TOAST_MS = 4200;
 
@@ -33,7 +33,6 @@ export class Hud {
   private readonly sigR = byId('sigR');
   private readonly lookTag = byId('lookTag');
   private readonly toasts = byId('toasts');
-  private blink = 0;
   private seenEvents = 0;
 
   show(passMax: number): void {
@@ -47,8 +46,7 @@ export class Hud {
     this.root.hidden = true;
   }
 
-  /** dt is real frame time, used only for the signal blink. */
-  update(sim: SimState, dt: number): void {
+  update(sim: SimState): void {
     while (this.seenEvents < sim.events.length) {
       const ev = sim.events[this.seenEvents++];
       if (ev) this.toast(ev);
@@ -64,8 +62,8 @@ export class Hud {
     this.tally.classList.toggle('overLimit', sim.points > sim.rules.pack.passMax);
     this.hint.textContent = HINT_TEXT[currentHint(sim)];
 
-    this.blink = (this.blink + dt) % BLINK_PERIOD;
-    const on = this.blink < BLINK_PERIOD / 2;
+    // Same flash as the dashboard arrows and the outside lamps.
+    const on = indicatorLit(sim);
     this.sigL.classList.toggle('on', sim.signal === -1 && on);
     this.sigR.classList.toggle('on', sim.signal === 1 && on);
 

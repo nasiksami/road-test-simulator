@@ -10,10 +10,27 @@ import { setWorldUvs, surfaceMaterial } from './surfaces';
 
 const HOUSE_COLORS = [0xd9cbb0, 0xc7b299, 0xb8c4c9, 0xd6d1c4, 0xa9b7a1, 0xc9a98a];
 
+/** Ground sheet: overall size, the size of the finely tiled middle, and its height (m). */
+const GROUND_SIZE = 4000, GROUND_TILED = 480, GROUND_Y = -0.05;
+
 function buildRoads(scene: THREE.Object3D, world: World): void {
   const L = world.road.legLength, H = world.road.halfWidth;
   // Road, sidewalk and ground use the three textured surface materials (see surfaces.ts).
-  flat(scene, 4000, 4000, surfaceMaterial('grass'), 0, 0, -0.05);
+  const grass = surfaceMaterial('grass');
+  // The ground lies 5 cm under the road and reaches the horizon. As two triangles 4 km across its depth was not
+  // exact enough from a low eye point, and it drew over the asphalt from the driver's seat. So the part around
+  // the roads is cut into 20 m tiles, and all of it is pushed back a little in depth.
+  grass.polygonOffset = true;
+  grass.polygonOffsetFactor = 4;
+  grass.polygonOffsetUnits = 16;
+  const tiled = new THREE.PlaneGeometry(GROUND_TILED, GROUND_TILED, GROUND_TILED / 20, GROUND_TILED / 20);
+  tiled.rotateX(-Math.PI / 2);
+  put(new THREE.Mesh(tiled, grass), 0, GROUND_Y, 0, scene);
+  const rim = (GROUND_SIZE - GROUND_TILED) / 2, out = (GROUND_TILED + rim) / 2;
+  for (const side of [-1, 1]) {
+    flat(scene, GROUND_SIZE, rim, grass, 0, side * out, GROUND_Y);
+    flat(scene, rim, GROUND_TILED, grass, side * out, 0, GROUND_Y);
+  }
   const asphalt = surfaceMaterial('asphalt');
   const slab = (w: number, d: number, x: number, z: number): THREE.Mesh =>
     put(new THREE.Mesh(new THREE.BoxGeometry(w, 0.14, d), surfaceMaterial('concrete')), x, 0.07, z, scene);

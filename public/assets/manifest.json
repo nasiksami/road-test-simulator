@@ -228,6 +228,30 @@
       "file": "models/cone.glb",
       "bytes": 4296,
       "generated": true
+    },
+    {
+      "name": "car",
+      "size": 512,
+      "file": "models/car_512.glb",
+      "bytes": 573132,
+      "triangles": 25915,
+      "source": "models/generic_sedan_car/scene.gltf"
+    },
+    {
+      "name": "car",
+      "size": 1024,
+      "file": "models/car_1024.glb",
+      "bytes": 1514480,
+      "triangles": 60317,
+      "source": "models/generic_sedan_car/scene.gltf"
+    },
+    {
+      "name": "car",
+      "size": 2048,
+      "file": "models/car_2048.glb",
+      "bytes": 4139088,
+      "triangles": 60317,
+      "source": "models/generic_sedan_car/scene.gltf"
     }
   ],
   "libs": [

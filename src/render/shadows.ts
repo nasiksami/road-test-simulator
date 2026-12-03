@@ -49,6 +49,13 @@ export class Shadows {
     });
   }
 
+  /** Stop tracking the materials under `root`, before it is thrown away. */
+  forget(root: THREE.Object3D): void {
+    root.traverse((o) => {
+      if (o instanceof THREE.Mesh) this.materials.delete(o.material as THREE.Material);
+    });
+  }
+
   /** `mode` indexes SHADOW_MODES. Rebuilds the shadow maps only when something changed. */
   configure(mode: number, mapSize: number): void {
     const cascades = CASCADES[mode] ?? 0;

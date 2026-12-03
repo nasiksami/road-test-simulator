@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-02 (R1 accepted and merged; R2 started on branch `r2-car` with the car model shortlist)
+Last updated: 2026-12-02 (R2 complete and merged into master. R3 Views: plan proposed on branch `r3-views`, waiting for the user's OK.)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -11,15 +11,15 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | M0 Scaffold | Vite, TypeScript, Vitest, Playwright, rule logic, score sheet | Done. Confirmed by the user, merged. |
 | M1 stage A | Dynamic vehicle model, eased keyboard / mouse / gamepad input, F1 tuning panel | Built and merged. **No playtest notes received yet.** |
 | R1 Rendering foundation | PBR pipeline, HDRI sky, cascaded shadows, post-processing, quality presets, asset pipeline, five camera bookmarks | Done. Accepted by the user and merged. **Frame rate on the reference machine still not reported.** |
-| R2 The car | Real car model, wheels, interior, lights, three mirrors | **In progress.** Branch `r2-car`. Shortlist of free models given to the user; waiting for the choice and the download. |
-| R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | Not started |
+| R2 The car | Real car model, wheels, interior, lights, three mirrors | Done. All four stages accepted by the user, merged into master. Generic Sedan (scaled to 0.9) as the player's car; the Kiri '86 is kept for traffic in R6. **Frame rate on the reference machine still not reported.** |
+| R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | **Planning.** Branch `r3-views`. Plan proposed, waiting for the user's OK before any code. |
 | R4 Sound | Engine loops by rpm and load, tyres, wind, indicator, horn, ambience | Not started |
 | R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | Not started |
 | R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | Not started |
 | R7 Atmosphere | Time of day, night, rain, snow, grip by conditions | Not started |
 | Later | Rules and score sheet v2 with replay, Saskatoon slice from OpenStreetMap, parking | Not started |
 
-Do not build R2 code until the user has picked and downloaded a car model.
+R2 was built in four stages with a stop after each; all four were accepted.
 
 ## R1: what was built
 - **Stage 1, bookmarks.** Five fixed camera bookmarks in `src/render/bookmarks.ts` (`?shot=1` to `?shot=5`).
@@ -87,6 +87,325 @@ Still short of the quality bar in `docs/SPEC.md`, plainly:
 - I cannot see temporal problems in still pictures: shadow shimmer while driving, cascade seams, texture crawl.
   The user has to look for those.
 
+## R2 stage (d): mirrors (2026-12-02, accepted)
+Shots: `docs/shots/r2d/`: five bookmarks (before = stage (c)); `extra-*-mirror.png`, close-ups from the driver's
+seat; `extra-picture-*.png`, each mirror's own picture read back from its texture (not flipped).
+
+### Measured (driver's seat, bookmark 1; Low and Medium averaged over 60 frames)
+| Preset | Mirrors | Draw calls, mirrors off | Mirrors on |
+| --- | --- | --- | --- |
+| High | all three, 512 px, every frame | 211 | **281** (rear 23, left 24, right 23) |
+| Medium | all three, 256 px, every 2nd frame | 172 | 207 average, 218 at most |
+| Low | rear-view only, 256 px, every 3rd frame | 80 | 88 average, 103 at most |
+
+- Each mirror costs 22 to 24 draw calls when it is drawn: its narrow view culls most of the street.
+- The car alone (seen from outside) is now **38** draw calls on High, against a limit of 40 (was 32): the three
+  glasses are new materials. Bookmarks: 211 to 281.
+- **High leaves 19 calls of headroom in the driver's seat**, with the mirrors drawing a quiet street. With more traffic
+  or R5's street furniture it will pass 300. Options then: door mirrors every other frame on High, or a mirror pass
+  that skips small far objects.
+- Frame-rate cost: not measured. Each mirror can be switched off in F1 (Quality) to read its cost from the F1 panel.
+
+### What was done
+- **A true flat-mirror picture.** Each mirror's camera sits at the driver's eye reflected through the glass, with an
+  off-centre view cut to the glass's outline (`src/render/mirrors.ts`). The view follows the driver's eye and its
+  field comes from the glass's size and distance. The passenger mirror is widened 1.4 times, as Canadian passenger
+  mirrors are convex.
+- **Adjustable**, as a driver adjusts mirrors (F1, "Car look"): turn and tip for each mirror, the passenger mirror's
+  widening, and how far the mirrors show (150 m). Defaults: left mirror tipped up 6°, right 3.8° up and 8° in,
+  rear-view level. Each centres the horizon from the default eye point.
+- **Quality rows** (F1, Quality): each mirror on or off, resolution (128 / 256 / 512 px wide) and update rate (every
+  frame, 2nd, 3rd), set by the presets as in the table. A mirror that is off, or every mirror while the camera is
+  outside the car, shows dark glass and costs nothing. 512 px pictures are multisampled.
+- **Cheap passes:** the mirror passes reuse the frame's shadow maps (never redrawn per mirror), skip post-processing,
+  and are tone-mapped with the main picture (drawn in floating point).
+- **Model fixes:** the door mirrors' glass faces became panels with flat texture coordinates; the rear-view glass is
+  a flat panel. The model's door glass sits recessed in its housing, and seen from 61° to the side the passenger
+  mirror's picture showed only the housing's own rim: the mirror view now starts 4 cm out from the glass.
+- **Bugs found while checking the pictures:** the glass was measured in the file's compressed units (pictures zoomed
+  in 2 to 3 times); a sign error tipped the mirrors down when told up. Both fixed.
+
+### My critique
+- **The pictures are right but small.** The rear-view housing is 20 x 6 cm, and the left door mirror is 38° and the
+  right one 61° from straight ahead: from the driver's seat, at 1080p, each mirror is a few dozen pixels tall. R3's
+  mirror-check views (look toward a mirror) are where they will be useful.
+- **A silver lip shows around the door-mirror glass**: the housing faces nearest the glass that face sideways still
+  carry the paint. A darker rim would read more like a real mirror.
+- **No shadows in the mirrors behind the car**: the shadow cascades cover what is in front of the driver.
+- **No haze band in the mirrors** (it is a post-processing pass).
+- **The rear-view shows no cabin**: from this eye point and glass, its narrow view goes straight out through the rear
+  window. Real interior mirrors show headrests and pillars at the edges; this one would need a larger glass.
+- I cannot judge the update rate's smoothness (Medium and Low) in still pictures: watch for mirror judder.
+
+### What to judge
+1. Drive with each preset and look at the mirrors: picture, aim, judder on Medium and Low.
+2. Mirror aim and passenger widening (F1, "Car look"): adjust to taste; I will make your values the defaults.
+3. Frame rate on High with all three mirrors, and with each one switched off (F1 Quality rows).
+
+## R2 stage (c): lamps (2026-12-02, accepted)
+Shots: `docs/shots/r2c/` (five bookmarks, lamps off, before = stage (b)) and `extra-*.png` with lamps lit.
+The user accepted the stage before I had checked the pictures; checking them afterwards found two faults, fixed
+before the commit: brake and reverse lamps flooded the frame through bloom, and the rear indicators could not be seen.
+
+- **Lamps:** brake lamps light above 5% brake pedal. Reverse lamps light in R, not in P or D. Tail lamps and front
+  position lamps come on with the low beams. Indicators front and rear flash in step with the dashboard arrows and
+  the HUD: all three read one pure function, `indicatorLit` in `src/sim/lamps.ts`. The first flash starts the moment
+  the stalk moves, at 1.5 Hz (F1 "Indicator flash rate").
+- **Headlights:** H (gamepad D-pad up) switches low beam on and off. This is sim state (`lowBeam`), so it replays.
+  Green low-beam tell-tale on the dash. Two spot lights throw the beams on the road on Medium and High (quality row
+  "Headlight beams light the road"; off on Low). At the default strength (4) they hardly show by day, as real low
+  beams do; R7 (night) sets them for dark. The dusk test shot uses 150.
+- **Sound hook:** `src/audio/indicatorRelay.ts` calls back at every switch on and off of the indicator, where a
+  real relay clicks. R4 attaches the sound. Nothing plays yet.
+- **What the model forced:** it has red rear lenses only. The boot-lid lenses are recoloured clear and are the
+  reverse lamps. The outer red lenses are tail, brake and **red rear indicators** (the signalling side flashes
+  between off and full), as on many North American cars: the model's amber strips sit inside the housing where they
+  cannot be seen. At the front, the LED strip in each headlamp is the amber indicator.
+- **Bloom:** strength 0.15 to 0.03. Bloom passes on a pixel's whole brightness, so a red lamp bright enough to pass
+  the threshold (about 100) flooded the frame. The sun glint on the windscreen in bookmark 5 is now gone.
+- **Cost:** every lamp is one mesh with one material (lamp numbers in the vertex colours, one shader uniform per
+  lamp): no extra draw calls. Scene: 205 to 269, unchanged. The beams add per-pixel light cost only while lit.
+- **Tests:** `tests/lamps.test.ts` (brake, reverse only in R, low-beam switch, 15 flashes in 10 s, relay clicks).
+- **Still short:** a lit lens is a flat bright shape, with no reflector or bulb detail behind it. No hazard lights
+  or high beam (not asked for). The cabin fill light stays on at night (R7).
+
+## R2 stage (b): interior, bloom, number plates (2026-12-02, accepted)
+Before/after shots: `docs/shots/r2b/` (the five bookmarks; "before" is stage (a) as accepted) and `extra-*.png`
+close-ups: instruments during the bulb check, wheel turned right, a 30° glance each way, both plates.
+
+### Measured
+| What | Asked for | Measured |
+| --- | --- | --- |
+| Draw calls for the car alone, High | at most 40 | **30 to 32** (was 26: instruments, plates, fabric, mirror glass, screen) |
+| Scene draw calls, five bookmarks, High | under 300 | **205 to 269** |
+| Triangles, High / Low files | about 60k / 25k | 60,327 / 25,925 |
+| Car file | | 0.57 / 1.51 / 4.13 MB (was 0.61 / 1.64 / 4.58: cabin colour texture dropped) |
+| Frame rate | | **not measured: the user reads it from the F1 panel** |
+
+### What was done
+- **Bloom**: threshold raised from 1.6 to 20 (strength 0.15), so sun glints on paint and glass no longer bloom.
+  Lamps in stage (c) will be made brighter than the threshold. **If you saved F1 values earlier, press Reset** in the
+  Render section, or the old threshold stays in your browser.
+- **Number plates** front and rear: plain white, dark border, two bolt holes, "LRN 274" (invented). No province name
+  or design. Note: Saskatchewan only issues a rear plate; the front one is there because it was asked for.
+- **Cabin materials**: dark soft-touch dash, lighter door trims, darker console, fabric seats and headliner (with a
+  sheen), dark wheel and column. Where the model has no lining (windscreen header, door frames) the inside of the
+  painted shell is now shaded as grey lining, so the red no longer shows inside.
+- **Cabin light**: a fill light beside the driver's head (F1 "Cabin fill light", 0.6) plus sky light on the interior
+  (F1 "Cabin: sky light", 1.0). First placed under the roof, it burnt the headliner white; moved down.
+- **Instruments** drawn by the game, back-lit: speedometer 0 to 200 km/h, tachometer 0 to 8,000 with the red zone from
+  the sim's redline, fuel and temperature bars, P R N D (P from the park state, R/D from the gear), green indicator
+  arrows flashing with the indicator, battery / oil / engine / brake / ABS lamps lit for the first 2.5 s of a drive.
+  Fuel (fixed at 68%) and temperature (warms up over 90 s) are display only; the sim models neither. Only redraws when
+  a value changes.
+- **Steering wheel** turns with the steering: F1 "Steering wheel: turns lock to lock", 2.7. Checked: 5% right
+  steer turns it 24° clockwise.
+- **Door mirror faces** are dark glass. **Centre screen** a dark glossy panel.
+- **Eye point** in the tuning config: 0.34 m left, 0.03 m ahead of the car's middle, 1.13 m up, looking 4° down, 68°
+  vertical field of view. Higher than 1.15 m the headliner fills the top quarter of the screen.
+
+### My critique of the shots
+- **Instruments read well** in the close-up and are legible enough from the seat at 1080p; the dial numbers are small at
+  720p. They are flat (no needle depth, no glass reflection).
+- **The headliner is a flat light grey slab** with no texture, and it takes the top fifth of the driver's view. Real
+  cars are like this, but here it is the least convincing part of the picture.
+- **The bonnet edge is only a thin red line** at the base of the windscreen: the sedan's dash is high relative to its
+  roof, so the eye cannot rise far enough to see more without hitting the headliner. Say if you would rather have a
+  higher eye and a lower field of view.
+- **The right door mirror needs about a 30° glance**, not a small one, at this field of view. The left mirror and the
+  rear-view mirror housing are in the straight-ahead view.
+- **The cabin trim is plain colours**: no grain on the dash, no stitching, no fabric weave you can see. The model's
+  geometry is chunky (12-sided wheel rim edges show) and the dash vents are simple.
+- **The rear-view mirror housing** is a plain box with a grey face; it reads as a mirror only by position.
+- **Bookmark 5**: a small sun glint remains on the windscreen, no longer a blob.
+
+### What to judge
+1. Drive it: does the steering wheel's turn match your hands (2.7 turns lock to lock)?
+2. Eye point and field of view (F1, "Car look, cockpit and body lean"): bonnet, mirrors, headliner.
+3. Cabin brightness in daylight, F1 "Cabin fill light" and "Cabin: sky light".
+4. Instruments: readable at your screen size? Indicator flash rate 1.5 Hz.
+5. Frame rate on High from the F1 panel.
+
+## R2 stage (a) on the Generic Sedan (2026-12-02, accepted)
+Before/after shots: `docs/shots/r2a-sedan/` ("before" is the Kiri '86 as accepted).
+
+### Measured
+| What | Asked for | Measured |
+| --- | --- | --- |
+| Draw calls for the car alone, High | at most 40 | **26** (24 from the driver's seat) |
+| Triangles, High and Medium files | about 60k | **60,321** |
+| Triangles, Low file | about 25k | **25,919** |
+| Meshes | | 10 (was 124 in the download, 85 draw calls) |
+| Scene draw calls, five bookmarks, High | under 300 | 199 to 263 (unchanged from the Kiri) |
+| First load | 25 / 60 / 60 MB | 3.7 / 12.0 / 27.6 MB (Low / Medium / High) |
+| Car file | | 0.61 / 1.64 / 4.58 MB |
+| Frame rate | | **not measured: the user reads it from the F1 panel** |
+
+The triangle counts are the model's own. A frame draws the car about four times over (colour, ambient occlusion,
+shadow cascades), so the F1 panel shows the car adding about 250k triangles to the frame on High.
+
+### What was done
+- **Scale 0.9**: 4.48 x 1.75 m. The sim's car size and tuning are untouched.
+- **Removed**: engine, exhaust, suspension, springs, shock absorbers, the frame under the bonnet and boot. Brake discs
+  and calipers stay (visible through the spokes, and they do not turn). Wipers thinned from 13,248 triangles to about 1,000.
+- **Thinning**: doors and front wings keep every triangle on High and Medium (thinning them damaged their folded
+  edges); the big shells are thinned to 40%. On Low everything is thinned, and normals are recomputed afterwards.
+- **Draw calls**: twelve plain materials, the wheel rims, tyres, brakes, floor pan and grille cards share one palette
+  material, so the car is 10 meshes: body paint, body trim, cabin, lamp lenses, window glass, steering wheel, lamps,
+  two front wheels, the rear wheel pair.
+- **Brand check**: centre screen painted over dark. Tyre textures not shipped at all (plain rubber now), which removes
+  the sidewall marks. No badges, plates or lettering found outside; wheel caps and steering hub are plain. The
+  instrument dials are still the model's small blurred picture until stage (b).
+- **Front wheels** set straight in the build, and they steer and spin as on the Kiri. The rear pair is one mesh.
+- **Paint is tintable**: the body colour texture was one flat colour with black trim painted in, so it became a white
+  mask and the F1 colour sliders work as before. New slider: paint metallic flake, 0.5. Paint roughness default 0.35.
+- **Rear-view mirror housing** added at the top of the windscreen, turned toward the driver. Its glass is a dark panel
+  until stage (d).
+- **Driver's eye** moved for this car: 0.34 m left, 0.03 m ahead of the car's middle, 1.11 m up. Provisional.
+- **Tools kept**: `scripts/look.mjs` (close-up pictures from any camera, with `?cam=` on a bookmark URL) and
+  `scripts/inspect-model.mjs`.
+
+### My critique of the shots
+Clearly better than the Kiri outside: modern proportions, real wheel arches, alloy wheels with discs behind them, lamps
+with depth, a proper cabin seen through the glass. Short of the quality bar:
+- **The sun's reflection on the windscreen and bonnet blooms into a white blob** in bookmark 5. It hides part of the
+  car. Glass roughness is already raised to 0.2 to soften it; the real fix is probably less bloom or a bloom threshold.
+- **From the driver's seat the door mirror's face is body-coloured**, not glass, and **body colour shows inside** along
+  the top of the windscreen and the pillar edge, where the model has no lining. Stage (b) and (d) work.
+- **Tyres are plain smooth rubber** with no tread or sidewall detail. Fine at driving distance, plain up close.
+- **No number plates**; the rear has an empty recess.
+- **Cabin trim still reads as grey clay.** Left for stage (b), as agreed.
+- **The Low model** is slightly uneven on the front wings up close.
+- I cannot judge from stills: wheel spin, steering angle against the road, body lean on this taller car, glass flicker.
+
+## R2: interior comparison, Kiri '86 against Generic Sedan (2026-12-02, decided: Generic Sedan)
+Shots in `docs/shots/r2-interior-compare/`: each car straight from its download, same lights (sun, sky, and two fill
+lamps inside the cabin), same rule for the driver's eye (0.55 m behind and 0.29 m above the middle of the steering
+wheel). Views: `driver`, `passenger` (across the dashboard), `right` (glance at the right pillar and mirror),
+`binnacle`, `wheel`, `front`, `rear`. The Kiri is shown twice because its trim texture is close to black:
+as downloaded, and with the trim made four times lighter (`kiri-trim-lightened-*`), which is what stage (b) would do.
+The tool is `scripts/interior-compare/` (a page on the dev server plus `shoot.mjs`); it is not part of the game.
+
+| | Kiri '86 (in the game now) | Generic Sedan |
+| --- | --- | --- |
+| Dashboard | Flat slab, three vents, plain glovebox panel. Reads as a 1980s car, low detail. | Moulded modern dashboard with a centre stack, knobs, console and door cards. More shape everywhere. |
+| Steering wheel | 12-sided rim, plain hub, 220 triangles. | Rounder rim, spokes with buttons, plain hub (no logo), 662 triangles. |
+| Place for dials | One wide flat panel behind the wheel, about 0.42 m across, blank. Easy to put two generated dials in, and the rim does not hide it. | A proper hooded binnacle, but small. Its dials are a 95 x 30 pixel smear in the texture, so they would be replaced by generated dials either way. |
+| Pillars | Thin. The most glass of the two. | Thick, raked windscreen pillar that hides a wide diagonal to the front left. True to a modern car. |
+| Mirrors | Rear-view mirror and both door mirrors modelled, where a driver expects them. | Both door mirrors. **No rear-view mirror**: one would be made here. |
+| Trim | Texture near black; needs lightening in the material. | Mid grey with a blotchy normal map; reads as clay in these shots and needs its own material work. |
+| Gearbox | **Manual: gear stick and three pedals.** The sim is an automatic. | Console shifter; pedals not visible from the seat. |
+| Things that cannot ship | Badge sheet and plates (already removed). | Centre screen shows a grid of phone-style app icons that imitate real apps: must be blanked or redrawn. Tyre sidewall has small marks to check. Outside: no badges. |
+| Triangles | 20,314 (cabin 3,400) | 113,191 (cabin 7,000; wipers alone 14,000; engine, springs and suspension could be dropped) |
+| Meshes and draw calls | 10 meshes, 26 draw calls on High, measured | 23 materials, 85 draw calls as downloaded. **Estimate, not measured:** 14 to 20 meshes and 35 to 50 draw calls after merging. |
+| Size | 4.32 x 1.76 m; the sim's car is 4.4 x 1.8 m | 4.98 x 1.94 m: scale it to 0.9 or change the sim's car size |
+| Other work | None: stage (a) is done on it. | Front wheels are posed steered in the file; paint is a texture, not a colour; about one more session to redo stage (a). |
+
+**Recommendation: Generic Sedan** for the player's car, with the Kiri '86 kept for traffic (R6). Reasons: the driver's
+view is what the player looks at most, and the sedan's cabin and exterior are a clear step up; it is a modern automatic,
+which is what the sim models and what a learner drives. What it costs: roughly a session redoing stage (a), a tighter
+draw budget, a rear-view mirror and a blank screen to make, and a decision on size. The Kiri is the safe choice:
+cheaper, better visibility, all three mirrors, already in. **Nothing is built on either choice until the user picks.**
+
+## R2 stage (a): exterior (2026-12-02, accepted by the user; follow-up fixes below)
+### Follow-up fixes after acceptance
+- **Brake calipers: nothing to fix, my earlier note was wrong.** The Kiri's wheel mesh is rim, tyre, hub and four nuts,
+  all of which should turn. A caliper exists only as an unused picture in the wheel texture
+  (`docs/shots/r2-interior-compare/kiri-wheel.png`). The Generic Sedan does have separate calipers and discs.
+- **Draw calls for the car alone on High: 38 before, 26 after** (30 to 24 from the driver's seat). Measured by drawing
+  the same frame with and without the car; `npm run shots` now prints it for every bookmark.
+  - The four lamp meshes are one mesh, and the two rear wheels are one mesh turning about the middle of the axle:
+    14 meshes down to 10, which is 38 to 30 because each mesh is drawn in more than one pass.
+  - The painted panels no longer cast a shadow of their own; the underbody shell under them already casts the whole
+    silhouette. 30 to 26. No visible change to the shadow in the shots.
+  - Stage (c) will light lamps one by one inside the single lamp mesh, not by splitting it again.
+- **Bug found and fixed: from the driver's seat the road was drawn as grass.** The ground sheet was two triangles
+  4 km across, and from the new, lower eye point its depth was not exact enough to stay under the asphalt. The
+  stage (a) "after" shot for bookmark 1 showed it and I reported the road view as fine: that was wrong. The ground
+  near the roads is now cut into 20 m tiles and pushed back in depth. Seen in headless software rendering; whether it
+  ever showed on the user's GPU is unknown. `docs/shots/r2a/*-after.png` were retaken.
+
+Scene totals on High after the fixes: 199 to 263 draw calls across the five bookmarks (was 207 to 275).
+
+### As first built
+**Model: Kiri '86 by Daniel Zhabotinsky, CC BY 4.0.** The user downloaded four candidates; all four licences were
+checked against Sketchfab's record and the `license.txt` in each download and are recorded in `ASSETS.md`.
+`kiri_86/` and `kiri-86/` are the same download twice; `kiri_86/` is used.
+
+What the download turned out to be:
+- **Left-hand drive.** No mirroring needed.
+- 20,314 triangles, 4.32 m long, 1.76 m wide, 1.32 m tall: within 10 cm of the sim's car (4.4 x 1.8 m), so the
+  collision size is unchanged.
+- Separate in the file: four wheels, steering wheel, interior, five glass panes, headlights, brake lights, reverse
+  lights, indicators (all four in one mesh; stage (c) splits them left and right).
+- **No instrument faces.** The interior texture is plain dark trim. Speedometer and tachometer dials and needles will
+  be made here in stage (b).
+- **Removed:** the badge sheet (invented makers, but several imitate real logos) and both number plates (US state
+  names). The car has no plate at the moment.
+
+What was built:
+- **Pipeline** (`scripts/lib/models.mjs`, `MODELS` in `scripts/assets.config.mjs`): a downloaded model is rebuilt
+  into named parts as data (which source nodes make which part, which get their own pivot, what to drop), turned to
+  face the game's forward, textures compressed to KTX2 inside the file, one file per texture size
+  (`car_512.glb` 0.6 MB, `car_1024.glb` 1.2 MB, `car_2048.glb` 2.7 MB).
+- **Game** (`src/render/car.ts`): front wheels steer with the sim's road-wheel angle, all four spin with distance
+  travelled (sim time, so they stop when the sim is paused), the body pitches and rolls with the sim's acceleration
+  about axle height while the wheels stay on the road. Changing the texture quality reloads the car at that size.
+- **Paint:** the model's clear-coat material, colour set from sliders. **Glass:** dark tint from outside (0.45),
+  nearly clear from the driver's seat (0.08).
+- **F1 panel, new section "Car paint, glass and body lean":** paint hue 355, saturation 0.8, lightness 0.3,
+  roughness 0.3, clear coat 1.0 with roughness 0.04; window tint outside 0.45 and inside 0.08; body roll 0.5 and pitch
+  0.3 degrees per m/s² (about 2.7 degrees in a hard corner, 2.4 under full braking), follow rate 6 per second.
+- **Credits** in the start menu (required by CC BY).
+- Traffic cars are still boxes (R6). The driver's eye point moved to sit behind the model's steering wheel
+  (0.33 m left, 0.2 m back, 1.08 m up); that is provisional until stage (b).
+
+### Measured after stage (a)
+| What | Low | Medium | High | Budget |
+| --- | --- | --- | --- | --- |
+| Assets downloaded on first load | 3.7 MB | 11.6 MB | 25.7 MB | 25 / 60 / 60 MB |
+| Draw calls, five bookmarks | not measured | not measured | 207 to 275 (was 191 to 259) | under 300 on High |
+| Frame rate | **not measured: the user must read it from the F1 panel** | | | |
+
+The car is 14 meshes. Only the painted body and underbody cast shadows; wheels, lamps, glass and interior do not,
+which is what keeps it inside the draw budget. **The margin is thin (275 of 300 with three traffic cars in view)** and
+stages (c) and (d) add lamps and mirrors, so something will have to give then: fewer cascades for small objects, or
+merging the lamp parts.
+
+### My critique of the stage (a) shots (`docs/shots/r2a/`)
+Better than "before": the player's car is a recognisable sedan with real proportions, wheels with rims and tyres,
+window glass you can see seats through, and a shadow that matches its shape. Bookmark 5 no longer looks like a toy.
+Short of the quality bar, plainly:
+- **The paint does not look like clear coat yet.** It reads as satin red with one hot spot on the bonnet. There is
+  little for it to reflect (a sky and flat boxes), and the body has no normal map, so panels are flat-shaded facets
+  in places. It may improve with R5 scenery; it may also need a reflection boost. Your call on colour.
+- **The driver's seat (bookmark 1) is a black silhouette.** The dashboard, pillars and wheel are there but almost
+  unlit, and the interior texture is very dark. The pillars are thick and the roof line is low. This is stage (b)'s
+  job (lighting the cabin, eye point, gauges), but it is the weakest picture of the five right now.
+- **Tail lamps look washed out, pale pink, in the chase view** (bookmark 2): the clear lens over them catches the sky.
+  Stage (c).
+- **No number plate**, front or rear, and a blank recess where the rear one was.
+- **The wheels do not cast their own shadow**, so from low angles the gap under the sills is lit a little too evenly.
+- ~~Brake calipers spin with the wheels.~~ Wrong: the model has no calipers (see the follow-up fixes above).
+- **It is a 1986 car at 20k triangles.** Wheel arches and the grille are angular up close.
+- I cannot judge motion from stills: wheel spin direction and speed, steering angle against the road, how the body
+  lean feels, or whether glass sorting flickers when the camera moves. The user has to look.
+
+## R2: car model shortlist (2026-12-02, superseded by the section above)
+Searched Sketchfab for downloadable CC0 / CC BY cars with interiors under 150k triangles. No CC0 car with an interior
+turned up; all five are CC BY 4.0 (credit line needed in ASSETS.md and the in-game credits). Facts are from each model's
+page; **part separation and the driver's side cannot be confirmed until a file is downloaded** (login needed).
+
+| # | Model | Author | Triangles | Verdict |
+| --- | --- | --- | --- | --- |
+| 1 | Kiri '86 - Low poly model | Daniel Zhabotinsky | 20,319 | **Recommended first.** Generic 1980s sedan, textured interior, 8 materials. Same author has six more cars in the same style for traffic (R6). |
+| 2 | Generic Sedan Car | MMC Works | 113,191 | Fallback. Modern shape, separated and rigged parts, but 23 materials and a "rough" interior. |
+| 3 | Kiri '94 - Low Poly model | Daniel Zhabotinsky | 14,646 | Same family, newer shape; author says the geometry is weak. Better as traffic. |
+| 4 | Low-Poly Sedan car | scailman | 6,348 | Separate wheels, steering wheel and lights confirmed, but untextured and toy-like. |
+| 5 | Generic USA/EU Station wagon | Anserkon | 18,481 | Untextured, basic interior, and openly a debadged real design. Last resort. |
+
+Outcome: the user downloaded #1, #2, #3 and #5. #1 is in use.
+
 ## Start in Park (done this session, by the user's decision)
 The car begins in P with the engine running and does not move or creep. Hold the brake and press the gear key (X) to
 select Drive; after that X switches Drive and Reverse. The HUD shows P / R / D1 to D4. The pull-out checks (left signal,
@@ -145,7 +464,13 @@ calls blank. Headless e2e readings are software rendering and mean nothing (5 to
   into `tools/ktx/` inside the project, which is git-ignored. `npm run assets` looks there first, then on PATH.
   A fresh clone needs it installed again before `npm run assets` can rebuild textures; the game itself does not.
 - **A `?quality=` address-bar override is saved** like any other settings change, so it stays after the visit.
-- **Cockpit view hides the car's cabin box, so its shadow loses the roof** in that view. Goes away with the R2 car.
+- **The car model must be downloaded by hand on a fresh clone** (Sketchfab login) before `npm run assets` can rebuild
+  it. The built files in `public/assets/models/` are committed, so the game itself does not need it.
+- **Windscreen and bonnet glare blooms white** from some angles (bookmark 5).
+- **Body colour shows inside the cabin** at the windscreen header and on the door mirror's face, until stages (b) and (d).
+- **The scripted drive takes about 1.6 minutes in headless software rendering** with the real car (its time limit
+  was raised from 60 s to 240 s). That says the car costs more to draw than the box did; what it costs on Low on real
+  integrated graphics is unmeasured.
 - **Texture tile sizes for concrete and grass are my choice** (their sources state no real-world size).
 - **High's textures are 17 MB for three materials.** Fine against the 60 MB budget now, but R5 adds many more
   materials; normal maps (UASTC) are the bulk and are the first thing to squeeze.
@@ -163,14 +488,19 @@ calls blank. Headless e2e readings are software rendering and mean nothing (5 to
 None open. See `docs/BLOCKERS.md`.
 
 ## What the user needs to do
-1. Run `npm run dev`, press F1. Report the GPU line, and the fps and draw calls while driving on High.
-2. Press **Benchmark** (car stopped, window at the size you play at) and paste the three lines it prints.
-3. Judge R1 against the list in the session summary: brightness and contrast now that shadows and textures are in,
+0. **OK the R3 plan** (camera list, keys, how the head checks are detected), given in the session reply.
+1. Drive R2's car on each preset: steering wheel ratio, cabin brightness, lamps (H for headlights), mirror aim and any
+   mirror judder on Medium and Low. Paste "Copy values" if you change any slider.
+2. Run `npm run dev`, press F1. Report the GPU line, and the fps and draw calls while driving on High.
+3. Press **Benchmark** (car stopped, window at the size you play at) and paste the three lines it prints.
+4. Judge R1 against the list in the session summary: brightness and contrast now that shadows and textures are in,
    shadow quality while moving, texture look and tiling, the Park start. Paste "Copy values" if you move any slider.
-4. Still useful: M1 stage A driving-feel notes, especially keyboard steering.
+5. Still useful: M1 stage A driving-feel notes, especially keyboard steering.
 
 ## Open inputs needed from the user
-- R1 verdict and frame rates on the reference machine; then the go-ahead for R2.
+- OK on the R3 plan.
+- Frame rates on the reference machine (F1 panel and Benchmark), now with the real car, lamps and mirrors; and
+  with each mirror switched off.
 - M1 stage A playtest notes and tuning values.
 - A real SGI Class 5 score sheet (error categories, point values, automatic fails).
 - Which Saskatoon area to model.

@@ -4,7 +4,8 @@ import { MOUSE_STEER } from './config/tuning';
 import { BOOKMARK_SEED, findBookmark, type Bookmark } from './render/bookmarks';
 import { View, type ViewOptions } from './render/view';
 import { saskatchewan } from './rules/packs/saskatchewan';
-import { FIXED_DT, MS_TO_KMH, NO_INPUT, createSim, endSim, setSignal, startSim, step, toggleGear, type SimState } from './sim';
+import { FIXED_DT, MS_TO_KMH, NO_INPUT, createSim, endSim, setSignal, startSim, step, toggleGear, toggleLowBeam, type SimState } from './sim';
+import { IndicatorRelay } from './audio/indicatorRelay';
 import { DebugPanel, loadTuning } from './ui/debugPanel';
 import { byId } from './ui/dom';
 import { Hud } from './ui/hud';
@@ -19,7 +20,7 @@ import { phase0World } from './world';
 declare global {
   interface Window {
     /** Read-only handle for the Playwright scripted drive. Not an API. */
-    __rts?: { readonly sim: SimState; readonly draw: { calls: number; triangles: number }; readonly quality: Readonly<Record<string, number>> };
+    __rts?: { readonly sim: SimState; readonly draw: { calls: number; triangles: number; mirrors: Record<string, number> }; readonly quality: Readonly<Record<string, number>>; readonly relayClicks: number; showCar(visible: boolean): void };
   }
 }
 
@@ -40,8 +41,16 @@ function pickSeed(): number {
 
 /** `?shot=3` shows a screenshot bookmark: a frozen, repeatable scene with no menu or HUD. */
 function bookmarkFromUrl(): Bookmark | undefined {
-  const id = Number(new URLSearchParams(window.location.search).get('shot'));
-  return Number.isInteger(id) ? findBookmark(id) : undefined;
+  const params = new URLSearchParams(window.location.search);
+  const id = Number(params.get('shot'));
+  const bookmark = Number.isInteger(id) ? findBookmark(id) : undefined;
+  // For looking closely at something: ?shot=5&cam=x,y,z,lookX,lookY,lookZ,fov moves that bookmark's camera.
+  const cam = params.get('cam')?.split(',').map(Number);
+  if (bookmark && cam?.length === 7 && cam.every(Number.isFinite)) {
+    const [x, y, z, lx, ly, lz, fov] = cam as [number, number, number, number, number, number, number];
+    return { ...bookmark, camera: { position: [x, y, z], lookAt: [lx, ly, lz], fov } };
+  }
+  return bookmark;
 }
 
 function showLoadError(message: string): void {
@@ -145,6 +154,9 @@ async function boot(): Promise<void> {
   });
   syncMouseMode();
 
+  // The indicator's relay: the hook the indicator click sound attaches to in R4. Nothing plays yet.
+  const relay = new IndicatorRelay();
+
   const input = new InputReader({
     canvas,
     touchPad,
@@ -154,6 +166,7 @@ async function boot(): Promise<void> {
       if (action === 'signalLeft') setSignal(sim, -1);
       else if (action === 'signalRight') setSignal(sim, 1);
       else if (action === 'toggleGear') toggleGear(sim);
+      else if (action === 'toggleLowBeam') toggleLowBeam(sim);
       else if (action === 'toggleCamera') chase = !chase;
       else if (action === 'toggleDebug') panel.toggle();
       else if (action === 'restart' && sim.phase !== 'ready') begin();
@@ -162,6 +175,7 @@ async function boot(): Promise<void> {
 
   function begin(): void {
     input.clear();
+    relay.reset();
     view.reset();
     sim = createSim({ seed: pickSeed(), world, rules, tuning });
     startSim(sim);
@@ -192,7 +206,9 @@ async function boot(): Promise<void> {
   new ResizeObserver(resize).observe(stage);
   resize();
 
-  window.__rts = { get sim() { return sim; }, get draw() { return view.stats(); }, quality: tuning.quality };
+  // Development only: lets a debugging script reach the renderer and scene from the browser console.
+  if (import.meta.env.DEV) (window as unknown as { __view: unknown }).__view = view;
+  window.__rts = { get sim() { return sim; }, get draw() { return view.stats(); }, quality: tuning.quality, get relayClicks() { return relay.clicks; }, showCar: (visible) => view.showPlayer(visible) };
 
   const bookmark = bookmarkFromUrl();
   if (bookmark) {
@@ -237,13 +253,14 @@ async function boot(): Promise<void> {
       let n = 0;
       while (acc >= FIXED_DT && n < MAX_STEPS_PER_FRAME) {
         step(sim, input.read(Math.abs(sim.car.v) * MS_TO_KMH, FIXED_DT), FIXED_DT);
+        relay.update(sim);
         acc -= FIXED_DT;
         n++;
       }
       if (n === MAX_STEPS_PER_FRAME) acc = 0;
       if (sim.phase !== 'driving') finish();
     }
-    hud.update(sim, dt);
+    hud.update(sim);
     view.draw(sim, { chase }, dt);
     qualityControl.frame(frameMs);
     panel.frame(now, frameMs, sim, input.telemetry, view.stats());

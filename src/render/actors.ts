@@ -2,23 +2,17 @@ import * as THREE from 'three';
 import type { World } from '../world/types';
 import { box, lam, mergeStatic, put } from './helpers';
 
-/* Placeholder box cars and a peg pedestrian, as in the Phase 0 prototype. */
+/* Placeholder box cars for traffic and a peg pedestrian, as in the Phase 0 prototype (replaced in R6).
+   The player's car is the real model in car.ts. */
 
 export const AI_COLORS = [0x2f6db5, 0xb23a3a, 0x3a8f6b, 0xd9a520, 0x6a5acd, 0x8c8f94];
-export const PLAYER_COLOR = 0xe9e4d4;
 
-export interface CarMesh {
-  group: THREE.Group;
-  /** The cabin box, hidden in the cockpit view so it does not block the camera. */
-  cabin: THREE.Mesh;
-}
-
-export function makeCar(color: number, world: World): CarMesh {
+export function makeCar(color: number, world: World): THREE.Group {
   const { length, width } = world.vehicle;
   const group = new THREE.Group();
-  // Placeholder paint and glass: glossy enough to pick up the sky. The real car arrives in R2.
+  // Placeholder paint and glass: glossy enough to pick up the sky.
   put(box(width, 0.55, length, color, 0.35, 0.2), 0, 0.52, 0, group);
-  const cabin = put(box(1.6, 0.52, 2.3, 0x4a5868, 0.1, 0.15), 0, 1.04, 0.3, group);
+  put(box(1.6, 0.52, 2.3, 0x4a5868, 0.1, 0.15), 0, 1.04, 0.3, group);
 
   // Wheels and lamps are merged into one mesh per material: every separate mesh is drawn again
   // for each shadow cascade, so a car made of eight boxes would cost eight times the draw calls.
@@ -31,7 +25,7 @@ export function makeCar(color: number, world: World): CarMesh {
   lamp(0xfff6cf, -length / 2);   // headlights (front is -z)
   lamp(0xb01818, length / 2);    // tail lights
   group.add(mergeStatic(small));
-  return { group, cabin };
+  return group;
 }
 
 export function makePedestrian(): THREE.Group {
