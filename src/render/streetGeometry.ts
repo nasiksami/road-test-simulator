@@ -60,8 +60,12 @@ const CURB_TRANSITION = 0.6;
 /** Longest piece of a curved strip. */
 const ARC_STEP = 0.5;
 /** Painted dash and gap lengths and line widths (m). */
-const DASH = 3, GAP = 6, CENTRE_WIDTH = 0.12, STOP_WIDTH = 0.45, CROSS_EDGE = 0.2, CROSS_BAR = 0.5, CROSS_BAR_GAP = 0.6;
+const DASH = 3, GAP = 6, CENTRE_WIDTH = 0.15, STOP_WIDTH = 0.45, CROSS_EDGE = 0.2, CROSS_BAR = 0.5, CROSS_BAR_GAP = 0.6;
 const JOINT_SPACING = 1.5, JOINT_WIDTH = 0.05;
+/** Longest edge of a flat ground piece: long thin triangles lose depth precision from a low eye point. */
+const TILE = 40;
+/** Wear decals (cracks, patches) only this far along each road; the haze hides the rest. */
+const WEAR_REACH = 320;
 const UP: Vec3 = [0, 1, 0];
 
 class Builder {
@@ -171,6 +175,8 @@ function buildQuadrantStrips(world: World, p: CurbPath, concrete: Builder, grass
   const T = CURB_TRANSITION;
 
   const stations = new Set<number>([0, p.total, ...arcStations(p)]);
+  for (let s = TILE; s < p.straightNS; s += TILE) stations.add(p.straightNS - s);
+  for (let s = TILE; s < p.straightEW; s += TILE) stations.add(p.straightNS + p.arc + s);
   for (const cut of cuts) for (const s of [cut.s0 - T, cut.s0, cut.s1, cut.s1 + T]) if (s > 0 && s < p.total) stations.add(s);
   const list = [...stations].sort((a, b) => a - b);
 
@@ -206,8 +212,11 @@ function buildQuadrantStrips(world: World, p: CurbPath, concrete: Builder, grass
     // Gutter, curb face and curb top.
     concrete.quad(at(sa, -C.gutter, 0), at(sb, -C.gutter, 0), at(sb, 0, 0), at(sa, 0, 0));
     const fa = at(sa, 0, 0), fb = at(sb, 0, 0);
-    concrete.wall(fa[0], fa[2], fb[0], fb[2], 0, ya, 0, yb, neg(n));
-    concrete.quad(at(sa, 0, ya), at(sb, 0, yb), at(sb, dB0, yb), at(sa, dB0, ya));
+    // Curb face up to the bevel, the bevel at 45°, then the flat top.
+    const ba0 = Math.min(C.bevel, ya * 0.4), bb0 = Math.min(C.bevel, yb * 0.4);
+    concrete.wall(fa[0], fa[2], fb[0], fb[2], 0, ya - ba0, 0, yb - bb0, neg(n));
+    concrete.quad(at(sa, 0, ya - ba0), at(sb, 0, yb - bb0), at(sb, bb0, yb), at(sa, ba0, ya));
+    concrete.quad(at(sa, ba0, ya), at(sb, bb0, yb), at(sb, dB0, yb), at(sa, dB0, ya));
     if (inApron(mid)) {
       // Lowered curb: concrete from the curb top up to the sidewalk instead of grass.
       concrete.quad(at(sa, dB0, ya), at(sb, dB0, yb), at(sb, dB1, h), at(sa, dB1, h));
@@ -234,13 +243,16 @@ function buildQuadrantStrips(world: World, p: CurbPath, concrete: Builder, grass
     }
   }
   // Sidewalk joints, every JOINT_SPACING along the path.
+  const near = (s: number): boolean => Math.hypot(pathPoint(world, p, s, 0).x, pathPoint(world, p, s, 0).z) < WEAR_REACH;
   for (let s = JOINT_SPACING; s < p.total - 0.5; s += JOINT_SPACING) {
+    if (!near(s)) continue;
     const a = s - JOINT_WIDTH / 2, b = s + JOINT_WIDTH / 2;
     decals.push({ kind: 'joint', region: 'joint', corners: [at(a, dB1 + 0.02, h), at(a, dS1 - 0.02, h), at(b, dS1 - 0.02, h), at(b, dB1 + 0.02, h)] });
   }
   // Grime along the gutter on the straights: grit and leaves collect against the curb.
   for (const [s0, s1] of [[0, p.straightNS], [p.straightNS + p.arc, p.total]] as const) {
     for (let s = s0; s + 0.1 < s1; s += 4) {
+      if (!near(s)) continue;
       const e = Math.min(s1, s + 4);
       decals.push({ kind: 'grime', region: 'grime', corners: [at(s, -C.gutter - 0.25, 0), at(s, -0.02, 0), at(e, -0.02, 0), at(e, -C.gutter - 0.25, 0)] });
     }
@@ -249,15 +261,15 @@ function buildQuadrantStrips(world: World, p: CurbPath, concrete: Builder, grass
 
 /** The asphalt: the north-south road whole, the east-west road on each side of it, and a fillet in each corner. */
 function buildAsphalt(world: World, asphalt: Builder): void {
-  const { halfWidth: H, legLength: L, curb: C, laneOffset: lane } = world.road;
+  const { halfWidth: H, drawnLength: L, curb: C, laneOffset: lane } = world.road;
   const e = H - C.gutter;
-  const segments = 8;
+  const segments = Math.ceil((2 * L) / TILE);
   for (let i = 0; i < segments; i++) {
     const z0 = -L + (2 * L * i) / segments, z1 = -L + (2 * L * (i + 1)) / segments;
     asphalt.quad([-e, 0, z0], [e, 0, z0], [e, 0, z1], [-e, 0, z1], UP, [[-e, lane], [e, lane], [e, lane], [-e, lane]]);
   }
   for (const sx of [-1, 1]) {
-    const half = segments / 2;
+    const half = Math.ceil((L - e) / TILE);
     for (let i = 0; i < half; i++) {
       const x0 = sx * (e + ((L - e) * i) / half), x1 = sx * (e + ((L - e) * (i + 1)) / half);
       asphalt.quad([x0, 0, -e], [x1, 0, -e], [x1, 0, e], [x0, 0, e], UP, [[-e, lane], [-e, lane], [e, lane], [e, lane]]);
@@ -277,14 +289,17 @@ function buildAsphalt(world: World, asphalt: Builder): void {
   for (const lane0 of world.lanes) {
     const xc = (lane0.x0 + lane0.x1) / 2, y = C.height;
     const w: [number, number][] = [[lane0.x0 - xc, 0], [lane0.x1 - xc, 0], [lane0.x1 - xc, 0], [lane0.x0 - xc, 0]];
-    asphalt.quad([lane0.x0, y, lane0.z0], [lane0.x1, y, lane0.z0], [lane0.x1, y, lane0.z1], [lane0.x0, y, lane0.z1], UP, w);
+    for (let z = lane0.z0; z < lane0.z1 - 1e-6; z += TILE) {
+      const z1 = Math.min(lane0.z1, z + TILE);
+      asphalt.quad([lane0.x0, y, z], [lane0.x1, y, z], [lane0.x1, y, z1], [lane0.x0, y, z1], UP, w);
+    }
   }
 }
 
 /** Clip a convex polygon (in one quadrant's positive frame) to the land beyond the property line, whose corner is
     rounded to follow the sidewalk's back edge. Sutherland-Hodgman against a convex outline. */
 function clipToBlock(world: World, p: CurbPath, poly: [number, number][]): [number, number][] {
-  const L = world.road.legLength * 4;
+  const L = world.road.drawnLength * 4;
   const off = propertyOffset(world);
   const outline: [number, number][] = [];
   // The sidewalk's back edge in the positive frame, from far along the north-south road round to the east-west one.
@@ -315,8 +330,23 @@ function clipToBlock(world: World, p: CurbPath, poly: [number, number][]): [numb
 
 const lerp2 = (a: [number, number], b: [number, number], t: number): [number, number] => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 
-/** A flat rectangle on the ground at height y, trimmed to the block. */
+/** A flat rectangle on the ground at height y, trimmed to the block, in tiles of at most TILE metres. */
 function blockRect(world: World, target: Builder, rect: Rect, y: number): void {
+  if (rect.x1 - rect.x0 > TILE + 1e-6 || rect.z1 - rect.z0 > TILE + 1e-6) {
+    const nx = Math.ceil((rect.x1 - rect.x0) / TILE), nz = Math.ceil((rect.z1 - rect.z0) / TILE);
+    for (let i = 0; i < nx; i++) {
+      for (let j = 0; j < nz; j++) {
+        const x0 = rect.x0 + ((rect.x1 - rect.x0) * i) / nx, x1 = rect.x0 + ((rect.x1 - rect.x0) * (i + 1)) / nx;
+        const z0 = rect.z0 + ((rect.z1 - rect.z0) * j) / nz, z1 = rect.z0 + ((rect.z1 - rect.z0) * (j + 1)) / nz;
+        blockTile(world, target, { x0, x1, z0, z1 }, y);
+      }
+    }
+    return;
+  }
+  blockTile(world, target, rect, y);
+}
+
+function blockTile(world: World, target: Builder, rect: Rect, y: number): void {
   const sx = rect.x0 + rect.x1 >= 0 ? 1 : -1, sz = rect.z0 + rect.z1 >= 0 ? 1 : -1;
   const p = curbPath(world, sx, sz);
   const ax0 = Math.min(sx * rect.x0, sx * rect.x1), ax1 = Math.max(sx * rect.x0, sx * rect.x1);
@@ -368,8 +398,9 @@ function buildLot(world: World, lot: Lot, concrete: Builder, grass: Builder): vo
 
 /** Road paint, crack sealant, patches and oil: all on the asphalt at y = 0. */
 function buildPaint(world: World, decals: Decal[]): void {
-  const { halfWidth: H, legLength: L, curb: C, laneOffset: lane, cornerRadius: r, centreLine } = world.road;
+  const { halfWidth: H, drawnLength: L, curb: C, laneOffset: lane, cornerRadius: r, centreLine } = world.road;
   const e = H - C.gutter, c = H + r;
+  const W = Math.min(L, WEAR_REACH);
   const rand = rng(world.lotPlan.seed ^ 0x5eed);
   const flatQuad = (kind: DecalKind, region: DecalRegion, ax: number, az: number, bx: number, bz: number, width: number): void => {
     // A strip of `width` from point a to point b.
@@ -386,21 +417,21 @@ function buildPaint(world: World, decals: Decal[]): void {
     leg.along === 'z' ? [across, leg.sign * dist] : [leg.sign * dist, across];
   for (const leg of legs) {
     // Transverse cracks, sealed with tar, across the whole road every 12 to 30 m: the prairie freeze-thaw signature.
-    for (let d = c + 4 + rand() * 10; d < L - 2; d += 12 + rand() * 18) {
+    for (let d = c + 4 + rand() * 10; d < W - 2; d += 12 + rand() * 18) {
       const [ax, az] = onLeg(leg, d + (rand() - 0.5) * 0.6, -e + 0.1);
       const [bx, bz] = onLeg(leg, d + (rand() - 0.5) * 0.6, e - 0.1);
       flatQuad('tarSnake', 'tarAcross', ax, az, bx, bz, 0.45);
     }
     // Longitudinal cracks: along the centre joint, and wandering in the wheel paths.
-    for (let d = c + 2 + rand() * 20; d < L - 8; d += 15 + rand() * 30) {
+    for (let d = c + 2 + rand() * 20; d < W - 8; d += 15 + rand() * 30) {
       const across = rand() < 0.4 ? (rand() - 0.5) * 0.4 : (rand() < 0.5 ? -1 : 1) * (0.6 + rand() * (e - 1.2));
       const len = 4 + rand() * 8;
       const [ax, az] = onLeg(leg, d, across);
-      const [bx, bz] = onLeg(leg, Math.min(L - 1, d + len), across + (rand() - 0.5) * 0.8);
+      const [bx, bz] = onLeg(leg, Math.min(W - 1, d + len), across + (rand() - 0.5) * 0.8);
       flatQuad('tarSnake', 'tarAlong', ax, az, bx, bz, 0.4);
     }
     // Patches over old utility cuts.
-    for (let d = c + 8 + rand() * 30; d < L - 6; d += 25 + rand() * 45) {
+    for (let d = c + 8 + rand() * 30; d < W - 6; d += 25 + rand() * 45) {
       const across = (rand() - 0.5) * (2 * e - 3.5);
       const len = 1.4 + rand() * 2.4, wid = 1.2 + rand() * 1.6;
       const [ax, az] = onLeg(leg, d, across);

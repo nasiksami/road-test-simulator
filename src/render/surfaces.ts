@@ -23,15 +23,16 @@ const SURFACES: Record<SurfaceName, { fallback: number; castsShadow: boolean }> 
 };
 const NAMES = Object.keys(SURFACES) as SurfaceName[];
 
-/** Anisotropic filtering for each texture size (512, 1024, 2048): keeps the road sharp at grazing angles. */
-const ANISOTROPY = [2, 4, 8] as const;
+/** Anisotropic filtering for each texture size (512 = Low, 1024 = Medium, 2048 = High): keeps the road sharp at grazing
+    angles. 16 asks for the most the graphics card offers; the loader caps it at what the card reports. */
+const ANISOTROPY = [2, 16, 16] as const;
 
 /** x = saturation, y = colour contrast, z = large-scale variation, w = roughness contrast. 1, 1, 0, 1 = as scanned. */
 type Look = { value: THREE.Vector4 };
 
 const materials = new Map<SurfaceName, THREE.MeshStandardMaterial>();
 /** x = wheel tracks lighter, y = oil stripe darker, z = edge dustier, w = tracks less rough. */
-const roadWearLook = { value: new THREE.Vector4(0.07, 0.12, 0.08, 0.12) };
+const roadWearLook = { value: new THREE.Vector4(0.28, 0.45, 0.15, 0.15) };
 const looks = new Map<SurfaceName, Look>();
 
 // The texture's own average (its smallest mip level) is the pivot for contrast, so contrast never shifts brightness.
@@ -62,9 +63,18 @@ const WEAR_PATCH = /* glsl */ `
   float t1 = ( lat - ( lane - 0.78 ) ) / 0.22;
   float t2 = ( lat - ( lane + 0.78 ) ) / 0.22;
   roadTracks = lat > 50.0 ? 0.0 : exp( -t1 * t1 ) + exp( -t2 * t2 );
-  float o = ( lat - lane ) / 0.3;
+  float o = ( lat - lane ) / 0.42;
   float oil = lat > 50.0 ? 0.0 : exp( -o * o );
   float edge = lat > 50.0 ? 1.0 : smoothstep( lane + 1.9, lane + 3.2, lat );
+  #ifdef USE_MAP
+  // Break the stripes up along the road with the colour texture stretched about 40 times: worn in places, not ruled.
+  float avgWear = max( dot( textureLod( map, vMapUv, 20.0 ).rgb, vec3( 0.333 ) ), 1e-4 );
+  float b1 = dot( texture2D( map, vMapUv * 0.025 + 0.29 ).rgb, vec3( 0.333 ) ) / avgWear;
+  float b2 = dot( texture2D( map, vMapUv * 0.009 + 0.61 ).rgb, vec3( 0.333 ) ) / avgWear;
+  float breakup = clamp( b1 * b2, 0.25, 2.0 );
+  roadTracks *= breakup;
+  oil *= 2.0 - breakup;
+  #endif
   diffuseColor.rgb *= ( 1.0 - roadWearLook.y * oil ) * ( 1.0 + roadWearLook.x * roadTracks ) * ( 1.0 + roadWearLook.z * edge );
 }
 `;

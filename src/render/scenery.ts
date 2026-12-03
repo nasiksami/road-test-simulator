@@ -12,7 +12,10 @@ import { setWorldUvs, surfaceMaterial } from './surfaces';
 const HOUSE_COLORS = [0xd9cbb0, 0xc7b299, 0xb8c4c9, 0xd6d1c4, 0xa9b7a1, 0xc9a98a];
 
 /** Ground sheet: overall size, the size of the finely tiled middle, and its height (m). */
-const GROUND_SIZE = 4000, GROUND_TILED = 480, GROUND_Y = -0.05;
+const GROUND_SIZE = 4000, GROUND_Y = -0.05;
+/** The finely tiled middle reaches past the drawn road ends (900 m): the coarse rim's long triangles lose depth
+    precision and showed through the road where they met it. 2000 m in 25 m tiles = 12,800 triangles, one draw call. */
+const GROUND_TILED = 2000, GROUND_TILE = 25;
 
 function buildGround(scene: THREE.Object3D): void {
   const grass = surfaceMaterial('grass');
@@ -22,7 +25,7 @@ function buildGround(scene: THREE.Object3D): void {
   grass.polygonOffset = true;
   grass.polygonOffsetFactor = 4;
   grass.polygonOffsetUnits = 16;
-  const tiled = new THREE.PlaneGeometry(GROUND_TILED, GROUND_TILED, GROUND_TILED / 20, GROUND_TILED / 20);
+  const tiled = new THREE.PlaneGeometry(GROUND_TILED, GROUND_TILED, GROUND_TILED / GROUND_TILE, GROUND_TILED / GROUND_TILE);
   tiled.rotateX(-Math.PI / 2);
   put(new THREE.Mesh(tiled, grass), 0, GROUND_Y, 0, scene);
   const rim = (GROUND_SIZE - GROUND_TILED) / 2, out = (GROUND_TILED + rim) / 2;

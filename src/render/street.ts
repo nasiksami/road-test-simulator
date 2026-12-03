@@ -13,8 +13,9 @@ import { surfaceMaterial } from './surfaces';
    camera in the depth test, so they never flicker against the road; where two overlap, the later one (paint) wins. */
 
 const ATLAS_SIZE = 1024;
-/** Transparent margin inside each atlas region, so smaller mip levels do not bleed one region into the next. */
-const PAD = 6;
+/** Transparent margin inside each atlas region, so smaller mip levels do not bleed one region into the next. Kept
+    small: at a distance the margin's transparency is averaged into thin lines and thins them out. */
+const PAD = 2;
 
 function geometry(mesh: MeshData, extra?: { name: string; data: number[]; size: number }): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
@@ -46,25 +47,62 @@ export function streetSurfaces(world: World): { surfaces: THREE.Mesh[]; decals: 
 }
 
 let material: THREE.MeshStandardMaterial | null = null;
+let anisotropy = 16;
+/** x = opacity boost far away, y = distance it starts, z = distance it is full (m). */
+const decalFar = { value: new THREE.Vector3(1.5, 25, 150) };
+
+// Undo the premultiplied storage, then strengthen opacity with distance: at a grazing angle far away the mipmaps
+// average a thin line with the clear asphalt beside it, which would otherwise fade the paint out.
+const DECAL_PATCH = /* glsl */ `
+#ifdef USE_MAP
+{
+  float a = max( sampledDiffuseColor.a, 1e-4 );
+  diffuseColor.rgb /= a;
+  float far = smoothstep( decalFar.y, decalFar.z, -vViewPosition.z );
+  diffuseColor.a = min( 1.0, diffuseColor.a * ( 1.0 + decalFar.x * far ) );
+}
+#endif
+`;
 
 function decalMaterial(): THREE.MeshStandardMaterial {
   if (material) return material;
   const { colour, rough } = paintAtlas();
   const map = new THREE.CanvasTexture(colour);
   map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 8;
+  // Stored with colour multiplied by opacity, so mipmaps average paint with paint, not with the black of empty pixels;
+  // the shader divides it back out (DECAL_PATCH).
+  map.premultiplyAlpha = true;
+  map.anisotropy = anisotropy;
   const roughnessMap = new THREE.CanvasTexture(rough);
-  roughnessMap.anisotropy = 8;
+  roughnessMap.anisotropy = anisotropy;
   material = new THREE.MeshStandardMaterial({
     map, roughnessMap, roughness: 1, metalness: 0, transparent: true, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4,
   });
   material.userData.noCast = true;
+  material.userData.patch = (shader: { uniforms: Record<string, unknown>; fragmentShader: string }): void => {
+    shader.uniforms.decalFar = decalFar;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 decalFar;')
+      .replace('#include <map_fragment>', `#include <map_fragment>\n${DECAL_PATCH}`);
+  };
+  material.customProgramCacheKey = () => 'decals';
   return material;
+}
+
+/** Anisotropic filtering for the decal atlas by texture size index (0 = Low: 2; Medium and High: the most the card
+    offers, as Three.js caps 16 at the card's limit). */
+export function setDecalQuality(textureSizeIndex: number): void {
+  anisotropy = textureSizeIndex === 0 ? 2 : 16;
+  if (!material) return;
+  for (const map of [material.map, material.roughnessMap]) {
+    if (map && map.anisotropy !== anisotropy) { map.anisotropy = anisotropy; map.needsUpdate = true; }
+  }
 }
 
 /** Live sliders for the decals. */
 export function updateDecals(t: RenderTuning): void {
+  decalFar.value.set(t.markingFarBoost, t.markingFarStart, t.markingFarFull);
   if (!material) return;
   material.color.setScalar(t.markingBrightness);
   material.opacity = t.markingOpacity;

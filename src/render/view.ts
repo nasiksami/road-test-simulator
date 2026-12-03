@@ -11,7 +11,7 @@ import { Mirrors, type MirrorName } from './mirrors';
 import { PostFx } from './postfx';
 import { CameraRig, type CameraMode, type Head } from './rig';
 import { buildScenery } from './scenery';
-import { updateDecals } from './street';
+import { setDecalQuality, updateDecals } from './street';
 import { curbClearance } from '../world/curbs';
 import { Shadows } from './shadows';
 import { Surfaces } from './surfaces';
@@ -100,6 +100,7 @@ export class View {
     this.textureSizes = manifest.textureSizes;
     this.skySize = this.quality.skySize;
     this.textureSize = this.quality.textureSize;
+    setDecalQuality(this.textureSize);
     const carSize = this.textureSizes[this.textureSize];
     const progress = new Progress(onProgress);
     await Promise.all([
@@ -219,6 +220,7 @@ export class View {
     }
     if (this.textureSize !== -1 && q.textureSize !== this.textureSize) {
       this.textureSize = q.textureSize;
+      setDecalQuality(q.textureSize);
       this.surfaces.load(q.textureSize, this.textureSizes).catch((err: unknown) => console.warn('Texture reload failed', err));
       this.loadCar(q.textureSize).catch((err: unknown) => console.warn('Car reload failed', err));
     }

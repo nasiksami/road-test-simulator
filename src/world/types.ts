@@ -57,14 +57,17 @@ export interface RoadCrossSection {
   halfWidth: number;
   /** Lane centre offset from the centre line. */
   laneOffset: number;
-  /** Length of each road leg from the intersection centre. */
+  /** Length of each road leg from the intersection centre: the playable area, used by the rules. */
   legLength: number;
+  /** How far each road is drawn, past the haze, so it never visibly ends. Rendering only. */
+  drawnLength: number;
   /** Radius of the curb around each corner of the intersection. */
   cornerRadius: number;
   centreLine: CentreLine;
   /** height: curb top above the road. top: width of the curb top. gutter: concrete strip on the road side of the
-      curb face. drop: curb height where it is lowered for a driveway, lane or crosswalk. */
-  curb: { height: number; top: number; gutter: number; drop: number };
+      curb face. drop: curb height where it is lowered for a driveway, lane or crosswalk. bevel: chamfer on the
+      curb's road-side top edge. */
+  curb: { height: number; top: number; gutter: number; drop: number; bevel: number };
   /** Grass between the curb and the sidewalk. */
   boulevard: number;
   sidewalk: number;
@@ -75,6 +78,8 @@ export interface RoadCrossSection {
 export interface LotPlan {
   seed: number;
   frontages: number[];
+  /** Lots run this far along each road (past the playable area, so the street goes on into the haze). */
+  extent: number;
   depth: number;
   /** Front of the house from the property line. */
   setback: number;

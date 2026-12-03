@@ -25,7 +25,7 @@ export function curbClearance(world: World, x: number, z: number): number {
   return toQuarter - r;
 }
 
-/** One quadrant's curb, as a path measured in metres from the far end of the north-south road. */
+/** One quadrant's curb, as a path measured in metres from the far (drawn) end of the north-south road. */
 export interface CurbPath {
   sx: 1 | -1;
   sz: 1 | -1;
@@ -39,7 +39,7 @@ export interface CurbPath {
 export const QUADRANTS: ReadonlyArray<readonly [1 | -1, 1 | -1]> = [[1, 1], [-1, 1], [1, -1], [-1, -1]];
 
 export function curbPath(world: World, sx: 1 | -1, sz: 1 | -1): CurbPath {
-  const { halfWidth: H, cornerRadius: r, legLength: L } = world.road;
+  const { halfWidth: H, cornerRadius: r, drawnLength: L } = world.road;
   const straight = L - (H + r);
   const arc = (r * Math.PI) / 2;
   return { sx, sz, straightNS: straight, arc, straightEW: straight, total: 2 * straight + arc };
@@ -48,7 +48,7 @@ export function curbPath(world: World, sx: 1 | -1, sz: 1 | -1): CurbPath {
 /** The point `d` metres beyond the curb face (into the block; negative = onto the road) at distance `s` along the
     path, and the direction along the path there (unit x, z). */
 export function pathPoint(world: World, p: CurbPath, s: number, d: number): { x: number; z: number; tx: number; tz: number } {
-  const { halfWidth: H, cornerRadius: r, legLength: L } = world.road;
+  const { halfWidth: H, cornerRadius: r, drawnLength: L } = world.road;
   const c = H + r;
   let ax: number, az: number, tax: number, taz: number;
   if (s <= p.straightNS) {
@@ -68,6 +68,6 @@ export function pathPoint(world: World, p: CurbPath, s: number, d: number): { x:
 /** Distance along the path where it is level with a point on one of its straights: for a z on the north-south
     straight, or an x on the east-west straight (both as signed world coordinates). */
 export function sOnStraight(world: World, p: CurbPath, axis: 'z' | 'x', value: number): number {
-  const L = world.road.legLength, H = world.road.halfWidth, r = world.road.cornerRadius;
+  const L = world.road.drawnLength, H = world.road.halfWidth, r = world.road.cornerRadius;
   return axis === 'z' ? L - Math.abs(value) : p.straightNS + p.arc + (Math.abs(value) - (H + r));
 }

@@ -110,7 +110,7 @@ describe('cross-section along a plain stretch of curb', () => {
     expect(yard.y).toBeCloseTo(W.road.grassHeight, 6);
   });
 
-  it('has the curb face as a wall from the gutter to the curb top, facing the road', () => {
+  it('has the curb face as a wall from the gutter to the bevel, facing the road', () => {
     const z = plainZ();
     const p = street.concrete.positions, n = street.concrete.normals, idx = street.concrete.indices;
     let found = false;
@@ -118,7 +118,7 @@ describe('cross-section along a plain stretch of curb', () => {
       const v = [idx[t]!, idx[t + 1]!, idx[t + 2]!];
       if (!v.every((i) => Math.abs(p[i * 3]! - H) < 1e-6)) continue;
       const zs = v.map((i) => p[i * 3 + 2]!), ys = v.map((i) => p[i * 3 + 1]!);
-      if (Math.min(...zs) <= z && Math.max(...zs) >= z && Math.min(...ys) === 0 && Math.abs(Math.max(...ys) - C.height) < 1e-6) {
+      if (Math.min(...zs) <= z && Math.max(...zs) >= z && Math.min(...ys) === 0 && Math.abs(Math.max(...ys) - (C.height - C.bevel)) < 1e-6) {
         expect(n[v[0]! * 3]).toBeCloseTo(-1, 6);   // the road is to the west of the east curb
         found = true;
       }

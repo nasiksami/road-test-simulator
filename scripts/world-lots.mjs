@@ -12,7 +12,9 @@ const world = JSON.parse(readFileSync(FILE, 'utf8'));
 const { road, lotPlan: plan } = world;
 const H = road.halfWidth;
 const P = H + road.curb.top + road.boulevard + road.sidewalk;   // centre line to property line
-const L = road.legLength;
+const L = plan.extent;           // lots and lanes run this far
+const FAR = road.drawnLength;    // the road is drawn this far; yard grass beside it too
+const FILL_DEPTH = 40;           // m of yard beside each road beyond the lots
 const D = plan.depth;
 const DW = plan.driveway;
 
@@ -138,7 +140,10 @@ for (const sz of [-1, 1]) {
       const a = P + D, b = P + D + plan.backLaneWidth;
       lanes.push({ x0: round(Math.min(sx * a, sx * b)), x1: round(Math.max(sx * a, sx * b)), z0: round(Math.min(sz * P, sz * L)), z1: round(Math.max(sz * P, sz * L)) });
     }
-    fills.push({ x0: round(Math.min(sx * inner, sx * L)), x1: round(Math.max(sx * inner, sx * L)), z0: round(Math.min(sz * (P + D), sz * L)), z1: round(Math.max(sz * (P + D), sz * L)) });
+    const rect = (a0, a1, b0, b1) => ({ x0: round(Math.min(sx * a0, sx * a1)), x1: round(Math.max(sx * a0, sx * a1)), z0: round(Math.min(sz * b0, sz * b1)), z1: round(Math.max(sz * b0, sz * b1)) });
+    fills.push(rect(inner, L, P + D, L));                 // the middle of the block, behind the lots
+    fills.push(rect(P, P + FILL_DEPTH, L, FAR));          // beside the north-south road, past the lots
+    fills.push(rect(L, FAR, P, P + FILL_DEPTH));          // beside the east-west road, past the lots
   }
 }
 
