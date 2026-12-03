@@ -75,7 +75,7 @@ button:focus-visible, #view:focus-visible { outline: 3px solid var(--paint); out
 .card.side .keys div { font-size: 0.85rem; }
 .card.side h1 { font-size: 1.5rem; }
 .card.side .cta { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
-/* Chase and top-down views: a smaller cluster and check pills, so the car (a third up the picture) stays clear. */
+/* Bonnet, chase and top-down views: a smaller cluster and check pills, so the car (a third up the picture) stays clear. */
 #hud.compact #cluster { transform: translateX(-50%) scale(0.78); transform-origin: 50% 100%; bottom: 10px; }
 #hud.compact #checks { bottom: 92px; }
 #hud.compact #checks span { font-size: 0.62rem; padding: 2px 7px; }

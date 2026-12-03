@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-03 (R3 stage (b) accepted with small fixes, done; stage (c) pause and orbit camera built. Waiting for the user's verdict; that would finish R3.)
+Last updated: 2026-12-03 (R3 complete and merged into master. R5 The street (before R4, by the user's decision): plan proposed on branch `r5-street`, waiting for the user's OK.)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -12,9 +12,9 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | M1 stage A | Dynamic vehicle model, eased keyboard / mouse / gamepad input, F1 tuning panel | Built and merged. **No playtest notes received yet.** |
 | R1 Rendering foundation | PBR pipeline, HDRI sky, cascaded shadows, post-processing, quality presets, asset pipeline, five camera bookmarks | Done. Accepted by the user and merged. **Frame rate on the reference machine still not reported.** |
 | R2 The car | Real car model, wheels, interior, lights, three mirrors | Done. All four stages accepted by the user, merged into master. Generic Sedan (scaled to 0.9) as the player's car; the Kiri '86 is kept for traffic in R6. **Frame rate on the reference machine still not reported.** |
-| R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | **In progress.** Branch `r3-views`, stages (a) to (c). Stages (a) and (b) accepted. **Stage (c) pause and orbit camera built, waiting for the user's verdict.** |
+| R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | Done. All three stages accepted, merged into master. Smaller HUD in the bonnet view too (the user's last fix). **Frame rate on the reference machine still not reported.** |
 | R4 Sound | Engine loops by rpm and load, tyres, wind, indicator, horn, ambience | Not started |
-| R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | Not started |
+| R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | **Planning.** Done before R4 by the user's decision. Branch `r5-street`, stages (a) to (e). Plan proposed, waiting for the user's OK. |
 | R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | Not started |
 | R7 Atmosphere | Time of day, night, rain, snow, grip by conditions | Not started |
 | Later | Rules and score sheet v2 with replay, Saskatoon slice from OpenStreetMap, parking | Not started |
@@ -87,7 +87,8 @@ Still short of the quality bar in `docs/SPEC.md`, plainly:
 - I cannot see temporal problems in still pictures: shadow shimmer while driving, cascade seams, texture crawl.
   The user has to look for those.
 
-## R3 stage (b) fixes and stage (c): pause and orbit camera (2026-12-03, waiting for the user's verdict)
+## R3 stage (b) fixes and stage (c): pause and orbit camera (2026-12-03, accepted; R3 done)
+After acceptance: the smaller HUD is used in the bonnet view too (bonnet, chase and top-down; driver's seat and bumper keep the full size).
 Shots: `docs/shots/r3c/`: five bookmarks (before = stage (b); bookmark 2 changes with the new chase framing);
 `extra-*.png` from the real game on High (`e2e/pause.spec.ts`): the compact HUD in the near chase (ahead and during
 E) and top-down, the bonnet view cruising and braking, the pause screen, the orbit camera dragged and zoomed.
@@ -649,8 +650,8 @@ calls blank. Headless e2e readings are software rendering and mean nothing (5 to
 None open. See `docs/BLOCKERS.md`.
 
 ## What the user needs to do
-0. **Judge R3 stage (c)** (see "What to judge" in the R3 stage (c) section): pause, the orbit camera, the chase
-   framing, the bonnet lean. That would finish R3. Also watch distant road markings for flicker (driver's seat).
+0. **OK the R5 plan** (stages (a) to (e), downloads per stage), given in the session reply. Also watch distant road
+   markings for flicker from the driver's seat.
 1. Drive R2's car on each preset: steering wheel ratio, cabin brightness, lamps (H for headlights), mirror aim and any
    mirror judder on Medium and Low. Paste "Copy values" if you change any slider.
 2. Run `npm run dev`, press F1. Report the GPU line, and the fps and draw calls while driving on High.
@@ -660,7 +661,7 @@ None open. See `docs/BLOCKERS.md`.
 5. Still useful: M1 stage A driving-feel notes, especially keyboard steering.
 
 ## Open inputs needed from the user
-- Verdict on R3 stage (c), which would finish R3.
+- OK on the R5 plan.
 - Any flicker on distant road markings from the driver's seat.
 - Frame rates on the reference machine (F1 panel and Benchmark), now with the real car, lamps and mirrors; and
   with each mirror switched off.

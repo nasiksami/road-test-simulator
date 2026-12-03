@@ -163,7 +163,7 @@ async function boot(): Promise<void> {
   const setCamera = (mode: CameraMode): void => {
     camera = mode;
     hud.showView(CAMERA_NAMES[mode]);
-    hud.setCompact(mode === 'chaseNear' || mode === 'chaseFar' || mode === 'topDown');
+    hud.setCompact(mode === 'bonnet' || mode === 'chaseNear' || mode === 'chaseFar' || mode === 'topDown');
   };
 
   // Pause: the sim stops, the HUD hides, and the orbit camera takes over until Resume, P or gamepad Start.
