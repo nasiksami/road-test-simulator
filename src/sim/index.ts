@@ -1,4 +1,5 @@
-export { createSim, startSim, endSim, setSignal, toggleGear, type SimOptions } from './state';
+export { createSim, startSim, endSim, setSignal, toggleGear, toggleLowBeam, type SimOptions } from './state';
+export { indicatorLit, lamps, type Lamps } from './lamps';
 export { step, FIXED_DT } from './step';
 export { gearLabel } from './vehicle';
 export { currentHint, type HintId } from './hint';

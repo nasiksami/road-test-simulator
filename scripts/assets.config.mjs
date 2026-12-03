@@ -85,6 +85,8 @@ const plain = {};
 /** The rear-view mirror the sedan lacks: a housing on a short stalk at the top of the windscreen, turned toward
     the driver. The glass shows nothing yet; the mirror image is R2 stage (d). */
 const MIRROR = { yaw: -0.3, pitch: 0.08 };
+/** Lamp numbers, stored in the lamps' vertex colours. Must match LAMP in src/render/car.ts. */
+const LAMP = { none: 0, tailLeft: 1, reverse: 2, left: 3, right: 4, lowBeam: 5, position: 6, tailRight: 7 };
 const DARK_PLASTIC = { color: [0.012, 0.012, 0.014], rough: 0.5, metal: 0 };
 
 export const MODELS = {
@@ -98,15 +100,32 @@ export const MODELS = {
       body: { nodes: [PAINTED, WIPERS, /^brake-(caliper|disc)-/, 'bumper-front-grill-frame', 'front-grill', /^honeycomb-grill-pattern/,
         'frame-middle', 'center-console', 'column-wheel', 'dashboard', /^door-(front|rear)-interior-panel-[lr]$/, /^(front|rear)-seat/,
         'roof-pillars-interior', /^headlights-(cover|frame|led-trim)-[lr]$/, /^headlight-projector-trim-[lr]$/,
-        /^taillight-(back|trim)/, /^side-mirror-trim-[lr]$/, /^wheel-fender-[lr]$/, 'windshield-grill'] },
+        /^taillight-(back|trim-(01-)?[lr]$)/, /^side-mirror-trim-[lr]$/, /^wheel-fender-[lr]$/, 'windshield-grill'] },
       glass: { nodes: [/^door-(front|rear)-(window|trim)-glass-[lr]$/, 'glass-rear', 'windshield'], material: 'glass' },
       // `axis`: turned so the game can spin it about its own column.
       steering_wheel: { nodes: ['steering-wheel'], pivot: true, axis: true },
       // Panels the game paints: the instrument face in the binnacle, and the number plates.
       gauges: { nodes: [] },
       plates: { nodes: [] },
-      // Everything that lights up, in one mesh: each separate mesh is a draw call in every pass.
-      lamps: { nodes: [/^headlight-projector-[lr]$/, /^headlights-drl/, /^headlights-led-[lr]$/, /^taillight-(led|lens)/] },
+      // Everything that lights up, in one mesh with one material: each separate mesh is a draw call in every pass.
+      // `lamp`: each piece's lens colour (linear RGB) and which lamp it is. The game lights each lamp number on its
+      // own (src/render/car.ts, LAMP). The model has only red rear lenses, so the jobs are shared out:
+      lamps: {
+        nodes: [/^headlight-projector-[lr]$/, /^headlights-drl/, /^headlights-led-[lr]$/, /^taillight-(led|lens)/, /^taillight-trim-top-[lr]$/],
+        lamp: [
+          // Outer red lenses: tail, brake, and the rear indicators (red, as on many North American cars: the amber
+          // strips below sit inside the housing, hidden behind these lenses).
+          ['taillight-lens-l', [0.16, 0.004, 0.004], LAMP.tailLeft],
+          ['taillight-lens-r', [0.16, 0.004, 0.004], LAMP.tailRight],
+          [/^taillight-led-02-[lr]$/, [0.1, 0.1, 0.1], LAMP.none],                  // reflectors behind the boot-lid lenses
+          [/^taillight-(lens-trunk|led)-[lr]$/, [0.035, 0.035, 0.04], LAMP.reverse],  // boot-lid lenses, now clear: reverse
+          [/^taillight-trim-top-[lr]$/, [0.2, 0.06, 0.004], LAMP.none],              // amber strips, hidden inside the housing
+          ['headlights-led-l', [0.05, 0.05, 0.055], LAMP.left],                      // headlamp LED strips: front indicators
+          ['headlights-led-r', [0.05, 0.05, 0.055], LAMP.right],
+          [/^headlight-projector-[lr]$/, [0.06, 0.06, 0.065], LAMP.lowBeam],
+          [/^headlights-drl/, [0.035, 0.035, 0.04], LAMP.position],                  // headlamp bezels
+        ],
+      },
       wheel_fl: { nodes: ['generic-tire-low', 'generic-wheel'], pivot: true },
       wheel_fr: { nodes: ['generic-tire-low.001', 'generic-wheel.001'], pivot: true },
       // The rear wheels share an axle and never steer, so they are one mesh turning about the axle's middle.
@@ -152,6 +171,7 @@ export const MODELS = {
     },
     looks: {
       fabric: { rough: 1, sheen: [0.35, 0.35, 0.35], sheenRough: 0.6 },
+      lamps: { rough: 0.12 },
     },
     // Faces given a look of their own inside a bigger mesh.
     faces: [

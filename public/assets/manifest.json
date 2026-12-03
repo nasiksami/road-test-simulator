@@ -233,7 +233,7 @@
       "name": "car",
       "size": 512,
       "file": "models/car_512.glb",
-      "bytes": 568928,
+      "bytes": 568944,
       "triangles": 25925,
       "source": "models/generic_sedan_car/scene.gltf"
     },
@@ -241,7 +241,7 @@
       "name": "car",
       "size": 1024,
       "file": "models/car_1024.glb",
-      "bytes": 1510340,
+      "bytes": 1510336,
       "triangles": 60327,
       "source": "models/generic_sedan_car/scene.gltf"
     },
@@ -249,7 +249,7 @@
       "name": "car",
       "size": 2048,
       "file": "models/car_2048.glb",
-      "bytes": 4134944,
+      "bytes": 4134940,
       "triangles": 60327,
       "source": "models/generic_sedan_car/scene.gltf"
     }

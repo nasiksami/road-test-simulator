@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { lamps } from '../sim/lamps';
 import type { SimState } from '../sim/types';
 
 /* The instrument panel in the binnacle, drawn on a canvas from the sim's state: speedometer (km/h), tachometer,
@@ -16,8 +17,6 @@ const SWEEP_START = (225 * Math.PI) / 180;
 const SWEEP = (270 * Math.PI) / 180;
 /** Warning lamps light for this long after the drive starts, as a real car checks its bulbs. */
 const BULB_CHECK_S = 2.5;
-/** Indicator flash rate (Hz). */
-const FLASH_HZ = 1.5;
 /** Fuel level shown (0 to 1). The sim has no fuel; this is display only. */
 const FUEL = 0.68;
 /** Seconds for the temperature needle to come up from cold to normal. Display only. */
@@ -36,6 +35,7 @@ export interface InstrumentInput {
   gear: 'P' | 'R' | 'N' | 'D';
   left: boolean;
   right: boolean;
+  lowBeam: boolean;
   bulbCheck: boolean;
   temp: number;
 }
@@ -43,14 +43,15 @@ export interface InstrumentInput {
 /** What the panel shows for this sim state. */
 export function instrumentInput(sim: SimState, redline: number): InstrumentInput {
   const c = sim.car;
-  const flashOn = Math.floor(sim.t * FLASH_HZ * 2) % 2 === 0;
+  const lit = lamps(sim);
   return {
     kmh: Math.abs(c.v) * MS_TO_KMH,
     rpm: c.rpm,
     redline,
     gear: c.park ? 'P' : c.gear < 0 ? 'R' : 'D',
-    left: sim.signal === -1 && flashOn,
-    right: sim.signal === 1 && flashOn,
+    left: lit.left,
+    right: lit.right,
+    lowBeam: lit.lowBeam,
     bulbCheck: sim.phase === 'driving' && sim.t < BULB_CHECK_S,
     temp: Math.min(1, 0.15 + sim.t / WARM_UP_S),
   };
@@ -77,7 +78,7 @@ export class Instruments {
   /** Redraw if anything visible changed. */
   update(s: InstrumentInput): void {
     // Needles to a fifth of a degree are as fine as the panel can show at this size.
-    const key = [Math.round(s.kmh * 4), Math.round(s.rpm / 10), s.gear, s.left, s.right, s.bulbCheck, Math.round(s.temp * 100)].join();
+    const key = [Math.round(s.kmh * 4), Math.round(s.rpm / 10), s.gear, s.left, s.right, s.lowBeam, s.bulbCheck, Math.round(s.temp * 100)].join();
     if (key === this.key) return;
     this.key = key;
     this.draw(s);
@@ -119,6 +120,8 @@ export class Instruments {
     // Indicator arrows above the gear letters.
     arrow(g, 470, 40, -1, s.left || s.bulbCheck ? GREEN : '#0f2a17');
     arrow(g, 554, 40, 1, s.right || s.bulbCheck ? GREEN : '#0f2a17');
+    // Low-beam tell-tale between them.
+    lowBeamLamp(g, 512, 40, s.lowBeam || s.bulbCheck ? GREEN : '#0f2a17');
 
     // Warning lamps: dark until the bulb check at the start.
     const on = s.bulbCheck;
@@ -196,6 +199,27 @@ function label(g: CanvasRenderingContext2D, x: number, y: number, text: string, 
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillText(text, x, y);
+}
+
+/** The low-beam symbol: a lamp shape with beams slanting down to the left. */
+function lowBeamLamp(g: CanvasRenderingContext2D, cx: number, cy: number, color: string): void {
+  g.save();
+  g.strokeStyle = color;
+  g.fillStyle = color;
+  g.lineWidth = 4;
+  g.lineCap = 'round';
+  g.beginPath();
+  g.moveTo(cx + 4, cy - 13);
+  g.quadraticCurveTo(cx + 22, cy, cx + 4, cy + 13);
+  g.closePath();
+  g.fill();
+  for (let i = -1; i <= 1; i++) {
+    g.beginPath();
+    g.moveTo(cx - 2, cy + i * 9);
+    g.lineTo(cx - 18, cy + i * 9 + 5);
+    g.stroke();
+  }
+  g.restore();
 }
 
 /** A short level bar from `low` (left) to `high` (right), filled to `value`. */

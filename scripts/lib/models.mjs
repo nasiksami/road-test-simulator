@@ -84,6 +84,8 @@ const FACE_FORWARD = {
 
 const matches = (key, patterns) => patterns.some((p) => (p instanceof RegExp ? p.test(key) : p === key));
 const triangles = (primitive) => (primitive.getIndices() ? primitive.getIndices().getCount() : primitive.getAttribute('POSITION').getCount()) / 3;
+/** Lamp numbers are stored as number / LAMP_SCALE in the alpha of a lamp's vertex colour (src/render/car.ts reads them back). */
+const LAMP_SCALE = 8;
 const toSrgb = (v) => Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055));
 
 /** The name a mesh is matched by in the config.
@@ -421,6 +423,17 @@ async function rebuildAsParts(doc, name, spec, size) {
     for (let i = 0; i < count; i++) array.set(color, i * 3);
     primitive.setAttribute('COLOR_0', doc.createAccessor().setType('VEC3').setArray(array).setBuffer(root.listBuffers()[0]));
   };
+  /** A lamp piece: its lens colour per vertex, and its lamp number in the alpha channel (number / LAMP_SCALE). */
+  const lamp = (primitive, key, rules) => {
+    const rule = rules.find(([pattern]) => matches(key, [pattern]));
+    if (!rule) throw new Error(`${name}: lamp piece "${key}" has no lamp rule`);
+    const [, color, id] = rule;
+    primitive.setMaterial(own('lamps'));
+    const count = primitive.getAttribute('POSITION').getCount();
+    const array = new Float32Array(count * 4);
+    for (let i = 0; i < count; i++) array.set([...color, id / LAMP_SCALE], i * 4);
+    primitive.setAttribute('COLOR_0', doc.createAccessor().setType('VEC4').setArray(array).setBuffer(root.listBuffers()[0]));
+  };
   const detail = spec.detail?.[size] ?? { error: 0.01, rules: [] };
   const built = [];
   let total = 0;
@@ -464,7 +477,9 @@ async function rebuildAsParts(doc, name, spec, size) {
             if (split) { palette.apply(split, rule.name, rule.look); collect(split); }
           }
           if (triangles(primitive) === 0) continue;
-          if (part.material) {
+          if (part.lamp) {
+            lamp(primitive, key, part.lamp);
+          } else if (part.material) {
             primitive.setMaterial(own(part.material, material).setBaseColorTexture(null));
           } else if (trim) {
             palette.apply(primitive, trim.key, trim);

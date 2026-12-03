@@ -194,7 +194,7 @@ export class View {
     this.player.group.position.set(c.x, 0, c.z);
     this.player.group.rotation.y = -c.h;
     const inside = !options.chase && options.fixed === undefined;
-    this.player.update(sim, dt, this.car, this.vehicle.redlineRpm, inside);
+    this.player.update(sim, dt, this.car, this.vehicle.redlineRpm, inside, this.quality.headlightBeams === 1);
 
     this.syncTraffic(sim);
 

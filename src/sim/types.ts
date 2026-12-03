@@ -124,6 +124,10 @@ export interface SimState {
   brake: number;
   /** -1 left, 0 off, 1 right */
   signal: -1 | 0 | 1;
+  /** Sim time the indicator was last switched on: its flash counts from here. */
+  sigT: number;
+  /** Low-beam headlights on. */
+  lowBeam: boolean;
   sigHeading: number;
   sigOdo: number;
   odo: number;

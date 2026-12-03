@@ -81,6 +81,8 @@ export const TUNING_SPEC = {
     brakeExponent: p(1.6, 1, 3, 0.05, '', 'Brake pedal curve (1 = linear)'),
     dragArea: p(0.65, 0.3, 1.2, 0.01, 'm²', 'Drag area CdA'),
     rollingResistance: p(0.013, 0.005, 0.03, 0.001, '', 'Rolling resistance'),
+    // --- lamps
+    indicatorHz: p(1.5, 1, 2, 0.05, 'Hz', 'Indicator flash rate (1.5 = 90 a minute)'),
   },
   input: {
     // --- keyboard easing
@@ -140,8 +142,9 @@ export const TUNING_SPEC = {
     // --- post-processing (R1)
     aoIntensity: p(0.9, 0, 2, 0.05, '', 'Ambient occlusion strength'),
     aoRadius: p(0.8, 0.1, 4, 0.05, 'm', 'Ambient occlusion radius'),
-    bloomStrength: p(0.15, 0, 1, 0.01, '', 'Bloom strength'),
-    // High enough that sun glints on paint and glass do not bloom; lit lamps (R2 stage (c)) are brighter than this.
+    bloomStrength: p(0.03, 0, 1, 0.005, '', 'Bloom strength'),
+    // Bloom passes on a pixel's whole brightness, not just the part above the threshold, so a lamp bright enough to
+    // pass (a red one needs about 100) floods the frame at strength 0.15. 0.03 gives lamps a halo of about 2 to 3.
     bloomThreshold: p(20, 0, 40, 0.5, '', 'Bloom starts at brightness'),
     bloomRadius: p(0.4, 0, 1, 0.05, '', 'Bloom spread'),
   },
@@ -169,6 +172,18 @@ export const TUNING_SPEC = {
     cabinLight: p(0.6, 0, 4, 0.05, 'cd', 'Cabin fill light (daylight through the windscreen)'),
     cabinSky: p(1, 0, 3, 0.05, '×', 'Cabin: sky light on the interior'),
     gaugeBrightness: p(1.2, 0.2, 4, 0.05, '', 'Instrument panel brightness'),
+    // --- lamps (R2 stage (c)). Brightness of a lit lens; bloom starts at 20 (by luminance, so a red lamp needs about
+    // 5 times that, an amber one about 2 times). Tail and position lamps stay below it: they do not glow.
+    lampTail: p(2.5, 0, 40, 0.5, '', 'Lamps: tail lamps (with the headlights)'),
+    lampBrake: p(110, 0, 400, 5, '', 'Lamps: brake lamps'),
+    lampReverse: p(40, 0, 200, 1, '', 'Lamps: reverse lamps'),
+    lampIndicator: p(60, 0, 200, 1, '', 'Lamps: indicators'),
+    lampLowBeam: p(45, 0, 200, 1, '', 'Lamps: headlight lenses on low beam'),
+    lampPosition: p(3, 0, 40, 0.5, '', 'Lamps: front position lamps (with the headlights)'),
+    // Real low beams are about 1% of daylight on the road, so they barely show by day. R7 (night) tunes these for dark.
+    headlightIntensity: p(4, 0, 200, 0.5, 'cd', 'Headlight beams: strength on the road'),
+    headlightRange: p(60, 10, 150, 1, 'm', 'Headlight beams: reach'),
+    headlightAngleDeg: p(24, 5, 45, 0.5, '°', 'Headlight beams: half-width of the cone'),
   },
   quality: {
     // Picking a preset sets the rows below it. Changing a row by hand switches the preset to Custom.
@@ -181,6 +196,7 @@ export const TUNING_SPEC = {
     antialiasing: choice(2, 'Anti-aliasing', ANTIALIAS_MODES),
     skySize: choice(1, 'Sky image', SKY_SIZES),
     textureSize: choice(2, 'Textures', TEXTURE_SIZE_NAMES),
+    headlightBeams: choice(1, 'Headlight beams light the road', OFF_ON),
     maxPixelRatio: p(2, 0.5, 2, 0.25, '×', 'Resolution cap (device pixels per CSS pixel)'),
   },
 } as const satisfies Record<string, Record<string, ParamSpec>>;

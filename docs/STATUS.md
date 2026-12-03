@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-02 (R2 stage (b), the interior, plus bloom and number plates. Waiting for the user to judge it before stage (c).)
+Last updated: 2026-12-02 (R2 stage (c), lamps, accepted. Stage (d), mirrors, in progress.)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -11,7 +11,7 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | M0 Scaffold | Vite, TypeScript, Vitest, Playwright, rule logic, score sheet | Done. Confirmed by the user, merged. |
 | M1 stage A | Dynamic vehicle model, eased keyboard / mouse / gamepad input, F1 tuning panel | Built and merged. **No playtest notes received yet.** |
 | R1 Rendering foundation | PBR pipeline, HDRI sky, cascaded shadows, post-processing, quality presets, asset pipeline, five camera bookmarks | Done. Accepted by the user and merged. **Frame rate on the reference machine still not reported.** |
-| R2 The car | Real car model, wheels, interior, lights, three mirrors | **In progress.** Branch `r2-car`. The user chose the Generic Sedan (scaled to 0.9); the Kiri '86 is kept for traffic in R6. Stage (a) on the sedan accepted. **Stage (b) interior built, waiting for the user's verdict.** Stages (c) lights, (d) mirrors not started. |
+| R2 The car | Real car model, wheels, interior, lights, three mirrors | **In progress.** Branch `r2-car`. The user chose the Generic Sedan (scaled to 0.9); the Kiri '86 is kept for traffic in R6. Stages (a) exterior, (b) interior and (c) lamps accepted. **Stage (d) mirrors in progress.** |
 | R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | Not started |
 | R4 Sound | Engine loops by rpm and load, tyres, wind, indicator, horn, ambience | Not started |
 | R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | Not started |
@@ -19,7 +19,7 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | R7 Atmosphere | Time of day, night, rain, snow, grip by conditions | Not started |
 | Later | Rules and score sheet v2 with replay, Saskatoon slice from OpenStreetMap, parking | Not started |
 
-R2 is built in four stages with a stop after each. Do not start stage (c) until the user has judged stage (b).
+R2 is built in four stages with a stop after each.
 
 ## R1: what was built
 - **Stage 1, bookmarks.** Five fixed camera bookmarks in `src/render/bookmarks.ts` (`?shot=1` to `?shot=5`).
@@ -87,7 +87,34 @@ Still short of the quality bar in `docs/SPEC.md`, plainly:
 - I cannot see temporal problems in still pictures: shadow shimmer while driving, cascade seams, texture crawl.
   The user has to look for those.
 
-## R2 stage (b): interior, bloom, number plates (2026-12-02, waiting for the user's verdict)
+## R2 stage (c): lamps (2026-12-02, accepted)
+Shots: `docs/shots/r2c/` (five bookmarks, lamps off, before = stage (b)) and `extra-*.png` with lamps lit.
+The user accepted the stage before I had checked the pictures; checking them afterwards found two faults, fixed
+before the commit: brake and reverse lamps flooded the frame through bloom, and the rear indicators could not be seen.
+
+- **Lamps:** brake lamps light above 5% brake pedal. Reverse lamps light in R, not in P or D. Tail lamps and front
+  position lamps come on with the low beams. Indicators front and rear flash in step with the dashboard arrows and
+  the HUD: all three read one pure function, `indicatorLit` in `src/sim/lamps.ts`. The first flash starts the moment
+  the stalk moves, at 1.5 Hz (F1 "Indicator flash rate").
+- **Headlights:** H (gamepad D-pad up) switches low beam on and off. This is sim state (`lowBeam`), so it replays.
+  Green low-beam tell-tale on the dash. Two spot lights throw the beams on the road on Medium and High (quality row
+  "Headlight beams light the road"; off on Low). At the default strength (4) they hardly show by day, as real low
+  beams do; R7 (night) sets them for dark. The dusk test shot uses 150.
+- **Sound hook:** `src/audio/indicatorRelay.ts` calls back at every switch on and off of the indicator, where a
+  real relay clicks. R4 attaches the sound. Nothing plays yet.
+- **What the model forced:** it has red rear lenses only. The boot-lid lenses are recoloured clear and are the
+  reverse lamps. The outer red lenses are tail, brake and **red rear indicators** (the signalling side flashes
+  between off and full), as on many North American cars: the model's amber strips sit inside the housing where they
+  cannot be seen. At the front, the LED strip in each headlamp is the amber indicator.
+- **Bloom:** strength 0.15 to 0.03. Bloom passes on a pixel's whole brightness, so a red lamp bright enough to pass
+  the threshold (about 100) flooded the frame. The sun glint on the windscreen in bookmark 5 is now gone.
+- **Cost:** every lamp is one mesh with one material (lamp numbers in the vertex colours, one shader uniform per
+  lamp): no extra draw calls. Scene: 205 to 269, unchanged. The beams add per-pixel light cost only while lit.
+- **Tests:** `tests/lamps.test.ts` (brake, reverse only in R, low-beam switch, 15 flashes in 10 s, relay clicks).
+- **Still short:** a lit lens is a flat bright shape, with no reflector or bulb detail behind it. No hazard lights
+  or high beam (not asked for). The cabin fill light stays on at night (R7).
+
+## R2 stage (b): interior, bloom, number plates (2026-12-02, accepted)
 Before/after shots: `docs/shots/r2b/` (the five bookmarks; "before" is stage (a) as accepted) and `extra-*.png`
 close-ups: instruments during the bulb check, wheel turned right, a 30° glance each way, both plates.
 

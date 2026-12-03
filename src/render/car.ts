@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { CarTuning } from '../config/tuning';
+import { lamps } from '../sim/lamps';
 import type { SimState } from '../sim/types';
 import { Instruments, instrumentInput } from './instruments';
 import { plateTexture } from './plates';
@@ -11,7 +12,7 @@ import { plateTexture } from './plates';
    The model faces -z with its origin on the ground under the middle of the car.
 
    This class only reads the sim: it turns and spins the wheels and the steering wheel, leans the body, drives the
-   instruments, and sets paint, glass and cabin light from the F1 sliders. Lamps and mirrors are later stages of R2. */
+   instruments and the lamps, and sets paint, glass and cabin light from the F1 sliders. Mirrors are R2 stage (d). */
 
 const DEG = Math.PI / 180;
 /** Height the body leans about (m). Roughly axle height: the tyres stay planted while the body moves. */
@@ -30,6 +31,18 @@ const LINING = new THREE.Color(0.16, 0.155, 0.145);
     from the seat side and stays clear of the headliner (close to the roof it burnt the headliner white). */
 const CABIN_LIGHT_AT = new THREE.Vector3(0, 0.98, 0.05);
 const CABIN_MATERIALS = new Set(['interior', 'fabric']);
+
+/** Lamp numbers, stored in the lamps' vertex colours by the asset build. Must match LAMP in scripts/assets.config.mjs. */
+const LAMP = { none: 0, tailLeft: 1, reverse: 2, left: 3, right: 4, lowBeam: 5, position: 6, tailRight: 7 } as const;
+const LAMP_COUNT = 8;
+/** The colour of each lamp's light (linear RGB, before brightness). */
+const RED = new THREE.Color(1, 0.004, 0.002);   // any more green and the tone curve turns a bright red lamp orange
+const AMBER = new THREE.Color(1, 0.42, 0.02);
+const WHITE = new THREE.Color(1, 1, 1);
+const HEADLAMP = new THREE.Color(1, 0.97, 0.9);
+/** The headlight beams, in the car's frame (m): from each headlamp, aimed at the road this far ahead. */
+const BEAM_FROM = { x: 0.58, y: 0.6, z: -1.95 };
+const BEAM_AIM_AHEAD = 18;
 
 interface Wheel {
   /** Turns about the vertical with the steering (front wheels only). */
@@ -53,6 +66,16 @@ export class PlayerCar {
   private readonly instruments = new Instruments();
   private readonly plates = plateTexture(PLATE_TEXT);
   private readonly cabinLight = new THREE.PointLight(0xfff6ea, 0.6, 2.4, 2);
+  private lampMaterial: THREE.MeshStandardMaterial | null = null;
+  /** Light given off by each lamp number, set every frame; read by the lamp material's shader. */
+  private readonly lampGlow = Array.from({ length: LAMP_COUNT }, () => new THREE.Color(0, 0, 0));
+  private readonly beams = [-1, 1].map((side) => {
+    const beam = new THREE.SpotLight(0xfff4e0, 0, 60, 0.4, 0.7, 2);
+    beam.position.set(side * BEAM_FROM.x, BEAM_FROM.y, BEAM_FROM.z);
+    beam.target.position.set(side * BEAM_FROM.x * 1.6, 0, BEAM_FROM.z - BEAM_AIM_AHEAD);
+    beam.visible = false;
+    return beam;
+  });
   private distance = 0;
   private lastSimTime = Number.NaN;
   private pitch = 0;
@@ -98,6 +121,7 @@ export class PlayerCar {
     }
     this.cabinLight.position.copy(CABIN_LIGHT_AT);
     shell.add(this.cabinLight);
+    for (const beam of this.beams) shell.add(beam, beam.target);
 
     // The parts now hang under this.group, not under `model`.
     this.group.traverse((o) => {
@@ -108,6 +132,7 @@ export class PlayerCar {
       if (material.name === 'glass') this.glass = material;
       if (CABIN_MATERIALS.has(material.name) && !this.cabin.includes(material)) this.cabin.push(material);
       if (material.name === 'gauges') this.gauges = material;
+      if (material.name === 'lamps') this.lampMaterial = material;
       if (material.name === 'plate') {
         material.map = this.plates;
         material.color.set(0xffffff);
@@ -124,6 +149,7 @@ export class PlayerCar {
       this.gauges.roughness = 0.35;
     }
     if (this.paint) liningPatch(this.paint);
+    if (this.lampMaterial) lampPatch(this.lampMaterial, this.lampGlow);
     if (this.glass) {
       this.glass.color.set(GLASS_TINT);
       this.glass.transparent = true;
@@ -136,7 +162,7 @@ export class PlayerCar {
 
   /** Follow the sim. Sim time drives wheel spin, so a paused or frozen sim does not spin the wheels.
       `dt` is real frame time and only smooths the body lean. `inside` is the driver's-seat camera. */
-  update(sim: SimState, dt: number, t: CarTuning, redline: number, inside: boolean): void {
+  update(sim: SimState, dt: number, t: CarTuning, redline: number, inside: boolean, beams: boolean): void {
     const car = sim.car, simTime = sim.t;
     const step = simTime - this.lastSimTime;
     this.lastSimTime = simTime;
@@ -172,6 +198,32 @@ export class PlayerCar {
     if (this.gauges) this.gauges.emissiveIntensity = t.gaugeBrightness;
     this.cabinLight.intensity = t.cabinLight;
     for (const material of this.cabin) material.envMapIntensity = t.cabinSky;
+    this.updateLamps(sim, t, beams);
+  }
+
+  private updateLamps(sim: SimState, t: CarTuning, beams: boolean): void {
+    const on = lamps(sim);
+    const glow = this.lampGlow;
+    // The rear indicators are the red tail lamps (the model has no amber lens at the back that can be seen): the
+    // signalling side flashes between off and full, whatever the brake is doing; the other side is tail or brake.
+    const rear = (indicating: boolean, flash: boolean): number =>
+      indicating ? (flash ? t.lampBrake : 0) : on.brake ? t.lampBrake : on.lowBeam ? t.lampTail : 0;
+    glow[LAMP.tailLeft]!.copy(RED).multiplyScalar(rear(sim.signal === -1, on.left));
+    glow[LAMP.tailRight]!.copy(RED).multiplyScalar(rear(sim.signal === 1, on.right));
+    glow[LAMP.reverse]!.copy(WHITE).multiplyScalar(on.reverse ? t.lampReverse : 0);
+    glow[LAMP.left]!.copy(AMBER).multiplyScalar(on.left ? t.lampIndicator : 0);
+    glow[LAMP.right]!.copy(AMBER).multiplyScalar(on.right ? t.lampIndicator : 0);
+    glow[LAMP.lowBeam]!.copy(HEADLAMP).multiplyScalar(on.lowBeam ? t.lampLowBeam : 0);
+    glow[LAMP.position]!.copy(HEADLAMP).multiplyScalar(on.lowBeam ? t.lampPosition : 0);
+    // A light that is switched off is hidden rather than dimmed to zero, so it costs nothing per pixel. Switching
+    // changes the scene's light count, which picks another compiled shader: a short pause the first time only.
+    const lit = on.lowBeam && beams && t.headlightIntensity > 0;
+    for (const beam of this.beams) {
+      beam.visible = lit;
+      beam.intensity = t.headlightIntensity;
+      beam.distance = t.headlightRange;
+      beam.angle = t.headlightAngleDeg * DEG;
+    }
   }
 
   private dispose(): void {
@@ -190,9 +242,33 @@ export class PlayerCar {
     this.paint = null;
     this.glass = null;
     this.gauges = null;
+    this.lampMaterial = null;
     this.cabin = [];
     this.steeringWheel = null;
   }
+}
+
+/** The lamps are one mesh with one material. Each vertex colour carries its lens colour, and in its alpha which lamp
+    it belongs to (number / 8); the shader adds that lamp's light from `glow`. One draw call for every lamp. */
+function lampPatch(material: THREE.MeshStandardMaterial, glow: THREE.Color[]): void {
+  material.color.set(0xffffff);
+  material.metalness = 0;
+  material.userData.patch = (shader: { uniforms: Record<string, unknown>; fragmentShader: string }): void => {
+    shader.uniforms.lampGlow = { value: glow };
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nuniform vec3 lampGlow[ ${LAMP_COUNT} ];`)
+      // The alpha is the lamp number, not see-through-ness: only the colour multiplies.
+      .replace('#include <color_fragment>', [
+        '#ifdef USE_COLOR_ALPHA',
+        'diffuseColor.rgb *= vColor.rgb;',
+        `int lampId = clamp( int( vColor.a * 8.0 + 0.5 ), 0, ${LAMP_COUNT - 1} );`,
+        '#else',
+        'int lampId = 0;',
+        '#endif',
+      ].join('\n'))
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += lampGlow[ lampId ];');
+  };
+  material.customProgramCacheKey = () => 'car-lamps';
 }
 
 /** Seen from inside, the painted shell shows its back faces wherever the model has no cabin lining. Shade those

@@ -5,24 +5,26 @@ import { KeyboardEasing, MouseSteer, pedalFromAxis, shapeStick, strongest } from
 /* Reads the keyboard, touch buttons, mouse and gamepad (or wheel) and produces one Input per sim tick.
    Shaping lives in inputMapping.ts; this file only talks to the browser. */
 
-export type Action = 'signalLeft' | 'signalRight' | 'toggleGear' | 'toggleCamera' | 'restart' | 'toggleDebug';
+export type Action = 'signalLeft' | 'signalRight' | 'toggleLowBeam' | 'toggleGear' | 'toggleCamera' | 'restart' | 'toggleDebug';
 
 const HELD = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
 const ACTIONS: Record<string, Action> = {
   KeyZ: 'signalLeft',
   KeyC: 'signalRight',
   KeyX: 'toggleGear',
+  KeyH: 'toggleLowBeam',
   KeyV: 'toggleCamera',
   KeyR: 'restart',
   F1: 'toggleDebug',
 };
 
 /** Standard-mapping gamepad buttons. */
-const PAD = { x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, start: 9 } as const;
+const PAD = { x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, start: 9, up: 12 } as const;
 const PAD_ACTIONS: [number, Action][] = [
   [PAD.lb, 'signalLeft'],
   [PAD.rb, 'signalRight'],
   [PAD.x, 'toggleGear'],
+  [PAD.up, 'toggleLowBeam'],
   [PAD.y, 'toggleCamera'],
   [PAD.start, 'restart'],
 ];

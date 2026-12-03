@@ -13,12 +13,13 @@ export type PresetIndex = typeof LOW | typeof MEDIUM | typeof HIGH;
 type Features = Omit<QualityTuning, 'preset'>;
 
 export const QUALITY_PRESETS: Readonly<Record<PresetIndex, Features>> = {
-  // Integrated graphics, 30 fps or better: one shadow map, no post-processing, 512 px textures.
-  [LOW]: { shadows: 1, shadowMapSize: 1, ambientOcclusion: 0, bloom: 0, antialiasing: 0, skySize: 0, textureSize: 0, maxPixelRatio: 1 },
+  // Integrated graphics, 30 fps or better: one shadow map, no post-processing, 512 px textures, lit lamp lenses but
+  // no headlight beams on the road (each light costs every lit pixel).
+  [LOW]: { shadows: 1, shadowMapSize: 1, ambientOcclusion: 0, bloom: 0, antialiasing: 0, skySize: 0, textureSize: 0, headlightBeams: 0, maxPixelRatio: 1 },
   // Older dedicated GPU, 60 fps: two 1024 cascades, SMAA, 1K textures.
-  [MEDIUM]: { shadows: 2, shadowMapSize: 1, ambientOcclusion: 1, bloom: 1, antialiasing: 1, skySize: 1, textureSize: 1, maxPixelRatio: 1.5 },
+  [MEDIUM]: { shadows: 2, shadowMapSize: 1, ambientOcclusion: 1, bloom: 1, antialiasing: 1, skySize: 1, textureSize: 1, headlightBeams: 1, maxPixelRatio: 1.5 },
   // RTX 3050 Ti class at 1080p, 60 fps: four 2048 cascades, 4x MSAA, 2K textures.
-  [HIGH]: { shadows: 3, shadowMapSize: 2, ambientOcclusion: 1, bloom: 1, antialiasing: 2, skySize: 1, textureSize: 2, maxPixelRatio: 2 },
+  [HIGH]: { shadows: 3, shadowMapSize: 2, ambientOcclusion: 1, bloom: 1, antialiasing: 2, skySize: 1, textureSize: 2, headlightBeams: 1, maxPixelRatio: 2 },
 };
 
 const FEATURE_KEYS = Object.keys(QUALITY_PRESETS[HIGH]) as (keyof Features)[];
