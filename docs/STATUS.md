@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-03 (R3 complete and merged into master. R5 The street (before R4, by the user's decision): plan proposed on branch `r5-street`, waiting for the user's OK.)
+Last updated: 2026-12-03 (R5 plan approved with the proposed defaults; hydrant colour yellow. R5 downloads checked and recorded in ASSETS.md. Stage (a), the road mesh generator, next.)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -14,12 +14,32 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | R2 The car | Real car model, wheels, interior, lights, three mirrors | Done. All four stages accepted by the user, merged into master. Generic Sedan (scaled to 0.9) as the player's car; the Kiri '86 is kept for traffic in R6. **Frame rate on the reference machine still not reported.** |
 | R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | Done. All three stages accepted, merged into master. Smaller HUD in the bonnet view too (the user's last fix). **Frame rate on the reference machine still not reported.** |
 | R4 Sound | Engine loops by rpm and load, tyres, wind, indicator, horn, ambience | Not started |
-| R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | **Planning.** Done before R4 by the user's decision. Branch `r5-street`, stages (a) to (e). Plan proposed, waiting for the user's OK. |
+| R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | **In progress.** Done before R4 by the user's decision. Branch `r5-street`, stages (a) to (e), a stop after each. Plan approved 2026-12-03. |
 | R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | Not started |
 | R7 Atmosphere | Time of day, night, rain, snow, grip by conditions | Not started |
 | Later | Rules and score sheet v2 with replay, Saskatoon slice from OpenStreetMap, parking | Not started |
 
 R2 was built in four stages with a stop after each; all four were accepted.
+
+## R5 The street: decisions (2026-12-03)
+Plan approved by the user with my proposed defaults:
+- **Road width 11 m curb to curb**: a 3.5 m driving lane and about 2 m of parking on each side. Lane centres stay at
+  ±1.75 m, so the scripted drives keep their paths; the pull-over zone and road-edge rules read the new curb line,
+  with their tests updated first.
+- **Centre line**: a per-road setting (none, dashed yellow, solid yellow), dashed yellow on this layout. Most real
+  Saskatoon residential streets have none.
+- **Power poles in a back lane** behind one row of lots, visible between houses; street lights on the front street.
+- **Hydrants yellow.**
+- **Houses procedural** (1950s-60s bungalow, 1970s bi-level or split level, 1980s-2000s two-storey with front garage),
+  ambientCG materials, seeded per lot. The lazercar House Asset Pack only if it holds up close, and never with its own
+  textures. Paid-asset rule if both fail.
+- **Trees**: evolveduk elm and spruce, LOLIPOP maple and lilac packs, with flat-picture impostors for distance.
+- **Street lights, mailboxes (on the wall by the door, plus one community mailbox), garbage carts (black, blue, green)
+  and signs are made here.** Hydrant from Poly Haven (CC0), thinned; parked cars from the kiri '86, '94 and the
+  station wagon.
+- All six Sketchfab downloads are in `assets-src/models/`, including the power poles. Licences checked against
+  each model's page and `license.txt`; rows and credit lines are in `ASSETS.md`. Each credit goes into the game's
+  Credits in the stage its asset first ships.
 
 ## R1: what was built
 - **Stage 1, bookmarks.** Five fixed camera bookmarks in `src/render/bookmarks.ts` (`?shot=1` to `?shot=5`).
@@ -650,8 +670,7 @@ calls blank. Headless e2e readings are software rendering and mean nothing (5 to
 None open. See `docs/BLOCKERS.md`.
 
 ## What the user needs to do
-0. **OK the R5 plan** (stages (a) to (e), downloads per stage), given in the session reply. Also watch distant road
-   markings for flicker from the driver's seat.
+0. Wait for R5 stage (a) screenshots. Meanwhile, watch distant road markings for flicker from the driver's seat.
 1. Drive R2's car on each preset: steering wheel ratio, cabin brightness, lamps (H for headlights), mirror aim and any
    mirror judder on Medium and Low. Paste "Copy values" if you change any slider.
 2. Run `npm run dev`, press F1. Report the GPU line, and the fps and draw calls while driving on High.
@@ -661,7 +680,6 @@ None open. See `docs/BLOCKERS.md`.
 5. Still useful: M1 stage A driving-feel notes, especially keyboard steering.
 
 ## Open inputs needed from the user
-- OK on the R5 plan.
 - Any flicker on distant road markings from the driver's seat.
 - Frame rates on the reference machine (F1 panel and Benchmark), now with the real car, lamps and mirrors; and
   with each mirror switched off.

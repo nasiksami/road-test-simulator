@@ -30,6 +30,28 @@ above and a credit line in the game before any part of it ships.
 | Kiri '94 - Low Poly model | Daniel Zhabotinsky | https://sketchfab.com/3d-models/kiri-94-low-poly-model-b92072c8cd9d4ee6b3c0be45de48223c | CC BY 4.0 | `kiri_94_-_low_poly_model/` | Candidate traffic car (R6). Carries the same badge and plate sheets, which would be removed the same way. |
 | Generic USA/EU Station wagon | Anserkon | https://sketchfab.com/3d-models/generic-usaeu-station-wagon-c14f271c9d414b8e8d25e7cec3bb44f5 | CC BY 4.0 | `generic_usaeu_station_wagon/` | Candidate traffic car (R6). Untextured. |
 | Kiri '86 (second copy) | Daniel Zhabotinsky | as above | CC BY 4.0 | `kiri-86/` | Byte-for-byte the same download as `kiri_86/`. Not used; safe to delete. |
+| House Asset Pack ("60s and 70s ranch houses", split levels) | lazercar | https://sketchfab.com/3d-models/house-asset-pack-0d58df9c6ba94b7b8282a7947be3f125 | CC BY 4.0 | `house_asset_pack/` | R5 stage (b): to judge whether any of its houses can be mixed in with the procedural houses. 60,831 triangles, 69 meshes, 10 materials. **Its bundled textures will not be shipped**: one set is named `Plaster17_6K`, which looks like a texture-library file the author did not make, so its licence cannot be traced from this download. Any house used gets the game's own ambientCG materials. |
+| Elm tree | evolveduk | https://sketchfab.com/3d-models/elm-tree-f36443d3e59946bfa38b3f5cb90ea5fa | CC BY 4.0 | `elm_tree/` | R5 stage (c): boulevard trees. 4,512 triangles. |
+| Spruce | evolveduk | https://sketchfab.com/3d-models/spruce-a50a5df3164246a5af97992cec33a143 | CC BY 4.0 | `spruce/` | R5 stage (c): front-yard spruce. 7,822 triangles. |
+| Maple trees pack (lowpoly, game ready, LODs) | LOLIPOP | https://sketchfab.com/3d-models/maple-trees-pack-lowpoly-game-ready-lods-b5d2833c258f4054a01ee2b4ef85adf0 | CC BY 4.0 | `maple_trees_pack_lowpoly_game_ready_lods/` | R5 stage (c): yard and boulevard maples; ships its own LOD meshes and billboard textures. 152,260 triangles for the whole pack. |
+| Lilac bush pack (12 vars, LODs, game ready) | LOLIPOP | https://sketchfab.com/3d-models/lilac-bush-pack-12-vars-lods-game-ready-10312697ec994fc99355cb94f1963a2e | CC BY 4.0 | `lilac_bush_pack_12_vars_lods_game_ready/` | R5 stage (c): shrubs and hedges; 12 variants with LOD meshes and billboard textures. 63,254 triangles for the whole pack. |
+| Powe Poles | Gunnar Correa | https://sketchfab.com/3d-models/powe-poles-cbc37f2a61a9416eaa33aad157507670 | CC BY 4.0 | `powe_poles/` | R5 stage (d): wooden power poles in the back lane. 3,758 triangles; also holds concrete poles, transformers and a lamp. |
+
+R5 downloads (the six rows above starting with House Asset Pack) checked 2026-12-03: each `license.txt` and the
+model's own page (Sketchfab's public model record: licence "CC Attribution", downloadable, same title and author)
+agree.
+
+**Credit lines for R5 (CC BY 4.0).** Each goes into the game's Credits, with a list of what was changed, in the stage
+where that asset first ships. The kiri cars and the station wagon become parked cars in R5 stage (d).
+- This work is based on "House Asset Pack" (https://sketchfab.com/3d-models/house-asset-pack-0d58df9c6ba94b7b8282a7947be3f125) by lazercar (https://sketchfab.com/lazercar) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+- This work is based on "Elm tree" (https://sketchfab.com/3d-models/elm-tree-f36443d3e59946bfa38b3f5cb90ea5fa) by evolveduk (https://sketchfab.com/evolveduk) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+- This work is based on "Spruce" (https://sketchfab.com/3d-models/spruce-a50a5df3164246a5af97992cec33a143) by evolveduk (https://sketchfab.com/evolveduk) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+- This work is based on "Maple trees pack (lowpoly, game ready, LODs)" (https://sketchfab.com/3d-models/maple-trees-pack-lowpoly-game-ready-lods-b5d2833c258f4054a01ee2b4ef85adf0) by LOLIPOP (https://sketchfab.com/lolipop_1707) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+- This work is based on "Lilac bush pack (12 vars, LODs, game ready)" (https://sketchfab.com/3d-models/lilac-bush-pack-12-vars-lods-game-ready-10312697ec994fc99355cb94f1963a2e) by LOLIPOP (https://sketchfab.com/lolipop_1707) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+- This work is based on "Powe Poles" (https://sketchfab.com/3d-models/powe-poles-cbc37f2a61a9416eaa33aad157507670) by Gunnar Correa (https://sketchfab.com/gunnarcorrea) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+- This work is based on "Kiri '86 - Low poly model" (https://sketchfab.com/3d-models/kiri-86-low-poly-model-5c17c582ef9549798f694b660feea42a) by Daniel Zhabotinsky (https://sketchfab.com/DanielZhabotinsky) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+- This work is based on "Kiri '94 - Low Poly model" (https://sketchfab.com/3d-models/kiri-94-low-poly-model-b92072c8cd9d4ee6b3c0be45de48223c) by Daniel Zhabotinsky (https://sketchfab.com/DanielZhabotinsky) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+- This work is based on "Generic USA/EU Station wagon" (https://sketchfab.com/3d-models/generic-usaeu-station-wagon-c14f271c9d414b8e8d25e7cec3bb44f5) by Anserkon (https://sketchfab.com/anserkon) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
 
 ## Made here (no third-party content)
 | Item | Output | How |
