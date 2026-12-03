@@ -83,7 +83,7 @@ const STRAIGHT = [-0.012, 0, 0, 0.99993];   // the rear wheels' own rotation in 
 const plain = {};
 
 /** The rear-view mirror the sedan lacks: a housing on a short stalk at the top of the windscreen, turned toward
-    the driver. The glass shows nothing yet; the mirror image is R2 stage (d). */
+    the driver. */
 const MIRROR = { yaw: -0.3, pitch: 0.08 };
 /** Lamp numbers, stored in the lamps' vertex colours. Must match LAMP in src/render/car.ts. */
 const LAMP = { none: 0, tailLeft: 1, reverse: 2, left: 3, right: 4, lowBeam: 5, position: 6, tailRight: 7 };
@@ -175,9 +175,12 @@ export const MODELS = {
     },
     // Faces given a look of their own inside a bigger mesh.
     faces: [
-      // The door mirrors' glass is part of the painted shell in the model: the rear-facing faces become dark glass
-      // until R2 stage (d) puts a mirror image there.
-      { nodes: /^side-mirror-[lr]$/, facing: [0, 0, 1], minDot: 0.6, name: 'mirror glass', look: { color: [0.025, 0.03, 0.035], rough: 0.08, metal: 0 } },
+      // The door mirrors' glass is part of the painted shell in the model: the rear-facing faces become a panel of
+      // their own that the game shows the mirror image on.
+      { nodes: 'side-mirror-l', facing: [0, 0, 1], minDot: 0.6, material: 'mirror_left' },
+      { nodes: 'side-mirror-r', facing: [0, 0, 1], minDot: 0.6, material: 'mirror_right' },
+      // What is left facing the driver around the glass is the housing's inner rim: dark plastic, not paint.
+      { nodes: /^side-mirror-[lr]$/, facing: [0, 0, 1], minDot: 0.1, name: 'mirror bezel', look: DARK_PLASTIC },
       // The centre screen, found by where it sat in the old cabin texture: a dark glossy panel.
       { nodes: 'dashboard', uv: [0.232, 0.806, 0.281, 0.835], name: 'screen', look: { color: [0.004, 0.004, 0.005], rough: 0.15, metal: 0 } },
     ],
@@ -203,8 +206,8 @@ export const MODELS = {
       { part: 'plates', material: 'plate', quad: { size: [0.3, 0.15], at: [0, 0.423, -2.244], yaw: Math.PI } },
       { part: 'body', name: 'mirror housing', look: DARK_PLASTIC, box: { size: [0.2, 0.06, 0.03], at: [0, 1.19, -0.45], ...MIRROR } },
       { part: 'body', name: 'mirror housing', look: DARK_PLASTIC, box: { size: [0.025, 0.07, 0.025], at: [0, 1.245, -0.47] } },
-      { part: 'body', name: 'mirror glass', look: { color: [0.03, 0.035, 0.04], rough: 0.1, metal: 0 },
-        box: { size: [0.185, 0.047, 0.004], at: [-0.005, 1.189, -0.435], ...MIRROR } },
+      // Its glass: a panel just proud of the housing's back face, which the game shows the mirror image on.
+      { part: 'body', material: 'mirror_rear', quad: { size: [0.185, 0.047], at: [-0.005, 1.189, -0.4335], ...MIRROR } },
     ],
     detail: {
       512: { error: 0.05, rules: [[WIPERS, 0.04], [PAINTED, 0.22], [/^generic-wheel/, 0.2], [/^generic-tire/, 0.6], [/(seat|interior|dashboard|console|steering|column)/, 0.5], [/./, 0.3]] },

@@ -3,6 +3,7 @@ import type { CarTuning } from '../config/tuning';
 import { lamps } from '../sim/lamps';
 import type { SimState } from '../sim/types';
 import { Instruments, instrumentInput } from './instruments';
+import type { MirrorName } from './mirrors';
 import { plateTexture } from './plates';
 
 /* The player's car, built from the model that `npm run assets` writes as named parts
@@ -12,7 +13,8 @@ import { plateTexture } from './plates';
    The model faces -z with its origin on the ground under the middle of the car.
 
    This class only reads the sim: it turns and spins the wheels and the steering wheel, leans the body, drives the
-   instruments and the lamps, and sets paint, glass and cabin light from the F1 sliders. Mirrors are R2 stage (d). */
+   instruments and the lamps, and sets paint, glass and cabin light from the F1 sliders. The mirror glass is handed
+   to src/render/mirrors.ts, which draws the mirror pictures. */
 
 const DEG = Math.PI / 180;
 /** Height the body leans about (m). Roughly axle height: the tyres stay planted while the body moves. */
@@ -31,6 +33,7 @@ const LINING = new THREE.Color(0.16, 0.155, 0.145);
     from the seat side and stays clear of the headliner (close to the roof it burnt the headliner white). */
 const CABIN_LIGHT_AT = new THREE.Vector3(0, 0.98, 0.05);
 const CABIN_MATERIALS = new Set(['interior', 'fabric']);
+const MIRROR_MATERIALS: Record<string, MirrorName> = { mirror_rear: 'rear', mirror_left: 'left', mirror_right: 'right' };
 
 /** Lamp numbers, stored in the lamps' vertex colours by the asset build. Must match LAMP in scripts/assets.config.mjs. */
 const LAMP = { none: 0, tailLeft: 1, reverse: 2, left: 3, right: 4, lowBeam: 5, position: 6, tailRight: 7 } as const;
@@ -67,6 +70,8 @@ export class PlayerCar {
   private readonly plates = plateTexture(PLATE_TEXT);
   private readonly cabinLight = new THREE.PointLight(0xfff6ea, 0.6, 2.4, 2);
   private lampMaterial: THREE.MeshStandardMaterial | null = null;
+  /** The mirrors' glass, by mirror. */
+  mirrorGlass: Partial<Record<MirrorName, THREE.Mesh>> = {};
   /** Light given off by each lamp number, set every frame; read by the lamp material's shader. */
   private readonly lampGlow = Array.from({ length: LAMP_COUNT }, () => new THREE.Color(0, 0, 0));
   private readonly beams = [-1, 1].map((side) => {
@@ -133,6 +138,8 @@ export class PlayerCar {
       if (CABIN_MATERIALS.has(material.name) && !this.cabin.includes(material)) this.cabin.push(material);
       if (material.name === 'gauges') this.gauges = material;
       if (material.name === 'lamps') this.lampMaterial = material;
+      const mirror = MIRROR_MATERIALS[material.name];
+      if (mirror) this.mirrorGlass[mirror] = o;
       if (material.name === 'plate') {
         material.map = this.plates;
         material.color.set(0xffffff);
@@ -243,6 +250,7 @@ export class PlayerCar {
     this.glass = null;
     this.gauges = null;
     this.lampMaterial = null;
+    this.mirrorGlass = {};
     this.cabin = [];
     this.steeringWheel = null;
   }

@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-02 (R2 stage (c), lamps, accepted. Stage (d), mirrors, in progress.)
+Last updated: 2026-12-02 (R2 stage (d), mirrors, built. Waiting for the user's verdict; that would finish R2.)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -11,7 +11,7 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | M0 Scaffold | Vite, TypeScript, Vitest, Playwright, rule logic, score sheet | Done. Confirmed by the user, merged. |
 | M1 stage A | Dynamic vehicle model, eased keyboard / mouse / gamepad input, F1 tuning panel | Built and merged. **No playtest notes received yet.** |
 | R1 Rendering foundation | PBR pipeline, HDRI sky, cascaded shadows, post-processing, quality presets, asset pipeline, five camera bookmarks | Done. Accepted by the user and merged. **Frame rate on the reference machine still not reported.** |
-| R2 The car | Real car model, wheels, interior, lights, three mirrors | **In progress.** Branch `r2-car`. The user chose the Generic Sedan (scaled to 0.9); the Kiri '86 is kept for traffic in R6. Stages (a) exterior, (b) interior and (c) lamps accepted. **Stage (d) mirrors in progress.** |
+| R2 The car | Real car model, wheels, interior, lights, three mirrors | **In progress.** Branch `r2-car`. The user chose the Generic Sedan (scaled to 0.9); the Kiri '86 is kept for traffic in R6. Stages (a) exterior, (b) interior and (c) lamps accepted. **Stage (d) mirrors built, waiting for the user's verdict.** |
 | R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | Not started |
 | R4 Sound | Engine loops by rpm and load, tyres, wind, indicator, horn, ambience | Not started |
 | R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | Not started |
@@ -86,6 +86,61 @@ Still short of the quality bar in `docs/SPEC.md`, plainly:
 - **The driver's seat view** (bookmark 1) is still a pale slab of bonnet filling the lower third (R2).
 - I cannot see temporal problems in still pictures: shadow shimmer while driving, cascade seams, texture crawl.
   The user has to look for those.
+
+## R2 stage (d): mirrors (2026-12-02, waiting for the user's verdict)
+Shots: `docs/shots/r2d/`: five bookmarks (before = stage (c)); `extra-*-mirror.png`, close-ups from the driver's
+seat; `extra-picture-*.png`, each mirror's own picture read back from its texture (not flipped).
+
+### Measured (driver's seat, bookmark 1; Low and Medium averaged over 60 frames)
+| Preset | Mirrors | Draw calls, mirrors off | Mirrors on |
+| --- | --- | --- | --- |
+| High | all three, 512 px, every frame | 211 | **281** (rear 23, left 24, right 23) |
+| Medium | all three, 256 px, every 2nd frame | 172 | 207 average, 218 at most |
+| Low | rear-view only, 256 px, every 3rd frame | 80 | 88 average, 103 at most |
+
+- Each mirror costs 22 to 24 draw calls when it is drawn: its narrow view culls most of the street.
+- The car alone (seen from outside) is now **38** draw calls on High, against a limit of 40 (was 32): the three
+  glasses are new materials. Bookmarks: 211 to 281.
+- **High leaves 19 calls of headroom in the driver's seat**, with the mirrors drawing a quiet street. With more traffic
+  or R5's street furniture it will pass 300. Options then: door mirrors every other frame on High, or a mirror pass
+  that skips small far objects.
+- Frame-rate cost: not measured. Each mirror can be switched off in F1 (Quality) to read its cost from the F1 panel.
+
+### What was done
+- **A true flat-mirror picture.** Each mirror's camera sits at the driver's eye reflected through the glass, with an
+  off-centre view cut to the glass's outline (`src/render/mirrors.ts`). The view follows the driver's eye and its
+  field comes from the glass's size and distance. The passenger mirror is widened 1.4 times, as Canadian passenger
+  mirrors are convex.
+- **Adjustable**, as a driver adjusts mirrors (F1, "Car look"): turn and tip for each mirror, the passenger mirror's
+  widening, and how far the mirrors show (150 m). Defaults: left mirror tipped up 6°, right 3.8° up and 8° in,
+  rear-view level. Each centres the horizon from the default eye point.
+- **Quality rows** (F1, Quality): each mirror on or off, resolution (128 / 256 / 512 px wide) and update rate (every
+  frame, 2nd, 3rd), set by the presets as in the table. A mirror that is off, or every mirror while the camera is
+  outside the car, shows dark glass and costs nothing. 512 px pictures are multisampled.
+- **Cheap passes:** the mirror passes reuse the frame's shadow maps (never redrawn per mirror), skip post-processing,
+  and are tone-mapped with the main picture (drawn in floating point).
+- **Model fixes:** the door mirrors' glass faces became panels with flat texture coordinates; the rear-view glass is
+  a flat panel. The model's door glass sits recessed in its housing, and seen from 61° to the side the passenger
+  mirror's picture showed only the housing's own rim: the mirror view now starts 4 cm out from the glass.
+- **Bugs found while checking the pictures:** the glass was measured in the file's compressed units (pictures zoomed
+  in 2 to 3 times); a sign error tipped the mirrors down when told up. Both fixed.
+
+### My critique
+- **The pictures are right but small.** The rear-view housing is 20 x 6 cm, and the left door mirror is 38° and the
+  right one 61° from straight ahead: from the driver's seat, at 1080p, each mirror is a few dozen pixels tall. R3's
+  mirror-check views (look toward a mirror) are where they will be useful.
+- **A silver lip shows around the door-mirror glass**: the housing faces nearest the glass that face sideways still
+  carry the paint. A darker rim would read more like a real mirror.
+- **No shadows in the mirrors behind the car**: the shadow cascades cover what is in front of the driver.
+- **No haze band in the mirrors** (it is a post-processing pass).
+- **The rear-view shows no cabin**: from this eye point and glass, its narrow view goes straight out through the rear
+  window. Real interior mirrors show headrests and pillars at the edges; this one would need a larger glass.
+- I cannot judge the update rate's smoothness (Medium and Low) in still pictures: watch for mirror judder.
+
+### What to judge
+1. Drive with each preset and look at the mirrors: picture, aim, judder on Medium and Low.
+2. Mirror aim and passenger widening (F1, "Car look"): adjust to taste; I will make your values the defaults.
+3. Frame rate on High with all three mirrors, and with each one switched off (F1 Quality rows).
 
 ## R2 stage (c): lamps (2026-12-02, accepted)
 Shots: `docs/shots/r2c/` (five bookmarks, lamps off, before = stage (b)) and `extra-*.png` with lamps lit.

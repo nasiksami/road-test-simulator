@@ -251,6 +251,33 @@ function splitFaces(doc, primitive, rule) {
   return split;
 }
 
+/** Texture coordinates laid flat across a nearly flat primitive: u runs to the right and v down, seen from the side
+    its normals face, with right = up x normal. The game uses the same axes (src/render/mirrors.ts). */
+function planarUv(doc, primitive) {
+  const position = primitive.getAttribute('POSITION'), normal = primitive.getAttribute('NORMAL');
+  const count = position.getCount();
+  const p = [0, 0, 0], n = [0, 0, 0], sum = [0, 0, 0];
+  for (let i = 0; i < count; i++) { normal.getElement(i, n); for (let k = 0; k < 3; k++) sum[k] += n[k]; }
+  const length = Math.hypot(...sum);
+  const f = sum.map((x) => x / length);
+  // right = up x normal; down the picture = -(normal x right)
+  const right = [f[2], 0, -f[0]].map((x, _, a) => x / Math.hypot(...a));
+  const up = [f[1] * right[2] - f[2] * right[1], f[2] * right[0] - f[0] * right[2], f[0] * right[1] - f[1] * right[0]];
+  const along = [], high = [];
+  for (let i = 0; i < count; i++) {
+    position.getElement(i, p);
+    along.push(p[0] * right[0] + p[1] * right[1] + p[2] * right[2]);
+    high.push(p[0] * up[0] + p[1] * up[1] + p[2] * up[2]);
+  }
+  const [a0, a1, h0, h1] = [Math.min(...along), Math.max(...along), Math.min(...high), Math.max(...high)];
+  const uv = new Float32Array(count * 2);
+  for (let i = 0; i < count; i++) {
+    uv[i * 2] = (along[i] - a0) / (a1 - a0);
+    uv[i * 2 + 1] = (h1 - high[i]) / (h1 - h0);
+  }
+  primitive.setAttribute('TEXCOORD_0', doc.createAccessor().setType('VEC2').setArray(uv).setBuffer(doc.getRoot().listBuffers()[0]));
+}
+
 /** The direction in which the points of `primitives` spread least: the axle of a wheel-shaped part. */
 function thinAxis(primitives) {
   const points = [];
@@ -474,7 +501,17 @@ async function rebuildAsParts(doc, name, spec, size) {
           // Faces given a look of their own (a mirror's glass inside a painted shell, a screen in the dashboard).
           for (const rule of (spec.faces ?? []).filter((r) => matches(key, [r.nodes]))) {
             const split = splitFaces(doc, primitive, rule);
-            if (split) { palette.apply(split, rule.name, rule.look); collect(split); }
+            if (split && rule.material) {
+              // A face the game draws on (a mirror's glass): a material of its own, and texture coordinates laid flat
+              // across it.
+              planarUv(doc, split);
+              split.setMaterial(own(rule.material));
+              keepsUv.add(split.getMaterial());
+              collect(split);
+            } else if (split) {
+              palette.apply(split, rule.name, rule.look);
+              collect(split);
+            }
           }
           if (triangles(primitive) === 0) continue;
           if (part.lamp) {

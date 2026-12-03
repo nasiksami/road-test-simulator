@@ -7,6 +7,7 @@ import { Assets, Progress } from './assets';
 import type { Vec3 } from './bookmarks';
 import { PlayerCar } from './car';
 import { Environment, HDRI_SIZES } from './environment';
+import { Mirrors, type MirrorName } from './mirrors';
 import { PostFx } from './postfx';
 import { buildScenery } from './scenery';
 import { Shadows } from './shadows';
@@ -37,6 +38,7 @@ export class View {
   private textureSize = -1;
   private readonly shadows: Shadows;
   private readonly post: PostFx;
+  private readonly mirrors: Mirrors;
   private readonly focus = new THREE.Vector3();
   private readonly player = new PlayerCar();
   /** Texture size the car model was last asked for, or -1 before the first load. */
@@ -48,6 +50,8 @@ export class View {
   private readonly vehicle: VehicleTuning;
   private readonly quality: QualityTuning;
   private lookYaw = 0;
+  /** Extra head turn (rad) in the driver's seat, for screenshots of the mirrors. The game leaves it at 0. */
+  peekYaw = 0;
   private width = 1;
   private height = 1;
   private pixelRatio = 0;
@@ -75,6 +79,7 @@ export class View {
     this.surfaces = new Surfaces(this.assets);
     this.shadows = new Shadows(this.renderer, this.scene, this.camera);
     this.post = new PostFx(this.renderer, this.scene, this.camera, this.environment.overlay);
+    this.mirrors = new Mirrors(this.renderer, this.scene);
 
     this.scene.add(buildScenery(world));
     this.scene.add(this.player.group, this.pedestrian);
@@ -109,6 +114,7 @@ export class View {
     this.shadows.forget(this.player.group);
     this.player.setModel(model);
     this.shadows.register(this.player.group);
+    this.mirrors.attach(this.player.mirrorGlass);
   }
 
   /** Two traffic cones marking the ends of the pull-over zone. They are the asset pipeline's test model:
@@ -137,9 +143,9 @@ export class View {
   }
 
   /** Draw calls and triangles in the last frame, shadow and effect passes included. */
-  stats(): { calls: number; triangles: number } {
+  stats(): { calls: number; triangles: number; mirrors: Record<MirrorName, number> } {
     const { calls, triangles } = this.renderer.info.render;
-    return { calls, triangles };
+    return { calls, triangles, mirrors: this.mirrors.costs() };
   }
 
   /** Show or hide the player's car. For measuring what the car costs to draw; the game never hides it. */
@@ -222,7 +228,7 @@ export class View {
       const e = this.car;
       this.setFov(e.cockpitFov);
       this.camera.position.set(c.x - rX * e.eyeLeft - fX * e.eyeBack, e.eyeUp, c.z - rZ * e.eyeLeft - fZ * e.eyeBack);
-      this.camera.rotation.set(e.eyePitchDeg * (Math.PI / 180), -c.h + this.lookYaw, 0);
+      this.camera.rotation.set(e.eyePitchDeg * (Math.PI / 180), -c.h + this.lookYaw + this.peekYaw, 0);
     }
 
     this.applyQuality();
@@ -232,6 +238,9 @@ export class View {
     this.surfaces.update(this.render);
 
     this.renderer.info.reset();
+    // Mirrors first, so their pictures are on the glass in this frame. They reuse last frame's shadow maps.
+    this.scene.updateMatrixWorld();
+    this.mirrors.render(inside ? this.camera.position : null, this.quality, this.car);
     this.renderer.shadowMap.needsUpdate = true;   // once per frame; later passes reuse the maps
     this.post.render(this.render);
   }

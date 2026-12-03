@@ -184,6 +184,17 @@ export const TUNING_SPEC = {
     headlightIntensity: p(4, 0, 200, 0.5, 'cd', 'Headlight beams: strength on the road'),
     headlightRange: p(60, 10, 150, 1, 'm', 'Headlight beams: reach'),
     headlightAngleDeg: p(24, 5, 45, 0.5, '°', 'Headlight beams: half-width of the cone'),
+    // --- mirrors (R2 stage (d)). Each shows what a flat mirror at its glass shows from the driver's eye; these turn
+    // the glass as a driver adjusts it. Positive turn aims the view further right, positive tip aims it higher.
+    mirrorRearYawDeg: p(0, -20, 20, 0.5, '°', 'Rear-view mirror: turn'),
+    mirrorRearPitchDeg: p(0, -15, 15, 0.5, '°', 'Rear-view mirror: tip'),
+    mirrorLeftYawDeg: p(0, -25, 25, 0.5, '°', 'Left door mirror: turn'),
+    mirrorRightYawDeg: p(-8, -25, 25, 0.5, '°', 'Right door mirror: turn'),
+    mirrorLeftPitchDeg: p(6, -15, 15, 0.1, '°', 'Left door mirror: tip'),
+    mirrorRightPitchDeg: p(3.8, -15, 15, 0.1, '°', 'Right door mirror: tip'),
+    // Canadian passenger-side mirrors are convex ("objects are closer than they appear"): a wider view.
+    mirrorRightWiden: p(1.4, 1, 2.5, 0.05, '×', 'Right door mirror: convex widening'),
+    mirrorRange: p(150, 30, 400, 10, 'm', 'Mirrors: how far they show'),
   },
   quality: {
     // Picking a preset sets the rows below it. Changing a row by hand switches the preset to Custom.
@@ -197,6 +208,11 @@ export const TUNING_SPEC = {
     skySize: choice(1, 'Sky image', SKY_SIZES),
     textureSize: choice(2, 'Textures', TEXTURE_SIZE_NAMES),
     headlightBeams: choice(1, 'Headlight beams light the road', OFF_ON),
+    mirrorRear: choice(1, 'Rear-view mirror', OFF_ON),
+    mirrorLeft: choice(1, 'Left door mirror', OFF_ON),
+    mirrorRight: choice(1, 'Right door mirror', OFF_ON),
+    mirrorSize: choice(2, 'Mirror resolution (width)', ['128 px', '256 px', '512 px']),
+    mirrorRate: choice(0, 'Mirror update', ['Every frame', 'Every 2nd frame', 'Every 3rd frame']),
     maxPixelRatio: p(2, 0.5, 2, 0.25, '×', 'Resolution cap (device pixels per CSS pixel)'),
   },
 } as const satisfies Record<string, Record<string, ParamSpec>>;

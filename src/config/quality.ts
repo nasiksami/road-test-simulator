@@ -14,12 +14,12 @@ type Features = Omit<QualityTuning, 'preset'>;
 
 export const QUALITY_PRESETS: Readonly<Record<PresetIndex, Features>> = {
   // Integrated graphics, 30 fps or better: one shadow map, no post-processing, 512 px textures, lit lamp lenses but
-  // no headlight beams on the road (each light costs every lit pixel).
-  [LOW]: { shadows: 1, shadowMapSize: 1, ambientOcclusion: 0, bloom: 0, antialiasing: 0, skySize: 0, textureSize: 0, headlightBeams: 0, maxPixelRatio: 1 },
-  // Older dedicated GPU, 60 fps: two 1024 cascades, SMAA, 1K textures.
-  [MEDIUM]: { shadows: 2, shadowMapSize: 1, ambientOcclusion: 1, bloom: 1, antialiasing: 1, skySize: 1, textureSize: 1, headlightBeams: 1, maxPixelRatio: 1.5 },
-  // RTX 3050 Ti class at 1080p, 60 fps: four 2048 cascades, 4x MSAA, 2K textures.
-  [HIGH]: { shadows: 3, shadowMapSize: 2, ambientOcclusion: 1, bloom: 1, antialiasing: 2, skySize: 1, textureSize: 2, headlightBeams: 1, maxPixelRatio: 2 },
+  // no headlight beams on the road (each light costs every lit pixel), the rear-view mirror only, every 3rd frame.
+  [LOW]: { shadows: 1, shadowMapSize: 1, ambientOcclusion: 0, bloom: 0, antialiasing: 0, skySize: 0, textureSize: 0, headlightBeams: 0, mirrorRear: 1, mirrorLeft: 0, mirrorRight: 0, mirrorSize: 1, mirrorRate: 2, maxPixelRatio: 1 },
+  // Older dedicated GPU, 60 fps: two 1024 cascades, SMAA, 1K textures, all mirrors at 256 px and half rate.
+  [MEDIUM]: { shadows: 2, shadowMapSize: 1, ambientOcclusion: 1, bloom: 1, antialiasing: 1, skySize: 1, textureSize: 1, headlightBeams: 1, mirrorRear: 1, mirrorLeft: 1, mirrorRight: 1, mirrorSize: 1, mirrorRate: 1, maxPixelRatio: 1.5 },
+  // RTX 3050 Ti class at 1080p, 60 fps: four 2048 cascades, 4x MSAA, 2K textures, all mirrors at 512 px every frame.
+  [HIGH]: { shadows: 3, shadowMapSize: 2, ambientOcclusion: 1, bloom: 1, antialiasing: 2, skySize: 1, textureSize: 2, headlightBeams: 1, mirrorRear: 1, mirrorLeft: 1, mirrorRight: 1, mirrorSize: 2, mirrorRate: 0, maxPixelRatio: 2 },
 };
 
 const FEATURE_KEYS = Object.keys(QUALITY_PRESETS[HIGH]) as (keyof Features)[];
