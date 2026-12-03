@@ -1,25 +1,24 @@
 import * as THREE from 'three';
-import type { World } from '../world/types';
-import { box, flat, lam, mergeStatic, paint, put, sceneryRng } from './helpers';
+import type { Lot, World } from '../world/types';
+import { box, flat, lam, mergeStatic, put, sceneryRng } from './helpers';
 import { addSign } from './signs';
+import { streetSurfaces } from './street';
 import { setWorldUvs, surfaceMaterial } from './surfaces';
 
-/* The static placeholder scene from the Phase 0 prototype: ground, two crossing roads, markings,
-   signs, box houses, ball trees and a box school. Road geometry and signs come from the world data;
-   the decoration (houses, trees, school) is a fixed layout that M2 replaces. */
+/* The static scene: the ground, the street from the road mesh generator (R5 stage (a)), signs, the pull-over marker,
+   and placeholder houses and trees standing on the lots from the world data. Houses arrive in R5 stage (b) and trees
+   in stage (c); until then they are boxes and balls, but in the right places. */
 
 const HOUSE_COLORS = [0xd9cbb0, 0xc7b299, 0xb8c4c9, 0xd6d1c4, 0xa9b7a1, 0xc9a98a];
 
 /** Ground sheet: overall size, the size of the finely tiled middle, and its height (m). */
 const GROUND_SIZE = 4000, GROUND_TILED = 480, GROUND_Y = -0.05;
 
-function buildRoads(scene: THREE.Object3D, world: World): void {
-  const L = world.road.legLength, H = world.road.halfWidth;
-  // Road, sidewalk and ground use the three textured surface materials (see surfaces.ts).
+function buildGround(scene: THREE.Object3D): void {
   const grass = surfaceMaterial('grass');
-  // The ground lies 5 cm under the road and reaches the horizon. As two triangles 4 km across its depth was not
-  // exact enough from a low eye point, and it drew over the asphalt from the driver's seat. So the part around
-  // the roads is cut into 20 m tiles, and all of it is pushed back a little in depth.
+  // The ground lies under the street and reaches the horizon. As two triangles 4 km across its depth was not exact
+  // enough from a low eye point, so the part round the streets is cut into 20 m tiles, and all of it is pushed back a
+  // little in depth.
   grass.polygonOffset = true;
   grass.polygonOffsetFactor = 4;
   grass.polygonOffsetUnits = 16;
@@ -31,96 +30,108 @@ function buildRoads(scene: THREE.Object3D, world: World): void {
     flat(scene, GROUND_SIZE, rim, grass, 0, side * out, GROUND_Y);
     flat(scene, rim, GROUND_TILED, grass, side * out, 0, GROUND_Y);
   }
-  const asphalt = surfaceMaterial('asphalt');
-  const slab = (w: number, d: number, x: number, z: number): THREE.Mesh =>
-    put(new THREE.Mesh(new THREE.BoxGeometry(w, 0.14, d), surfaceMaterial('concrete')), x, 0.07, z, scene);
-  flat(scene, H * 2, L * 2, asphalt, 0, 0, 0);
-  flat(scene, L * 2, H * 2, asphalt, 0, 0, 0.004);
-
-  // Sidewalks in the four quadrants.
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    slab(2, L - H, sx * (H + 1), sz * (H + (L - H) / 2));
-    slab(L - H - 2, 2, sx * (H + 2 + (L - H - 2) / 2), sz * (H + 1));
-  }
-
-  const yellow = paint(0xf2c230), white = paint(0xf4f4f0);
-  // Centre lines stop short of the intersection.
-  const nsGap = world.stopLineZ + 0.5, ewGap = H + 0.5;
-  for (const sz of [-1, 1]) flat(scene, 0.14, L - nsGap, yellow, 0, sz * (nsGap + (L - nsGap) / 2), 0.03);
-  for (const sx of [-1, 1]) flat(scene, L - ewGap, 0.14, yellow, sx * (ewGap + (L - ewGap) / 2), 0, 0.03);
-  // Stop lines for both directions on the north-south road.
-  flat(scene, H, 0.45, white, world.road.laneOffset, world.stopLineZ - 0.22, 0.03);
-  flat(scene, H, 0.45, white, -world.road.laneOffset, -(world.stopLineZ - 0.22), 0.03);
-  // Crosswalk edge lines, north and south of the intersection.
-  const cw = world.crosswalk;
-  for (const z of [cw.nearZ - 0.5, cw.farZ, -(cw.nearZ - 0.5), -cw.farZ]) flat(scene, H * 2, 0.2, white, 0, z, 0.03);
 }
 
+/** A green patch in the parking lane and a post on the boulevard beside it. */
 function buildPullOverMarker(scene: THREE.Object3D, world: World): void {
   const { nearZ, farZ } = world.pullOver;
+  const { halfWidth: H, curb } = world.road;
   const mid = (nearZ + farZ) / 2;
+  const width = 2.3, x = H - curb.gutter - width / 2;
   const tint = new THREE.MeshStandardMaterial({ color: 0x2fbf71, transparent: true, opacity: 0.38, roughness: 0.8 });
-  flat(scene, 2.6, nearZ - farZ, tint, 2.2, mid, 0.035);
-  put(box(0.12, 3.2, 0.12, 0x1f8f55), 4.4, 1.6, mid, scene);
-  put(box(0.9, 0.55, 0.06, 0x2fbf71), 4.9, 2.9, mid, scene);
+  flat(scene, width, nearZ - farZ, tint, x, mid, 0.035);
+  const postX = H + curb.top + 0.9;
+  put(box(0.12, 3.2, 0.12, 0x1f8f55), postX, 1.6 + world.road.grassHeight, mid, scene);
+  put(box(0.9, 0.55, 0.06, 0x2fbf71), postX + 0.5, 2.9, mid, scene);
 }
 
-function buildDecoration(scene: THREE.Object3D, world: World): void {
-  const L = world.road.legLength;
-  const zone = world.schoolZone;
-  const rnd = sceneryRng(20261202);
+/** Where a lot's front edge is, which way is "in" from it, and its frontage range. */
+function lotFrame(lot: Lot): { alongZ: boolean; inX: number; inZ: number; front: number; a0: number; a1: number } {
+  switch (lot.faces) {
+    case 'west': return { alongZ: true, inX: 1, inZ: 0, front: lot.x0, a0: lot.z0, a1: lot.z1 };
+    case 'east': return { alongZ: true, inX: -1, inZ: 0, front: lot.x1, a0: lot.z0, a1: lot.z1 };
+    case 'north': return { alongZ: false, inX: 0, inZ: 1, front: lot.z0, a0: lot.x0, a1: lot.x1 };
+    case 'south': return { alongZ: false, inX: 0, inZ: -1, front: lot.z1, a0: lot.x0, a1: lot.x1 };
+  }
+}
+
+function buildPlaceholders(scene: THREE.Object3D, world: World): void {
   const trunkGeo = new THREE.CylinderGeometry(0.18, 0.24, 2.4, 6);
   const leafGeo = new THREE.SphereGeometry(1.7, 8, 6);
   const trunkMat = lam(0x6b4a2f);
   const leafMats = [lam(0x4a8a44), lam(0x5a9a50), lam(0x427a3e)];
+  const G = world.road.grassHeight;
+  const boulevardMid = world.road.halfWidth + world.road.curb.top + world.road.boulevard / 2;
+  const setback = world.lotPlan.setback;
 
-  const tree = (x: number, z: number): void => {
-    put(new THREE.Mesh(trunkGeo, trunkMat), x, 1.2, z, scene);
+  const tree = (x: number, z: number, rnd: () => number): void => {
+    put(new THREE.Mesh(trunkGeo, trunkMat), x, G + 1.2, z, scene);
     const s = 0.8 + rnd() * 0.6;
     const leaf = new THREE.Mesh(leafGeo, leafMats[Math.floor(rnd() * 3)]);
     leaf.scale.set(s, s, s);
-    put(leaf, x, 3.1 + s * 0.5, z, scene);
+    put(leaf, x, G + 3.1 + s * 0.5, z, scene);
   };
-  const house = (x: number, z: number, alongX: boolean): void => {
-    const w = 8 + rnd() * 4, d = 8 + rnd() * 3, h = 3.4 + rnd() * 2.6;
-    const color = HOUSE_COLORS[Math.floor(rnd() * HOUSE_COLORS.length)] ?? HOUSE_COLORS[0]!;
-    put(box(alongX ? w : d, h, alongX ? d : w, color), x, h / 2, z, scene);
-    put(box((alongX ? w : d) + 0.6, 0.35, (alongX ? d : w) + 0.6, 0x5a4a42), x, h + 0.17, z, scene);
-  };
+  // Keep trees off sign posts and the pull-over marker's post (east boulevard, middle of the zone).
+  const posts = [...world.signs.map((s) => [s.x, s.z]), [boulevardMid, (world.pullOver.nearZ + world.pullOver.farZ) / 2]];
+  const clearOfSigns = (x: number, z: number): boolean => posts.every(([px, pz]) => Math.hypot(px! - x, pz! - z) > 3);
 
-  for (const side of [-1, 1]) {
-    for (let pos = 20; pos < L - 6; pos += 17) {
-      for (const dirn of [-1, 1]) {
-        const z = dirn * pos, x = dirn * pos;
-        // Leave room for the school on the west side of the school zone.
-        const schoolLot = side === -1 && z < zone.startZ - 5 && z > zone.endZ + 5;
-        if (!schoolLot) house(side * (13 + rnd() * 3), z + rnd() * 3, false);
-        house(x + rnd() * 3, side * (13 + rnd() * 3), true);
-        tree(side * 7.2, z + 8);
-        tree(x + 8, side * 7.2);
-      }
+  for (const lot of world.lots) {
+    const rnd = sceneryRng(lot.seed);
+    const f = lotFrame(lot);
+    const frontage = f.a1 - f.a0;
+    const at = (into: number, along: number): [number, number] =>
+      f.alongZ ? [f.front + f.inX * into, along] : [along, f.front + f.inZ * into];
+
+    if (lot.kind === 'school') {
+      const depth = 22, width = Math.min(46, frontage - 10), mid = (f.a0 + f.a1) / 2;
+      const [x, z] = at(12 + depth / 2, mid);
+      const [w, d] = f.alongZ ? [depth, width] : [width, depth];
+      put(box(w, 7, d, 0xa8573a), x, G + 3.5, z, scene);
+      put(box(w + 0.6, 0.5, d + 0.6, 0x4a3b36), x, G + 7.25, z, scene);
+      const [fx, fz] = at(4, mid + width / 2);
+      put(box(0.1, 9, 0.1, 0xd0d4d6), fx, G + 4.5, fz, scene);
+      put(box(0.05, 0.9, 1.6, 0xc4161c), fx, G + 8.4, fz + 0.8, scene);
+      continue;
     }
-  }
 
-  // School building and flag pole beside the school zone.
-  const schoolZ = (zone.startZ + zone.endZ) / 2;
-  put(box(22, 7, 46, 0xa8573a), -24, 3.5, schoolZ, scene);
-  put(box(22.6, 0.5, 46.6, 0x4a3b36), -24, 7.25, schoolZ, scene);
-  put(box(0.1, 9, 0.1, 0xd0d4d6), -9.5, 4.5, schoolZ + 23, scene);
-  put(box(1.6, 0.9, 0.05, 0xc4161c), -8.7, 8.4, schoolZ + 23, scene);
+    // House box: set back from the property line, with side yards, taller for bi-levels and two-storeys.
+    const depth = 9 + rnd() * 3;
+    const width = Math.max(7, frontage - 3 - rnd() * 1.5);
+    const height = lot.kind === 'bungalow' ? 3.6 + rnd() * 0.6 : lot.kind === 'bilevel' ? 4.6 + rnd() * 0.6 : 6.2 + rnd() * 0.8;
+    const color = HOUSE_COLORS[Math.floor(rnd() * HOUSE_COLORS.length)] ?? HOUSE_COLORS[0]!;
+    const [x, z] = at(setback + depth / 2, (f.a0 + f.a1) / 2);
+    const [w, d] = f.alongZ ? [depth, width] : [width, depth];
+    put(box(w, height, d, color), x, G + height / 2, z, scene);
+    put(box(w + 0.6, 0.35, d + 0.6, 0x5a4a42), x, G + height + 0.17, z, scene);
+
+    // A boulevard tree in front of the lot, clear of the driveway, and one in the back yard.
+    let along = (f.a0 + f.a1) / 2;
+    if (lot.driveway && along > lot.driveway.from - 2.5 && along < lot.driveway.to + 2.5) {
+      along = lot.driveway.from - f.a0 > f.a1 - lot.driveway.to ? (f.a0 + lot.driveway.from) / 2 : (lot.driveway.to + f.a1) / 2;
+    }
+    const sx = f.alongZ ? Math.sign(f.inX) : 0, sz = f.alongZ ? 0 : Math.sign(f.inZ);
+    const bx = f.alongZ ? sx * boulevardMid : along, bz = f.alongZ ? along : sz * boulevardMid;
+    if (clearOfSigns(bx, bz)) tree(bx, bz, rnd);
+    const [tx, tz] = at(setback + depth + 6 + rnd() * 8, f.a0 + frontage * (0.25 + rnd() * 0.5));
+    tree(tx, tz, rnd);
+  }
 }
 
 /** Build the whole static scene, merged so it costs one draw call per material. */
 export function buildScenery(world: World): THREE.Group {
   const parts = new THREE.Group();
-  buildRoads(parts, world);
+  buildGround(parts);
+  const street = streetSurfaces(world);
+  for (const mesh of street.surfaces) parts.add(mesh);
   for (const sign of world.signs) addSign(parts, sign);
   buildPullOverMarker(parts, world);
-  buildDecoration(parts, world);
+  buildPlaceholders(parts, world);
   const merged = mergeStatic(parts);
   // Textured surfaces tile by world position, so their texture coordinates are set after merging.
   merged.traverse((o) => {
     if (o instanceof THREE.Mesh && (o.material as THREE.Material).userData.surface) setWorldUvs(o.geometry as THREE.BufferGeometry);
   });
+  // Decals keep their own atlas coordinates, so they stay out of the merge.
+  merged.add(street.decals);
   return merged;
 }

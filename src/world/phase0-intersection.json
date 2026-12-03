@@ -1,26 +1,163 @@
 {
   "id": "phase0-intersection",
-  "road": { "halfWidth": 3.5, "laneOffset": 1.75, "legLength": 160 },
-  "stopLineZ": 7.5,
-  "crosswalk": { "nearZ": 7, "farZ": 4 },
+  "road": {
+    "halfWidth": 5.5,
+    "laneOffset": 1.75,
+    "legLength": 160,
+    "cornerRadius": 6,
+    "centreLine": "dashedYellow",
+    "curb": {
+      "height": 0.15,
+      "top": 0.15,
+      "gutter": 0.3,
+      "drop": 0.03
+    },
+    "boulevard": 2.5,
+    "sidewalk": 1.5,
+    "grassHeight": 0.12
+  },
+  "stopLineZ": 11.8,
+  "crosswalk": {
+    "nearZ": 10.6,
+    "farZ": 7.6
+  },
   "speedLimitKmh": 50,
-  "schoolZone": { "startZ": -40, "endZ": -110, "halfWidth": 5, "limitKmh": 30 },
-  "pullOver": { "nearZ": -125, "farZ": -145 },
-  "start": { "x": 2.4, "z": 120, "heading": 0, "pullOutZoneMinZ": 60 },
-  "vehicle": { "length": 4.4, "width": 1.8 },
+  "schoolZone": {
+    "startZ": -40,
+    "endZ": -110,
+    "halfWidth": 7,
+    "limitKmh": 30
+  },
+  "pullOver": {
+    "nearZ": -125,
+    "farZ": -145
+  },
+  "start": {
+    "x": 4.3,
+    "z": 120,
+    "heading": 0,
+    "pullOutZoneMinZ": 60
+  },
+  "vehicle": {
+    "length": 4.4,
+    "width": 1.8
+  },
   "signs": [
-    { "kind": "stop", "x": 5, "z": 8.3, "width": 1.1, "height": 1.1, "faceSouth": true },
-    { "kind": "stop", "x": -5, "z": -8.3, "width": 1.1, "height": 1.1, "faceSouth": false },
-    { "kind": "max50", "x": 5, "z": 96, "width": 0.9, "height": 1.2, "faceSouth": true },
-    { "kind": "school", "x": 5, "z": -38.5, "width": 0.9, "height": 1.65, "faceSouth": true },
-    { "kind": "max50", "x": 5, "z": -111, "width": 0.9, "height": 1.2, "faceSouth": true }
+    {"kind":"stop","x":6.9,"z":12.4,"width":1.1,"height":1.1,"faceSouth":true},
+    {"kind":"stop","x":-6.9,"z":-12.4,"width":1.1,"height":1.1,"faceSouth":false},
+    {"kind":"max50","x":6.9,"z":96,"width":0.9,"height":1.2,"faceSouth":true},
+    {"kind":"school","x":6.9,"z":-38.5,"width":0.9,"height":1.65,"faceSouth":true},
+    {"kind":"max50","x":6.9,"z":-111,"width":0.9,"height":1.2,"faceSouth":true}
   ],
   "routeSections": [
-    { "label": "Start", "minZ": 60 },
-    { "label": "Stop sign approach", "minZ": 7.5 },
-    { "label": "Intersection", "minZ": -7.5 },
-    { "label": "After the intersection", "minZ": -40 },
-    { "label": "School zone", "minZ": -110 },
-    { "label": "Final stretch", "minZ": null }
+    {"label":"Start","minZ":60},
+    {"label":"Stop sign approach","minZ":11.8},
+    {"label":"Intersection","minZ":-11.8},
+    {"label":"After the intersection","minZ":-40},
+    {"label":"School zone","minZ":-110},
+    {"label":"Final stretch","minZ":null}
+  ],
+  "lotPlan": {
+    "seed": 20261203,
+    "frontages": [
+      12.2,
+      15.2,
+      15.2,
+      16.8
+    ],
+    "depth": 36,
+    "setback": 7,
+    "backLanes": [
+      "east"
+    ],
+    "backLaneWidth": 6,
+    "schoolSide": "west",
+    "driveway": {
+      "single": 3,
+      "double": 5.5,
+      "edgeMargin": 1,
+      "cornerClear": 6,
+      "pullOverClear": 5,
+      "startClear": 8,
+      "signClear": 2
+    }
+  },
+  "lots": [
+    {"id":"N-E-01","x0":9.65,"x1":45.65,"z0":-24.85,"z1":-9.65,"faces":"west","kind":"bungalow","garage":"lane","seed":264158777,"driveway":null},
+    {"id":"N-E-02","x0":9.65,"x1":45.65,"z0":-40.05,"z1":-24.85,"faces":"west","kind":"bungalow","garage":"lane","seed":956424789,"driveway":null},
+    {"id":"N-E-03","x0":9.65,"x1":45.65,"z0":-52.25,"z1":-40.05,"faces":"west","kind":"twoStorey","garage":"front","seed":293103241,"driveway":{"from":-44.05,"to":-41.05}},
+    {"id":"N-E-04","x0":9.65,"x1":45.65,"z0":-69.05,"z1":-52.25,"faces":"west","kind":"twoStorey","garage":"front","seed":207907138,"driveway":{"from":-68.05,"to":-62.55}},
+    {"id":"N-E-05","x0":9.65,"x1":45.65,"z0":-84.25,"z1":-69.05,"faces":"west","kind":"bungalow","garage":"drive","seed":72543907,"driveway":{"from":-73.05,"to":-70.05}},
+    {"id":"N-E-06","x0":9.65,"x1":45.65,"z0":-99.45,"z1":-84.25,"faces":"west","kind":"twoStorey","garage":"front","seed":125147216,"driveway":{"from":-90.75,"to":-85.25}},
+    {"id":"N-E-07","x0":9.65,"x1":45.65,"z0":-111.65,"z1":-99.45,"faces":"west","kind":"twoStorey","garage":"front","seed":870868099,"driveway":{"from":-103.45,"to":-100.45}},
+    {"id":"N-E-08","x0":9.65,"x1":45.65,"z0":-128.45,"z1":-111.65,"faces":"west","kind":"bilevel","garage":"lane","seed":121242629,"driveway":null},
+    {"id":"N-E-09","x0":9.65,"x1":45.65,"z0":-140.65,"z1":-128.45,"faces":"west","kind":"twoStorey","garage":"lane","seed":749379910,"driveway":null},
+    {"id":"N-E-10","x0":9.65,"x1":45.65,"z0":-160,"z1":-140.65,"faces":"west","kind":"bungalow","garage":"lane","seed":989095371,"driveway":null},
+    {"id":"N-W-01","x0":-45.65,"x1":-9.65,"z0":-26.45,"z1":-9.65,"faces":"east","kind":"bilevel","garage":"front","seed":51402864,"driveway":{"from":-25.45,"to":-22.45}},
+    {"id":"N-W-02","x0":-45.65,"x1":-9.65,"z0":-114.65,"z1":-26.45,"faces":"east","kind":"school","garage":"none","seed":432640284,"driveway":null},
+    {"id":"N-W-03","x0":-45.65,"x1":-9.65,"z0":-126.85,"z1":-114.65,"faces":"east","kind":"bungalow","garage":"drive","seed":806067286,"driveway":{"from":-125.85,"to":-122.85}},
+    {"id":"N-W-04","x0":-45.65,"x1":-9.65,"z0":-139.05,"z1":-126.85,"faces":"east","kind":"bungalow","garage":"drive","seed":744890084,"driveway":{"from":-130.85,"to":-127.85}},
+    {"id":"N-W-05","x0":-45.65,"x1":-9.65,"z0":-160,"z1":-139.05,"faces":"east","kind":"bungalow","garage":"drive","seed":523737935,"driveway":{"from":-159,"to":-156}},
+    {"id":"S-E-01","x0":9.65,"x1":45.65,"z0":9.65,"z1":24.85,"faces":"west","kind":"twoStorey","garage":"front","seed":733438470,"driveway":{"from":18.35,"to":23.85}},
+    {"id":"S-E-02","x0":9.65,"x1":45.65,"z0":24.85,"z1":41.65,"faces":"west","kind":"bungalow","garage":"drive","seed":928627623,"driveway":{"from":25.85,"to":28.85}},
+    {"id":"S-E-03","x0":9.65,"x1":45.65,"z0":41.65,"z1":58.45,"faces":"west","kind":"bungalow","garage":"lane","seed":14739278,"driveway":null},
+    {"id":"S-E-04","x0":9.65,"x1":45.65,"z0":58.45,"z1":75.25,"faces":"west","kind":"bungalow","garage":"drive","seed":912270489,"driveway":{"from":71.25,"to":74.25}},
+    {"id":"S-E-05","x0":9.65,"x1":45.65,"z0":75.25,"z1":90.45,"faces":"west","kind":"bilevel","garage":"front","seed":119657736,"driveway":{"from":86.45,"to":89.45}},
+    {"id":"S-E-06","x0":9.65,"x1":45.65,"z0":90.45,"z1":102.65,"faces":"west","kind":"bungalow","garage":"drive","seed":14599835,"driveway":{"from":98.65,"to":101.65}},
+    {"id":"S-E-07","x0":9.65,"x1":45.65,"z0":102.65,"z1":114.85,"faces":"west","kind":"bungalow","garage":"drive","seed":60588462,"driveway":{"from":103.65,"to":106.65}},
+    {"id":"S-E-08","x0":9.65,"x1":45.65,"z0":114.85,"z1":131.65,"faces":"west","kind":"bilevel","garage":"lane","seed":773426241,"driveway":null},
+    {"id":"S-E-09","x0":9.65,"x1":45.65,"z0":131.65,"z1":146.85,"faces":"west","kind":"twoStorey","garage":"front","seed":362628814,"driveway":{"from":132.65,"to":135.65}},
+    {"id":"S-E-10","x0":9.65,"x1":45.65,"z0":146.85,"z1":160,"faces":"west","kind":"bungalow","garage":"lane","seed":527291679,"driveway":null},
+    {"id":"S-W-01","x0":-45.65,"x1":-9.65,"z0":9.65,"z1":21.85,"faces":"east","kind":"twoStorey","garage":"front","seed":784580339,"driveway":{"from":17.85,"to":20.85}},
+    {"id":"S-W-02","x0":-45.65,"x1":-9.65,"z0":21.85,"z1":38.65,"faces":"east","kind":"twoStorey","garage":"front","seed":905166668,"driveway":{"from":32.15,"to":37.65}},
+    {"id":"S-W-03","x0":-45.65,"x1":-9.65,"z0":38.65,"z1":55.45,"faces":"east","kind":"twoStorey","garage":"front","seed":624616375,"driveway":{"from":48.95,"to":54.45}},
+    {"id":"S-W-04","x0":-45.65,"x1":-9.65,"z0":55.45,"z1":67.65,"faces":"east","kind":"bungalow","garage":"drive","seed":166526272,"driveway":{"from":63.65,"to":66.65}},
+    {"id":"S-W-05","x0":-45.65,"x1":-9.65,"z0":67.65,"z1":82.85,"faces":"east","kind":"bungalow","garage":"drive","seed":9381567,"driveway":{"from":68.65,"to":71.65}},
+    {"id":"S-W-06","x0":-45.65,"x1":-9.65,"z0":82.85,"z1":98.05,"faces":"east","kind":"bungalow","garage":"drive","seed":24055066,"driveway":{"from":83.85,"to":86.85}},
+    {"id":"S-W-07","x0":-45.65,"x1":-9.65,"z0":98.05,"z1":113.25,"faces":"east","kind":"bungalow","garage":"drive","seed":389815180,"driveway":{"from":99.05,"to":102.05}},
+    {"id":"S-W-08","x0":-45.65,"x1":-9.65,"z0":113.25,"z1":130.05,"faces":"east","kind":"twoStorey","garage":"front","seed":945220167,"driveway":{"from":123.55,"to":129.05}},
+    {"id":"S-W-09","x0":-45.65,"x1":-9.65,"z0":130.05,"z1":145.25,"faces":"east","kind":"bungalow","garage":"drive","seed":343032318,"driveway":{"from":131.05,"to":134.05}},
+    {"id":"S-W-10","x0":-45.65,"x1":-9.65,"z0":145.25,"z1":160,"faces":"east","kind":"bilevel","garage":"front","seed":619583004,"driveway":{"from":156,"to":159}},
+    {"id":"W-N-01","x0":-60.85,"x1":-45.65,"z0":-45.65,"z1":-9.65,"faces":"south","kind":"bilevel","garage":"front","seed":657937520,"driveway":{"from":-59.85,"to":-56.85}},
+    {"id":"W-N-02","x0":-73.05,"x1":-60.85,"z0":-45.65,"z1":-9.65,"faces":"south","kind":"bilevel","garage":"front","seed":28920244,"driveway":{"from":-64.85,"to":-61.85}},
+    {"id":"W-N-03","x0":-88.25,"x1":-73.05,"z0":-45.65,"z1":-9.65,"faces":"south","kind":"bungalow","garage":"drive","seed":497515500,"driveway":{"from":-77.05,"to":-74.05}},
+    {"id":"W-N-04","x0":-105.05,"x1":-88.25,"z0":-45.65,"z1":-9.65,"faces":"south","kind":"bungalow","garage":"drive","seed":475178221,"driveway":{"from":-92.25,"to":-89.25}},
+    {"id":"W-N-05","x0":-120.25,"x1":-105.05,"z0":-45.65,"z1":-9.65,"faces":"south","kind":"bungalow","garage":"drive","seed":354312639,"driveway":{"from":-109.05,"to":-106.05}},
+    {"id":"W-N-06","x0":-135.45,"x1":-120.25,"z0":-45.65,"z1":-9.65,"faces":"south","kind":"bungalow","garage":"drive","seed":669946606,"driveway":{"from":-134.45,"to":-131.45}},
+    {"id":"W-N-07","x0":-152.25,"x1":-135.45,"z0":-45.65,"z1":-9.65,"faces":"south","kind":"bungalow","garage":"drive","seed":719997610,"driveway":{"from":-151.25,"to":-148.25}},
+    {"id":"W-N-08","x0":-160,"x1":-152.25,"z0":-45.65,"z1":-9.65,"faces":"south","kind":"bungalow","garage":"drive","seed":901078016,"driveway":{"from":-159,"to":-156}},
+    {"id":"W-S-01","x0":-60.85,"x1":-45.65,"z0":9.65,"z1":45.65,"faces":"north","kind":"bungalow","garage":"drive","seed":138454378,"driveway":{"from":-49.65,"to":-46.65}},
+    {"id":"W-S-02","x0":-73.05,"x1":-60.85,"z0":9.65,"z1":45.65,"faces":"north","kind":"twoStorey","garage":"front","seed":780827928,"driveway":{"from":-72.05,"to":-66.55}},
+    {"id":"W-S-03","x0":-88.25,"x1":-73.05,"z0":9.65,"z1":45.65,"faces":"north","kind":"bungalow","garage":"drive","seed":347289928,"driveway":{"from":-87.25,"to":-84.25}},
+    {"id":"W-S-04","x0":-105.05,"x1":-88.25,"z0":9.65,"z1":45.65,"faces":"north","kind":"twoStorey","garage":"front","seed":76528491,"driveway":{"from":-104.05,"to":-98.55}},
+    {"id":"W-S-05","x0":-121.85,"x1":-105.05,"z0":9.65,"z1":45.65,"faces":"north","kind":"twoStorey","garage":"front","seed":514716575,"driveway":{"from":-109.05,"to":-106.05}},
+    {"id":"W-S-06","x0":-137.05,"x1":-121.85,"z0":9.65,"z1":45.65,"faces":"north","kind":"bungalow","garage":"drive","seed":418390247,"driveway":{"from":-125.85,"to":-122.85}},
+    {"id":"W-S-07","x0":-152.25,"x1":-137.05,"z0":9.65,"z1":45.65,"faces":"north","kind":"bilevel","garage":"front","seed":491751381,"driveway":{"from":-141.05,"to":-138.05}},
+    {"id":"W-S-08","x0":-160,"x1":-152.25,"z0":9.65,"z1":45.65,"faces":"north","kind":"bungalow","garage":"drive","seed":135219267,"driveway":{"from":-156.25,"to":-153.25}},
+    {"id":"E-N-01","x0":51.65,"x1":66.85,"z0":-45.65,"z1":-9.65,"faces":"south","kind":"bungalow","garage":"drive","seed":871752527,"driveway":{"from":62.85,"to":65.85}},
+    {"id":"E-N-02","x0":66.85,"x1":82.05,"z0":-45.65,"z1":-9.65,"faces":"south","kind":"bungalow","garage":"drive","seed":675753,"driveway":{"from":78.05,"to":81.05}},
+    {"id":"E-N-03","x0":82.05,"x1":94.25,"z0":-45.65,"z1":-9.65,"faces":"south","kind":"bilevel","garage":"front","seed":341968113,"driveway":{"from":90.25,"to":93.25}},
+    {"id":"E-N-04","x0":94.25,"x1":106.45,"z0":-45.65,"z1":-9.65,"faces":"south","kind":"twoStorey","garage":"front","seed":32076236,"driveway":{"from":99.95,"to":105.45}},
+    {"id":"E-N-05","x0":106.45,"x1":123.25,"z0":-45.65,"z1":-9.65,"faces":"south","kind":"bungalow","garage":"drive","seed":585117799,"driveway":{"from":107.45,"to":110.45}},
+    {"id":"E-N-06","x0":123.25,"x1":135.45,"z0":-45.65,"z1":-9.65,"faces":"south","kind":"bungalow","garage":"drive","seed":81829384,"driveway":{"from":131.45,"to":134.45}},
+    {"id":"E-N-07","x0":135.45,"x1":147.65,"z0":-45.65,"z1":-9.65,"faces":"south","kind":"bungalow","garage":"drive","seed":861821789,"driveway":{"from":136.45,"to":139.45}},
+    {"id":"E-N-08","x0":147.65,"x1":160,"z0":-45.65,"z1":-9.65,"faces":"south","kind":"twoStorey","garage":"front","seed":989559603,"driveway":{"from":148.65,"to":154.15}},
+    {"id":"E-S-01","x0":51.65,"x1":68.45,"z0":9.65,"z1":45.65,"faces":"north","kind":"bilevel","garage":"front","seed":403164522,"driveway":{"from":52.65,"to":55.65}},
+    {"id":"E-S-02","x0":68.45,"x1":83.65,"z0":9.65,"z1":45.65,"faces":"north","kind":"twoStorey","garage":"front","seed":577446782,"driveway":{"from":79.65,"to":82.65}},
+    {"id":"E-S-03","x0":83.65,"x1":100.45,"z0":9.65,"z1":45.65,"faces":"north","kind":"twoStorey","garage":"front","seed":709372757,"driveway":{"from":93.95,"to":99.45}},
+    {"id":"E-S-04","x0":100.45,"x1":117.25,"z0":9.65,"z1":45.65,"faces":"north","kind":"bungalow","garage":"drive","seed":600411999,"driveway":{"from":101.45,"to":104.45}},
+    {"id":"E-S-05","x0":117.25,"x1":129.45,"z0":9.65,"z1":45.65,"faces":"north","kind":"bilevel","garage":"front","seed":14320838,"driveway":{"from":125.45,"to":128.45}},
+    {"id":"E-S-06","x0":129.45,"x1":146.25,"z0":9.65,"z1":45.65,"faces":"north","kind":"bungalow","garage":"drive","seed":845262073,"driveway":{"from":142.25,"to":145.25}},
+    {"id":"E-S-07","x0":146.25,"x1":160,"z0":9.65,"z1":45.65,"faces":"north","kind":"bilevel","garage":"front","seed":949006146,"driveway":{"from":156,"to":159}}
+  ],
+  "lanes": [
+    {"x0":45.65,"x1":51.65,"z0":-160,"z1":-9.65},
+    {"x0":45.65,"x1":51.65,"z0":9.65,"z1":160}
+  ],
+  "fills": [
+    {"x0":-160,"x1":-45.65,"z0":-160,"z1":-45.65},
+    {"x0":51.65,"x1":160,"z0":-160,"z1":-45.65},
+    {"x0":-160,"x1":-45.65,"z0":45.65,"z1":160},
+    {"x0":51.65,"x1":160,"z0":45.65,"z1":160}
   ]
 }

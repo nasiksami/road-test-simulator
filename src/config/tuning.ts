@@ -220,6 +220,13 @@ export const TUNING_SPEC = {
     grassBrightness: p(1.45, 0.4, 2.5, 0.05, '×', 'Grass brightness'),
     grassSaturation: p(0.75, 0, 1.5, 0.05, '×', 'Grass colour saturation'),
     grassVariation: p(0.6, 0, 1, 0.05, '', 'Grass large-scale patchiness (hides the repeat)'),
+    // --- road wear and markings (R5). Wear is worked out across each lane from the road mesh, not painted on.
+    wearTrack: p(0.07, -0.3, 0.3, 0.01, '×', 'Wheel tracks lighter (+) or darker (-)'),
+    wearTrackPolish: p(0.12, 0, 0.5, 0.01, '', 'Wheel tracks polished (less rough)'),
+    wearOil: p(0.12, 0, 0.5, 0.01, '', 'Oil stripe down the middle of each lane'),
+    wearEdge: p(0.08, -0.2, 0.4, 0.01, '×', 'Parking lane and gutter edge dustier (+)'),
+    markingBrightness: p(0.9, 0.3, 1.5, 0.05, '×', 'Road paint and decal brightness'),
+    markingOpacity: p(1, 0.2, 1, 0.05, '', 'Road paint and decal opacity'),
     // --- shadows (R1). Distances are from the camera. Which cascades exist depends on the quality setting.
     shadowDistance: p(140, 40, 300, 5, 'm', 'Shadow distance (cascades)'),
     cascade1End: p(9, 2, 40, 0.5, 'm', 'Cascade 1 ends (sharpest, near the car)'),

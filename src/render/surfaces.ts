@@ -4,7 +4,11 @@ import type { Assets, Progress, TextureSet } from './assets';
 
 /* The three textured ground materials: asphalt, concrete (sidewalk and curb) and grass.
    Each is one shared material. It starts as a flat colour and gets its texture maps when they load,
-   so the scene can be built before any download finishes. Lane paint, wear and decals are R5.
+   so the scene can be built before any download finishes. Road paint and other decals are in street.ts.
+
+   The asphalt also wears by where it is across its lane (R5): the road mesh gives every vertex its distance from the
+   road's centre line and its lane centre (`roadWear`), and the shader lightens and polishes the wheel tracks, darkens
+   an oil stripe down the middle of the lane and dusts the parking lane and gutter edge.
 
    Each material also carries a small shader addition (see `patch`) that can adjust the scanned texture
    live: colour saturation and contrast, roughness contrast, and a large-scale light-and-dark variation
@@ -26,6 +30,8 @@ const ANISOTROPY = [2, 4, 8] as const;
 type Look = { value: THREE.Vector4 };
 
 const materials = new Map<SurfaceName, THREE.MeshStandardMaterial>();
+/** x = wheel tracks lighter, y = oil stripe darker, z = edge dustier, w = tracks less rough. */
+const roadWearLook = { value: new THREE.Vector4(0.07, 0.12, 0.08, 0.12) };
 const looks = new Map<SurfaceName, Look>();
 
 // The texture's own average (its smallest mip level) is the pivot for contrast, so contrast never shifts brightness.
@@ -47,6 +53,21 @@ const COLOUR_PATCH = /* glsl */ `
 }
 #endif
 `;
+// Wear across the lane, from the road mesh's per-vertex `roadWear`: (signed metres from the centre line, lane centre).
+// Distances over 50 m mean "not on a lane" (corner fillets): no tracks, edge dust only.
+const WEAR_PATCH = /* glsl */ `
+{
+  float lat = abs( vRoadWear.x );
+  float lane = vRoadWear.y;
+  float t1 = ( lat - ( lane - 0.78 ) ) / 0.22;
+  float t2 = ( lat - ( lane + 0.78 ) ) / 0.22;
+  roadTracks = lat > 50.0 ? 0.0 : exp( -t1 * t1 ) + exp( -t2 * t2 );
+  float o = ( lat - lane ) / 0.3;
+  float oil = lat > 50.0 ? 0.0 : exp( -o * o );
+  float edge = lat > 50.0 ? 1.0 : smoothstep( lane + 1.9, lane + 3.2, lat );
+  diffuseColor.rgb *= ( 1.0 - roadWearLook.y * oil ) * ( 1.0 + roadWearLook.x * roadTracks ) * ( 1.0 + roadWearLook.z * edge );
+}
+`;
 const ROUGHNESS_PATCH = /* glsl */ `
 #ifdef USE_ROUGHNESSMAP
 {
@@ -65,15 +86,26 @@ export function surfaceMaterial(name: SurfaceName): THREE.MeshStandardMaterial {
     const look: Look = { value: new THREE.Vector4(1, 1, 0, 1) };
     looks.set(name, look);
     // Run by the shadow system's shader hook (shadows.ts), which is the one place materials are compiled through.
-    material.userData.patch = (shader: { uniforms: Record<string, unknown>; fragmentShader: string }): void => {
+    const wear = name === 'asphalt';
+    material.userData.patch = (shader: { uniforms: Record<string, unknown>; vertexShader: string; fragmentShader: string }): void => {
       shader.uniforms.surfaceLook = look;
+      let colour = COLOUR_PATCH, rough = ROUGHNESS_PATCH, declare = 'uniform vec4 surfaceLook;';
+      if (wear) {
+        shader.uniforms.roadWearLook = roadWearLook;
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nattribute vec2 roadWear;\nvarying vec2 vRoadWear;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoadWear = roadWear;');
+        declare += '\nuniform vec4 roadWearLook;\nvarying vec2 vRoadWear;';
+        colour = `float roadTracks = 0.0;\n${COLOUR_PATCH}\n${WEAR_PATCH}`;
+        rough = `${ROUGHNESS_PATCH}\nroughnessFactor = clamp( roughnessFactor - roadWearLook.w * roadTracks, 0.06, 1.0 );`;
+      }
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform vec4 surfaceLook;')
-        .replace('#include <map_fragment>', `#include <map_fragment>\n${COLOUR_PATCH}`)
-        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${ROUGHNESS_PATCH}`);
+        .replace('#include <common>', `#include <common>\n${declare}`)
+        .replace('#include <map_fragment>', `#include <map_fragment>\n${colour}`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${rough}`);
     };
-    // Without this, Three.js could reuse a compiled shader between a patched and an unpatched material.
-    material.customProgramCacheKey = () => 'surface';
+    // Without this, Three.js could reuse a compiled shader between differently patched materials.
+    material.customProgramCacheKey = () => `surface-${wear ? 'wear' : 'plain'}`;
     materials.set(name, material);
   }
   return material;
@@ -120,6 +152,7 @@ export class Surfaces {
 
   /** Apply the live sliders. Only once textures are on: before that the flat colours stand in. */
   update(t: RenderTuning): void {
+    roadWearLook.value.set(t.wearTrack, t.wearOil, t.wearEdge, t.wearTrackPolish);
     if (this.loaded.length === 0) return;
     const asphalt = surfaceMaterial('asphalt'), concrete = surfaceMaterial('concrete'), grass = surfaceMaterial('grass');
     asphalt.color.setScalar(t.asphaltBrightness);

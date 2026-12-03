@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-03 (R5 plan approved with the proposed defaults; hydrant colour yellow. R5 downloads checked and recorded in ASSETS.md. Stage (a), the road mesh generator, next.)
+Last updated: 2026-12-03 (R5 stage (a), the road mesh generator, built. Waiting for the user's verdict before stage (b), houses.)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -14,12 +14,75 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | R2 The car | Real car model, wheels, interior, lights, three mirrors | Done. All four stages accepted by the user, merged into master. Generic Sedan (scaled to 0.9) as the player's car; the Kiri '86 is kept for traffic in R6. **Frame rate on the reference machine still not reported.** |
 | R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | Done. All three stages accepted, merged into master. Smaller HUD in the bonnet view too (the user's last fix). **Frame rate on the reference machine still not reported.** |
 | R4 Sound | Engine loops by rpm and load, tyres, wind, indicator, horn, ambience | Not started |
-| R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | **In progress.** Done before R4 by the user's decision. Branch `r5-street`, stages (a) to (e), a stop after each. Plan approved 2026-12-03. |
+| R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | **In progress.** Done before R4 by the user's decision. Branch `r5-street`, stages (a) to (e), a stop after each. **Stage (a) road mesh built, waiting for the user's verdict.** |
 | R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | Not started |
 | R7 Atmosphere | Time of day, night, rain, snow, grip by conditions | Not started |
 | Later | Rules and score sheet v2 with replay, Saskatoon slice from OpenStreetMap, parking | Not started |
 
 R2 was built in four stages with a stop after each; all four were accepted.
+
+## R5 stage (a): road mesh generator (2026-12-03, waiting for the user's verdict)
+Shots: `docs/shots/r5a/`, the five bookmarks before and after, and `extra-*.png` (`e2e/street.spec.ts`): kerb at a
+driveway, the corner ramps, the back lane entry, overhead, the driver's seat at the stop line.
+
+### What was built
+- **World data.** The road is 11 m between curbs (5.5 m each side: 3.5 m driving lane plus a parking lane), 6 m
+  corner radius, 15 cm curb with a 30 cm concrete gutter, 2.5 m grass boulevard, 1.5 m sidewalk. Stop line moved to
+  11.8 m from the centre, crosswalk 7.6 to 10.6 m, start at x 4.3 (0.3 m from the curb), signs on the boulevard.
+  66 lots (57 with driveways), 2 back lanes east of the north-south road, one school lot, block fill: written into the
+  world JSON by `npm run world` (`scripts/world-lots.mjs`) from the `lotPlan` section and committed. Driveways
+  are kept clear of corners, the start, the pull-over zone and signs; lane garages only where a lane exists.
+- **One curb line for rules and road.** `src/world/curbs.ts`: curb strikes, leaving the road and the pull-over gap
+  are measured against the same rounded curb the mesh is built along (corners included, which the old rule did not
+  do). The pedestrian waits 1.2 m past the curb, at the corner.
+- **Road mesh** (`src/render/streetGeometry.ts`, pure, tested in Node): asphalt strips and corner fillets, gutters,
+  curb faces and tops, boulevards, sidewalks with joints every 1.5 m, curbs lowered with concrete aprons at every
+  driveway, the lane entries and all eight crosswalk ramps, driveways into each lot to the setback, yards and back
+  lanes. No two surfaces overlap anywhere (a test checks a 0.7 m grid over 140 x 140 m).
+- **Wear and decals.** The asphalt shader lightens and polishes the wheel tracks, darkens an oil stripe down each
+  lane and dusts the parking lane, worked out from each vertex's place across its lane (sliders in F1). Decals, all in
+  one mesh and one canvas atlas: worn yellow dashed centre lines (3 m dash, 6 m gap), stop lines, ladder crosswalks,
+  tar-sealed transverse and lengthwise cracks, utility-cut patches, oil at the stop lines, grime in the gutters.
+  Drawn without depth writes and offset in depth, so they cannot flicker against the road.
+- Placeholder boxes and ball trees now stand on the lots (houses at the 7 m setback, a boulevard tree per lot clear
+  of driveways and posts). They are replaced in stages (b) and (c).
+- Bookmarks: 1's car moved to the new start curb, 3's car back behind the new stop line, 5's car and camera 1.85 m east
+  together. Cameras otherwise unchanged.
+- Tests: 186 (13 new in `tests/streetGeometry.test.ts`, 13 in `tests/world.test.ts`, 5 in
+  `tests/streetRules.test.ts`: pull over at the curb passes; stopping in the driving lane gets "too far from the
+  curb"; hugging the curb gets a curb strike; the parking lane does not). Recorded drive numbers moved slightly
+  (careful seed 2 waits longer at the stop sign; rolling seed 3 now also cuts off the pedestrian).
+
+### Numbers (High, bookmarks 1 to 5)
+| Bookmark | Draw calls before | after | Triangles before | after |
+| --- | --- | --- | --- | --- |
+| 1 driver's seat | 281 | 282 | 496,211 | 617,369 |
+| 2 chase | 248 | 246 | 310,992 | 387,132 |
+| 3 corner | 266 | 262 | 310,568 | 386,704 |
+| 4 school zone | 211 | 210 | 309,936 | 385,464 |
+| 5 pull-over | 213 | 205 | 310,604 | 386,300 |
+The street adds about 76,000 triangles and one draw call (the decals); everything else merges into the three
+existing surface materials. Bookmark 1 is still 18 under the budget of 300; houses, trees and furniture must be
+instanced from the start.
+
+### My critique
+- **Reads as a wide prairie residential street** in the overhead and chase shots: curbs, gutters, boulevards,
+  sidewalks round the corners, driveways across the sidewalk, a back lane.
+- **Wear is subtle to invisible at a distance.** Tracks and oil stripe show only up close; the asphalt still looks
+  newer than most Saskatoon streets. The sliders are there; the texture itself is the clean scan.
+- **Paint is legible but thin far away**; the dashes nearly vanish past about 60 m from the driver's seat.
+- **Corners are fully paved** where the two crosswalk ramps meet on each arc, a bigger concrete pad than most real
+  corners.
+- **Tar snakes are single dark lines**; up close they look drawn, not poured.
+- **The curb is a sharp box** (no rounded top edge); at grazing light it looks clean-cut.
+- **Ground beyond 160 m** is still the flat grass sheet, and the roads stop at the edge.
+- Houses and trees are still boxes and balls: stages (b) and (c).
+
+### What to judge
+1. Road width and parking lanes when driving; the curb as you pull out and pull over.
+2. Distant road markings from the driver's seat: legible? Any flicker?
+3. Whether you want the wear stronger (F1, "Lighting, shadows and effects", the wear and marking sliders).
+4. Corner pads and ramps.
 
 ## R5 The street: decisions (2026-12-03)
 Plan approved by the user with my proposed defaults:
@@ -670,7 +733,8 @@ calls blank. Headless e2e readings are software rendering and mean nothing (5 to
 None open. See `docs/BLOCKERS.md`.
 
 ## What the user needs to do
-0. Wait for R5 stage (a) screenshots. Meanwhile, watch distant road markings for flicker from the driver's seat.
+0. **Judge R5 stage (a)** ("What to judge" in its section): drive it, pull out and pull over at the new curb, watch
+   distant markings for flicker. Then the go-ahead for stage (b), houses.
 1. Drive R2's car on each preset: steering wheel ratio, cabin brightness, lamps (H for headlights), mirror aim and any
    mirror judder on Medium and Low. Paste "Copy values" if you change any slider.
 2. Run `npm run dev`, press F1. Report the GPU line, and the fps and draw calls while driving on High.

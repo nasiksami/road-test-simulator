@@ -1,9 +1,9 @@
 /* World data shared by the simulation, the rules and the renderer.
    Units: metres and radians. x = east, z = south, heading 0 = north, positive = clockwise.
 
-   M0 limitation: this describes the single four-way layout from the Phase 0 prototype
-   (a north-south road with a stop sign, crossing an east-west through road at the origin).
-   A general road graph replaces it in M3/M5. */
+   Limitation: this describes one four-way layout (a north-south road with a stop sign, crossing an east-west
+   through road at the origin). The cross-section, the lots and everything along the streets are data; the
+   four-way shape itself is assumed. A general road graph replaces it with the Saskatoon slice. */
 
 export type SignKind = 'stop' | 'max50' | 'school';
 
@@ -24,16 +24,77 @@ export interface RouteSection {
   minZ: number | null;
 }
 
+/** An axis-aligned rectangle on the ground, x0 < x1 and z0 < z1. */
+export interface Rect {
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+}
+
+/** Which way a lot's front faces: "west" means the lot is east of the north-south road. */
+export type Facing = 'north' | 'south' | 'east' | 'west';
+export type LotKind = 'bungalow' | 'bilevel' | 'twoStorey' | 'school';
+/** front: attached garage facing the street. drive: a driveway to a garage or parking pad beside the house.
+    lane: garage on the back lane, no front driveway. none: no garage. */
+export type GarageKind = 'front' | 'drive' | 'lane' | 'none';
+
+export interface Lot extends Rect {
+  id: string;
+  faces: Facing;
+  kind: LotKind;
+  garage: GarageKind;
+  /** For the renderer's per-lot variety (colours, materials). */
+  seed: number;
+  /** Where the driveway meets the street: a range of z (lots facing east or west) or x (facing north or south). */
+  driveway: { from: number; to: number } | null;
+}
+
+export type CentreLine = 'none' | 'dashedYellow' | 'solidYellow';
+
+export interface RoadCrossSection {
+  /** Centre line to the curb face. One driving lane and a parking lane each way. */
+  halfWidth: number;
+  /** Lane centre offset from the centre line. */
+  laneOffset: number;
+  /** Length of each road leg from the intersection centre. */
+  legLength: number;
+  /** Radius of the curb around each corner of the intersection. */
+  cornerRadius: number;
+  centreLine: CentreLine;
+  /** height: curb top above the road. top: width of the curb top. gutter: concrete strip on the road side of the
+      curb face. drop: curb height where it is lowered for a driveway, lane or crosswalk. */
+  curb: { height: number; top: number; gutter: number; drop: number };
+  /** Grass between the curb and the sidewalk. */
+  boulevard: number;
+  sidewalk: number;
+  /** Height of boulevard and yard grass above the road. */
+  grassHeight: number;
+}
+
+export interface LotPlan {
+  seed: number;
+  frontages: number[];
+  depth: number;
+  /** Front of the house from the property line. */
+  setback: number;
+  backLanes: Array<'east' | 'west'>;
+  backLaneWidth: number;
+  schoolSide: 'east' | 'west';
+  driveway: {
+    single: number;
+    double: number;
+    edgeMargin: number;
+    cornerClear: number;
+    pullOverClear: number;
+    startClear: number;
+    signClear: number;
+  };
+}
+
 export interface World {
   id: string;
-  road: {
-    /** Half the road width: one lane each way. */
-    halfWidth: number;
-    /** Lane centre offset from the centre line. */
-    laneOffset: number;
-    /** Length of each road leg from the intersection centre. */
-    legLength: number;
-  };
+  road: RoadCrossSection;
   /** z of the northbound stop line. */
   stopLineZ: number;
   crosswalk: { nearZ: number; farZ: number };
@@ -44,4 +105,11 @@ export interface World {
   vehicle: { length: number; width: number };
   signs: WorldSign[];
   routeSections: RouteSection[];
+  /** How `npm run world` lays out the lots. The renderer reads `setback` and `depth`. */
+  lotPlan: LotPlan;
+  lots: Lot[];
+  /** Back lanes behind the lots. */
+  lanes: Rect[];
+  /** The rest of each block: back yards of the next streets. */
+  fills: Rect[];
 }

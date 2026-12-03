@@ -11,6 +11,8 @@ import { Mirrors, type MirrorName } from './mirrors';
 import { PostFx } from './postfx';
 import { CameraRig, type CameraMode, type Head } from './rig';
 import { buildScenery } from './scenery';
+import { updateDecals } from './street';
+import { curbClearance } from '../world/curbs';
 import { Shadows } from './shadows';
 import { Surfaces } from './surfaces';
 
@@ -129,11 +131,13 @@ export class View {
     let source: THREE.Mesh | undefined;
     model.traverse((o) => { if (o instanceof THREE.Mesh) source ??= o; });
     if (!source) throw new Error('The cone model has no mesh');
-    const x = this.world.road.halfWidth + 0.35;
+    // On the boulevard grass, just behind the curb.
+    const x = this.world.road.halfWidth + this.world.road.curb.top + 0.45;
     const spots = [this.world.pullOver.nearZ, this.world.pullOver.farZ];
     const cones = new THREE.InstancedMesh(source.geometry, source.material, spots.length);
     const place = new THREE.Matrix4();
-    spots.forEach((z, i) => cones.setMatrixAt(i, place.makeTranslation(x, 0.14, z).multiply(source!.matrixWorld)));
+    const y = this.world.road.grassHeight;
+    spots.forEach((z, i) => cones.setMatrixAt(i, place.makeTranslation(x, y, z).multiply(source!.matrixWorld)));
     this.shadows.register(cones);
     this.scene.add(cones);
   }
@@ -236,7 +240,9 @@ export class View {
     this.pedestrian.visible = ped !== null;
     if (ped) {
       const bob = ped.moving ? Math.abs(Math.sin(sim.t * 9)) * 0.05 : 0;
-      this.pedestrian.position.set(ped.x, bob, ped.z);
+      // Standing on the corner (past the curb) the pedestrian is up at sidewalk height.
+      const ground = curbClearance(this.world, ped.x, ped.z) < 0 ? this.world.road.curb.height : 0;
+      this.pedestrian.position.set(ped.x, ground + bob, ped.z);
     }
 
     if (options.fixed) {
@@ -263,6 +269,7 @@ export class View {
     this.environment.update(this.render, this.focus.set(c.x, 0, c.z), this.camera.position, this.shadows.active);
     this.shadows.update(this.render, this.environment.sunDirection, this.environment.sun.color);
     this.surfaces.update(this.render);
+    updateDecals(this.render);
 
     this.renderer.info.reset();
     // Mirrors first, so their pictures are on the glass in this frame. They reuse last frame's shadow maps.
