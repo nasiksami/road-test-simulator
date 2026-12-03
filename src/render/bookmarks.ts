@@ -4,6 +4,8 @@
 
    Do not move a bookmark casually: before/after comparisons across milestones depend on them. */
 
+import type { CameraMode } from './rig';
+
 export type Vec3 = readonly [x: number, y: number, z: number];
 
 export interface Bookmark {
@@ -13,8 +15,8 @@ export interface Bookmark {
   title: string;
   /** Where the player's car sits (metres, heading in radians: 0 = north). */
   car: { x: number; z: number; h: number };
-  /** 'cockpit' and 'chase' use the game's own cameras; otherwise a fixed camera. */
-  camera: 'cockpit' | 'chase' | { position: Vec3; lookAt: Vec3; fov: number };
+  /** A game camera by name, or a fixed camera. */
+  camera: CameraMode | { position: Vec3; lookAt: Vec3; fov: number };
   /** Sim ticks to run with the car held at the start, so traffic is in a known place. */
   preRollTicks: number;
   /** Sim ticks to run after the car is placed, e.g. to let the pedestrian step out. */
@@ -38,7 +40,7 @@ export const BOOKMARKS: readonly Bookmark[] = [
     name: '2-chase-stop-sign',
     title: 'Chase view approaching the stop sign',
     car: { x: 1.75, z: 30, h: 0 },
-    camera: 'chase',
+    camera: 'chaseFar',
     preRollTicks: 900,
     settleTicks: 200,
   },

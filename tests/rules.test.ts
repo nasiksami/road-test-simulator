@@ -12,8 +12,8 @@ const newSim = (seed = 1) => {
   selectDrive(s);
   return s;
 };
-/** A left shoulder check: the head turned 75° left, as the Q key does. */
-const LEFT = (-75 * Math.PI) / 180;
+/** A left shoulder check: the head turned 105° left, as the Q key does. */
+const LEFT = (-105 * Math.PI) / 180;
 const input = (over: Partial<Input>): Input => ({ throttle: 0, brake: 0, steer: 0, headYaw: 0, headPitch: 0, ...over });
 
 describe('Saskatchewan rule pack', () => {

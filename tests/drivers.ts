@@ -10,8 +10,8 @@ import { phase0World } from '../src/world';
 export type DriverMode = 'careful' | 'rolling' | 'flatOut';
 
 const MAX_TICKS = 60 * 400;
-/** How far the careful driver turns their head for a shoulder check: 75°, as the Q and E keys do. */
-const SHOULDER_TURN = (75 * Math.PI) / 180;
+/** How far the careful driver turns their head for a shoulder check: 105°, as the Q and E keys do. */
+const SHOULDER_TURN = (105 * Math.PI) / 180;
 const clampSteer = (v: number): number => Math.max(-1, Math.min(1, v));
 
 /** Records every input so a drive can be replayed. */

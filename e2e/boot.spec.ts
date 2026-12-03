@@ -97,8 +97,8 @@ test('boots, drives a scripted route start, and shows the score sheet', async ({
   await expect(page.locator('#kmh')).not.toHaveText('0');
   await shot(page, '03-cockpit-driving');
 
-  // Chase camera, coasting toward the stop sign.
-  await page.keyboard.press('KeyV');
+  // Far chase camera (key 5), coasting toward the stop sign.
+  await page.keyboard.press('Digit5');
   await simWait(page, 2.5);
   await shot(page, '04-chase-camera');
 

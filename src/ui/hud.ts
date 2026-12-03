@@ -19,6 +19,7 @@ const HINT_TEXT: Record<HintId, string> = {
 
 const OVER_LIMIT_KMH = 3;     // the speed readout turns red above limit + this
 const TOAST_MS = 4200;
+const VIEW_TAG_MS = 1500;
 const MIRROR_TEXT: Record<MirrorId, string> = { rear: 'Checking rear-view mirror', left: 'Checking left mirror', right: 'Checking right mirror' };
 
 export class Hud {
@@ -35,6 +36,8 @@ export class Hud {
   private readonly lookTag = byId('lookTag');
   private readonly toasts = byId('toasts');
   private readonly checks = [...byId('checks').querySelectorAll<HTMLElement>('[data-check]')];
+  private readonly viewTag = byId('viewTag');
+  private viewTimer = 0;
   private seenEvents = 0;
 
   show(passMax: number): void {
@@ -42,6 +45,14 @@ export class Hud {
     this.toasts.textContent = '';
     this.seenEvents = 0;
     this.root.hidden = false;
+  }
+
+  /** Name the camera for a moment after it changes. */
+  showView(name: string): void {
+    this.viewTag.textContent = name;
+    this.viewTag.hidden = false;
+    window.clearTimeout(this.viewTimer);
+    this.viewTimer = window.setTimeout(() => { this.viewTag.hidden = true; }, VIEW_TAG_MS);
   }
 
   hide(): void {

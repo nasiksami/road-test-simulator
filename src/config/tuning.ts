@@ -114,7 +114,8 @@ export const TUNING_SPEC = {
     mouseLookUpDeg: p(30, 10, 60, 1, '°', 'Mouse look: furthest look up'),
     headRecentreDelayS: p(0.6, 0.1, 3, 0.05, 's', 'Mouse look: recentre after this long without movement'),
     headRecentreRate: p(6, 1, 20, 0.5, '1/s', 'Mouse look: how quickly it recentres'),
-    headKeyDeg: p(75, 70, 120, 1, '°', 'Head-turn keys (Q, E): how far the head turns'),
+    // 105°: far enough, with the driver's lean, to see out of the rear quarter window into the blind spot.
+    headKeyDeg: p(105, 70, 150, 1, '°', 'Head-turn keys (Q, E): how far the head turns'),
     lookBackDeg: p(160, 120, 175, 1, '°', 'Look-back key (B): head turn over the right shoulder'),
     headTurnRateDeg: p(400, 100, 1000, 10, '°/s', 'Keys and gamepad: head turn speed'),
     padLookXAxis: p(2, -1, 9, 1, '', 'Gamepad: head-turn axis, sideways (-1 = off)'),
@@ -140,15 +141,47 @@ export const TUNING_SPEC = {
   },
   camera: {
     // --- cameras (R3). Looks only: no camera value changes the sim or the score.
-    chaseBack: p(8.5, 3, 20, 0.1, 'm', 'Chase: distance behind the car'),
-    chaseUp: p(3.8, 1, 10, 0.1, 'm', 'Chase: height'),
-    chasePitchDeg: p(-11.5, -45, 10, 0.5, '°', 'Chase: tilt (negative = down)'),
-    chaseFov: p(68, 40, 95, 1, '°', 'Chase: field of view'),
-    // A head turn (Q, E, look-back) swings the chase camera round the car to that side, looking back along the flank:
-    // the blind spot the check is for. 1.8 x the 75° key turn = 135°, from behind the car to its front quarter.
-    chaseLookSwing: p(1.8, 0, 3, 0.05, '×', 'Chase: camera swing per degree of head turn'),
-    chaseLookReach: p(8, 0, 20, 0.5, 'm', 'Chase: how far behind the car it looks when swung round'),
+    // Driver's seat: leaning to look round the pillar. From a head turn of leanStartDeg the eye moves forward and toward
+    // the side being checked, eased, reaching the full lean at leanFullDeg.
+    leanStartDeg: p(45, 0, 120, 1, '°', "Driver's seat: lean starts at this head turn"),
+    leanFullDeg: p(105, 30, 170, 1, '°', "Driver's seat: full lean at this head turn"),
+    leanForward: p(0.12, 0, 0.4, 0.01, 'm', "Driver's seat: lean forward at full turn"),
+    leanSide: p(0.1, 0, 0.3, 0.01, 'm', "Driver's seat: lean toward the checked side at full turn"),
+    // The door trim is a hand's width from a leaning head: a near clip of 0.2 m (the outside views) would cut it away.
+    cockpitNear: p(0.05, 0.01, 0.2, 0.01, 'm', "Driver's seat: nearest distance drawn"),
+    // Bonnet and bumper views: a head turn turns the camera by the same angle. Past 90° the player's car is hidden,
+    // so a look back from the bonnet sees the road, not the windscreen from outside.
+    bonnetForward: p(1.3, -1, 2.2, 0.05, 'm', 'Bonnet: ahead of the car middle'),
+    bonnetUp: p(1.05, 0.7, 1.6, 0.01, 'm', 'Bonnet: height'),
+    bonnetPitchDeg: p(-3, -20, 10, 0.5, '°', 'Bonnet: tilt'),
+    bonnetFov: p(65, 40, 95, 1, '°', 'Bonnet: field of view'),
+    bumperForward: p(2.3, 1.5, 3, 0.05, 'm', 'Bumper: ahead of the car middle'),
+    bumperUp: p(0.55, 0.2, 1, 0.01, 'm', 'Bumper: height'),
+    bumperPitchDeg: p(-1, -20, 10, 0.5, '°', 'Bumper: tilt'),
+    bumperFov: p(70, 40, 95, 1, '°', 'Bumper: field of view'),
+    // Chase views follow the car's heading on a critically damped spring (higher = stiffer) and pull back with speed.
+    nearBack: p(5.5, 3, 15, 0.1, 'm', 'Near chase: distance behind'),
+    nearUp: p(2, 0.8, 6, 0.1, 'm', 'Near chase: height'),
+    nearFov: p(60, 40, 95, 1, '°', 'Near chase: field of view'),
+    nearSpring: p(6, 1, 20, 0.5, 'rad/s', 'Near chase: spring stiffness'),
+    farBack: p(9, 4, 25, 0.1, 'm', 'Far chase: distance behind'),
+    farUp: p(3.6, 1, 10, 0.1, 'm', 'Far chase: height'),
+    farFov: p(55, 40, 95, 1, '°', 'Far chase: field of view'),
+    farSpring: p(4, 1, 20, 0.5, 'rad/s', 'Far chase: spring stiffness'),
+    chasePullPerKmh: p(0.02, 0, 0.1, 0.005, 'm per km/h', 'Chase: pull back with speed'),
+    chasePullMax: p(1.5, 0, 5, 0.1, 'm', 'Chase: most pull-back'),
+    chaseFovGain: p(6, 0, 20, 0.5, '°', 'Chase: extra field of view at full pull-back'),
+    chaseCarBelowDeg: p(9, 0, 25, 0.5, '°', 'Chase: car sits this far below the middle of the picture'),
+    // A head turn (Q, E, look-back) swings the chase camera round the car the other way, so it looks across the car
+    // toward the side being checked, with the car still in the lower middle of the picture: 1.3 x 105° = about 137°.
+    chaseLookSwing: p(1.3, 0, 2, 0.05, '×', 'Chase: camera swing per degree of head turn'),
     chaseSwingEase: p(8, 1, 30, 0.5, '1/s', 'Chase: how quickly the swing follows the head'),
+    // Top-down: straight down, the car pointing up the picture. The mouse wheel zooms between the limits.
+    topHeight: p(30, 10, 80, 1, 'm', 'Top-down: starting height'),
+    topMinHeight: p(15, 5, 40, 1, 'm', 'Top-down: lowest zoom'),
+    topMaxHeight: p(60, 30, 150, 1, 'm', 'Top-down: highest zoom'),
+    topFov: p(50, 30, 90, 1, '°', 'Top-down: field of view'),
+    topLookShift: p(0.35, 0, 0.8, 0.05, '× height', 'Top-down: a head turn shifts the view that way by'),
   },
   render: {
     // --- lighting (R1). The sky image lights the scene; the sun adds direct light from the same direction.

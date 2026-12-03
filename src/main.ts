@@ -2,7 +2,7 @@ import './ui/styles.css';
 import { CUSTOM, HIGH, applyPreset, matchingPreset, parsePreset, type PresetIndex } from './config/quality';
 import { BOOKMARK_SEED, findBookmark, type Bookmark } from './render/bookmarks';
 import type { Tuning } from './config/tuning';
-import { CAMERA_MODES, type CameraMode } from './render/rig';
+import { CAMERA_MODES, CAMERA_NAMES, type CameraMode } from './render/rig';
 import { View, type ViewOptions } from './render/view';
 import { saskatchewan } from './rules/packs/saskatchewan';
 import { FIXED_DT, MS_TO_KMH, NO_INPUT, createSim, endSim, setSignal, startSim, step, toggleGear, toggleLowBeam, type SimState } from './sim';
@@ -38,6 +38,36 @@ function pickSeed(): number {
   const fromUrl = Number(new URLSearchParams(window.location.search).get('seed'));
   if (Number.isInteger(fromUrl) && fromUrl > 0) return fromUrl;
   return (Date.now() % 100000) + 1;
+}
+
+/** Numbers from a comma-separated URL value, or undefined unless there are exactly `count` finite ones. */
+function numbers(value: string | null, count: number): number[] | undefined {
+  const list = value?.split(',').map(Number);
+  return list?.length === count && list.every(Number.isFinite) ? list : undefined;
+}
+
+/** Extras for looking closely at a bookmark (screenshots only; the game never uses them):
+    &view=bonnet picks a game camera, &head=-105 turns the driver's head (degrees, positive right),
+    &player=x,z,headingDeg moves the player's car, &prop=x,z,headingDeg[;x,z,headingDeg] parks traffic cars. */
+interface ShotExtras {
+  view?: CameraMode;
+  headDeg: number;
+  player?: { x: number; z: number; h: number };
+  props: { x: number; z: number; h: number }[];
+}
+function shotExtrasFromUrl(): ShotExtras {
+  const params = new URLSearchParams(window.location.search);
+  const view = params.get('view') as CameraMode | null;
+  const place = (v: string | null) => {
+    const n = numbers(v, 3);
+    return n ? { x: n[0]!, z: n[1]!, h: (n[2]! * Math.PI) / 180 } : undefined;
+  };
+  return {
+    view: view && CAMERA_MODES.includes(view) ? view : undefined,
+    headDeg: Number(params.get('head')) || 0,
+    player: place(params.get('player')),
+    props: (params.get('prop') ?? '').split(';').map(place).filter((p) => p !== undefined),
+  };
 }
 
 /** `?shot=3` shows a screenshot bookmark: a frozen, repeatable scene with no menu or HUD. */
@@ -126,6 +156,10 @@ async function boot(): Promise<void> {
 
   let sim = createSim({ seed: 1, world, rules, tuning });
   let camera: CameraMode = 'cockpit';
+  const setCamera = (mode: CameraMode): void => {
+    camera = mode;
+    hud.showView(CAMERA_NAMES[mode]);
+  };
   const hud = new Hud();
   const touchUI = window.matchMedia('(pointer: coarse)').matches;
   const touchPad = byId('touch');
@@ -167,7 +201,8 @@ async function boot(): Promise<void> {
       else if (action === 'signalRight') setSignal(sim, 1);
       else if (action === 'toggleGear') toggleGear(sim);
       else if (action === 'toggleLowBeam') toggleLowBeam(sim);
-      else if (action === 'toggleCamera') camera = CAMERA_MODES[(CAMERA_MODES.indexOf(camera) + 1) % CAMERA_MODES.length] ?? 'cockpit';
+      else if (action === 'toggleCamera') setCamera(CAMERA_MODES[(CAMERA_MODES.indexOf(camera) + 1) % CAMERA_MODES.length] ?? 'cockpit');
+      else if (action.startsWith('view')) setCamera(CAMERA_MODES[Number(action.slice(4)) - 1] ?? camera);
       else if (action === 'toggleDebug') panel.toggle();
       else if (action === 'restart' && sim.phase !== 'ready') begin();
     },
@@ -201,6 +236,13 @@ async function boot(): Promise<void> {
     finish();
   });
 
+  // The mouse wheel zooms the top-down view.
+  canvas.addEventListener('wheel', (e) => {
+    if (camera !== 'topDown' || sim.phase !== 'driving') return;
+    e.preventDefault();
+    view.zoom(Math.sign(e.deltaY));
+  }, { passive: false });
+
   const resize = (): void => view.resize(stage.clientWidth || 800, stage.clientHeight || 500);
   window.addEventListener('resize', resize);
   new ResizeObserver(resize).observe(stage);
@@ -219,15 +261,18 @@ async function boot(): Promise<void> {
   /** Build a bookmark's frozen scene and keep drawing it. Sets data-shot="ready" on <body> once drawn. */
   function showBookmark(b: Bookmark): void {
     byId('startCard').hidden = true;
-    const hold = { ...NO_INPUT, brake: 1 };
+    const extras = shotExtrasFromUrl();
+    const hold = { ...NO_INPUT, brake: 1, headYaw: (extras.headDeg * Math.PI) / 180 };
     sim = createSim({ seed: BOOKMARK_SEED, world, rules, tuning });
     startSim(sim);
     for (let i = 0; i < b.preRollTicks; i++) step(sim, hold, FIXED_DT);
-    Object.assign(sim.car, { x: b.car.x, z: b.car.z, h: b.car.h, v: 0, vy: 0, r: 0 });
+    const at = extras.player ?? b.car;
+    Object.assign(sim.car, { x: at.x, z: at.z, h: at.h, v: 0, vy: 0, r: 0 });
+    for (const prop of extras.props) view.addProp(prop.x, prop.z, prop.h);
     for (let i = 0; i < b.settleTicks; i++) step(sim, hold, FIXED_DT);
 
-    const options: ViewOptions = typeof b.camera === 'string'
-      ? { camera: b.camera }
+    const options: ViewOptions = extras.view ? { camera: extras.view }
+      : typeof b.camera === 'string' ? { camera: b.camera }
       : { camera: 'cockpit', fixed: b.camera };
     let frames = 0;
     let previous = performance.now();
@@ -249,6 +294,7 @@ async function boot(): Promise<void> {
     const dt = Math.min(0.1, frameMs / 1000);
     last = now;
     if (sim.phase === 'driving') {
+      input.updateHead(dt);
       acc += dt;
       let n = 0;
       while (acc >= FIXED_DT && n < MAX_STEPS_PER_FRAME) {
@@ -261,7 +307,7 @@ async function boot(): Promise<void> {
       if (sim.phase !== 'driving') finish();
     }
     hud.update(sim);
-    view.draw(sim, { camera }, dt);
+    view.draw(sim, { camera, head: input.headNow }, dt);
     qualityControl.frame(frameMs);
     panel.frame(now, frameMs, sim, input.telemetry, view.stats());
     requestAnimationFrame(frame);

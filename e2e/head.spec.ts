@@ -60,8 +60,8 @@ test('head turns: shoulder checks, mirror checks, chase swing', async ({ page })
   await shot(page, 'cockpit-b-look-back');
   await page.keyboard.up('KeyB');
 
-  // Chase view: E swings the camera to the right; the check still counts.
-  await page.keyboard.press('KeyV');
+  // Near chase view (key 4): E swings the camera round the car; the check still counts.
+  await page.keyboard.press('Digit4');
   await simWait(page, 0.3);
   await shot(page, 'chase-ahead');
   await page.keyboard.down('KeyE');

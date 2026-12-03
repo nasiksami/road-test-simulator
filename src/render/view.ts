@@ -9,7 +9,7 @@ import { PlayerCar } from './car';
 import { Environment, HDRI_SIZES } from './environment';
 import { Mirrors, type MirrorName } from './mirrors';
 import { PostFx } from './postfx';
-import { CameraRig, type CameraMode } from './rig';
+import { CameraRig, type CameraMode, type Head } from './rig';
 import { buildScenery } from './scenery';
 import { Shadows } from './shadows';
 import { Surfaces } from './surfaces';
@@ -21,6 +21,8 @@ const DEFAULT_FOV = 68;
 export interface ViewOptions {
   /** Which game camera to draw from. */
   camera: CameraMode;
+  /** The driver's head as the controls have it this frame; the sim's 60 Hz sample is used if absent. */
+  head?: Head;
   /** A fixed camera that overrides both game cameras (screenshot bookmarks). */
   fixed?: { position: Vec3; lookAt: Vec3; fov: number };
 }
@@ -49,6 +51,7 @@ export class View {
   private readonly vehicle: VehicleTuning;
   private readonly quality: QualityTuning;
   private readonly rig = new CameraRig();
+  private playerVisible = true;
   /** Extra head turn (rad) in the driver's seat, for screenshots of the mirrors. The game leaves it at 0. */
   get peekYaw(): number { return this.rig.peekYaw; }
   set peekYaw(value: number) { this.rig.peekYaw = value; }
@@ -150,7 +153,21 @@ export class View {
 
   /** Show or hide the player's car. For measuring what the car costs to draw; the game never hides it. */
   showPlayer(visible: boolean): void {
-    this.player.group.visible = visible;
+    this.playerVisible = visible;
+  }
+
+  /** Mouse-wheel zoom for the top-down view. Positive steps zoom out. */
+  zoom(steps: number): void {
+    this.rig.zoom(steps, this.tuning.camera);
+  }
+
+  /** A static traffic car, for screenshots only (e.g. a car parked in the blind spot). */
+  addProp(x: number, z: number, heading: number): void {
+    const mesh = makeCar(AI_COLORS[1 % AI_COLORS.length] ?? AI_COLORS[0]!, this.world);
+    mesh.position.set(x, 0, z);
+    mesh.rotation.y = -heading;
+    this.shadows.register(mesh);
+    this.scene.add(mesh);
   }
 
   resize(width: number, height: number): void {
@@ -199,7 +216,8 @@ export class View {
     const c = sim.car;
     this.player.group.position.set(c.x, 0, c.z);
     this.player.group.rotation.y = -c.h;
-    const pose = this.rig.update(options.camera, sim, this.tuning, dt);
+    const pose = this.rig.update(options.camera, sim, this.tuning, dt, options.head);
+    this.player.group.visible = this.playerVisible && !(pose.hideCar && options.fixed === undefined);
     const inside = pose.inside && options.fixed === undefined;
     this.player.update(sim, dt, this.car, this.vehicle.redlineRpm, inside, this.quality.headlightBeams === 1);
 
@@ -214,11 +232,11 @@ export class View {
 
     if (options.fixed) {
       const { position, lookAt, fov } = options.fixed;
-      this.setFov(fov);
+      this.setFov(fov, 0.2);
       this.camera.position.set(...position);
       this.camera.lookAt(...lookAt);
     } else {
-      this.setFov(pose.fov);
+      this.setFov(pose.fov, pose.near);
       this.camera.position.set(pose.x, pose.y, pose.z);
       this.camera.rotation.set(pose.pitch, pose.yaw, 0);
     }
@@ -237,9 +255,10 @@ export class View {
     this.post.render(this.render);
   }
 
-  private setFov(fov: number): void {
-    if (this.camera.fov === fov) return;
+  private setFov(fov: number, near: number): void {
+    if (this.camera.fov === fov && this.camera.near === near) return;
     this.camera.fov = fov;
+    this.camera.near = near;
     this.camera.updateProjectionMatrix();
   }
 

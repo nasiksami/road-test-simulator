@@ -116,18 +116,18 @@ describe('HeadControl (keys, look-back, mouse, gamepad)', () => {
     for (let i = 0; i < ticks(seconds); i++) h.update(keys, stick, t, TICK);
   };
 
-  it('Q turns the head 75° left within 0.25 s; releasing it comes back to straight ahead', () => {
+  it('Q turns the head 105° left within 0.3 s; releasing it comes back to straight ahead', () => {
     const h = new HeadControl();
-    run(h, { ...none, left: true }, 0.25);
-    expect(h.yaw / DEG).toBeCloseTo(-75, 6);
-    run(h, none, 0.25);
+    run(h, { ...none, left: true }, 0.3);
+    expect(h.yaw / DEG).toBeCloseTo(-105, 6);
+    run(h, none, 0.3);
     expect(h.yaw).toBe(0);
   });
 
-  it('E turns the head 75° right', () => {
+  it('E turns the head 105° right', () => {
     const h = new HeadControl();
     run(h, { ...none, right: true }, 0.5);
-    expect(h.yaw / DEG).toBeCloseTo(75, 6);
+    expect(h.yaw / DEG).toBeCloseTo(105, 6);
   });
 
   it('look-back turns the head 160° over the right shoulder', () => {

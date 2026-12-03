@@ -5,7 +5,8 @@ import { HeadControl, KeyboardEasing, MouseSteer, pedalFromAxis, shapeStick, str
 /* Reads the keyboard, touch buttons, mouse and gamepad (or wheel) and produces one Input per sim tick.
    Shaping lives in inputMapping.ts; this file only talks to the browser. */
 
-export type Action = 'signalLeft' | 'signalRight' | 'toggleLowBeam' | 'toggleGear' | 'toggleCamera' | 'restart' | 'toggleDebug';
+export type Action = 'signalLeft' | 'signalRight' | 'toggleLowBeam' | 'toggleGear' | 'toggleCamera' | 'restart' | 'toggleDebug'
+  | 'view1' | 'view2' | 'view3' | 'view4' | 'view5' | 'view6';
 
 const HELD = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyB', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
 const ACTIONS: Record<string, Action> = {
@@ -14,6 +15,12 @@ const ACTIONS: Record<string, Action> = {
   KeyX: 'toggleGear',
   KeyH: 'toggleLowBeam',
   KeyV: 'toggleCamera',
+  Digit1: 'view1',
+  Digit2: 'view2',
+  Digit3: 'view3',
+  Digit4: 'view4',
+  Digit5: 'view5',
+  Digit6: 'view6',
   KeyR: 'restart',
   F1: 'toggleDebug',
 };
@@ -56,6 +63,9 @@ export class InputReader {
   private readonly keyboard = new KeyboardEasing();
   private readonly mouse = new MouseSteer();
   private readonly head = new HeadControl();
+  /** The gamepad's head controls as last read (each sim tick). */
+  private padLook = { x: 0, y: 0 };
+  private padLookBack = false;
   private padButtons: boolean[] = [];
   readonly telemetry: InputTelemetry = { keyboardSteer: 0, padSteer: 0, mouseSteer: 0, gamepad: 'none', headYawDeg: 0, headPitchDeg: 0 };
 
@@ -77,6 +87,18 @@ export class InputReader {
     this.bindMouse(options.canvas);
   }
 
+  /** Move the driver's head for this rendered frame. Called every frame, so the camera turns smoothly on any monitor;
+      each sim tick then samples the head as it stands (read()). `dt` is the frame time. */
+  updateHead(dt: number): void {
+    const k = this.keys;
+    this.head.update({ left: k.has('KeyQ'), right: k.has('KeyE'), back: k.has('KeyB') || this.padLookBack }, this.padLook, this.options.tuning, dt);
+  }
+
+  /** The head as it stands now, for the camera (radians, positive right and up). */
+  get headNow(): { yaw: number; pitch: number } {
+    return { yaw: this.head.yaw, pitch: this.head.pitch };
+  }
+
   /** The controls for the next sim tick. `kmh` is the car's speed, `dt` the tick length. */
   read(kmh: number, dt: number): Input {
     const t = this.options.tuning;
@@ -92,7 +114,8 @@ export class InputReader {
     const pad = this.readGamepad(t);
     if (t.mouseMode === MOUSE_STEER) this.mouse.update(t, dt);
     else this.mouse.reset();
-    this.head.update({ left: k.has('KeyQ'), right: k.has('KeyE'), back: k.has('KeyB') || pad.lookBack }, pad.look, t, dt);
+    this.padLook = pad.look;
+    this.padLookBack = pad.lookBack;
 
     this.telemetry.keyboardSteer = this.keyboard.steer;
     this.telemetry.padSteer = pad.steer;
@@ -124,6 +147,8 @@ export class InputReader {
     this.keyboard.reset();
     this.mouse.reset();
     this.head.reset();
+    this.padLook = { x: 0, y: 0 };
+    this.padLookBack = false;
   }
 
   private fire(code: string): void {

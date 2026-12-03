@@ -56,6 +56,7 @@ button:focus-visible, #view:focus-visible { outline: 3px solid var(--paint); out
 #checks span { padding: 3px 9px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; background: rgba(20, 20, 20, 0.45); color: rgba(255, 255, 255, 0.55); border: 1px solid rgba(255, 255, 255, 0.15); white-space: nowrap; }
 #checks span.done { background: #2f9e5b; color: #fff; border-color: #2f9e5b; }
 #checks span.now { background: var(--paint); color: #1b1b1b; border-color: var(--paint); }
+#viewTag { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--line); font-weight: 800; padding: 5px 14px; border-radius: 999px; font-size: 0.85rem; }
 #lookTag { position: absolute; bottom: 104px; left: 50%; transform: translateX(-50%); background: var(--paint); color: #1b1b1b; font-weight: 800; padding: 4px 12px; border-radius: 999px; font-size: 0.85rem; }
 
 /* ---- touch controls */
