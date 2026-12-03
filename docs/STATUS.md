@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-02 (R2 stage (d), mirrors, built. Waiting for the user's verdict; that would finish R2.)
+Last updated: 2026-12-02 (R2 complete and merged into master. R3 Views: plan proposed on branch `r3-views`, waiting for the user's OK.)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -11,15 +11,15 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | M0 Scaffold | Vite, TypeScript, Vitest, Playwright, rule logic, score sheet | Done. Confirmed by the user, merged. |
 | M1 stage A | Dynamic vehicle model, eased keyboard / mouse / gamepad input, F1 tuning panel | Built and merged. **No playtest notes received yet.** |
 | R1 Rendering foundation | PBR pipeline, HDRI sky, cascaded shadows, post-processing, quality presets, asset pipeline, five camera bookmarks | Done. Accepted by the user and merged. **Frame rate on the reference machine still not reported.** |
-| R2 The car | Real car model, wheels, interior, lights, three mirrors | **In progress.** Branch `r2-car`. The user chose the Generic Sedan (scaled to 0.9); the Kiri '86 is kept for traffic in R6. Stages (a) exterior, (b) interior and (c) lamps accepted. **Stage (d) mirrors built, waiting for the user's verdict.** |
-| R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | Not started |
+| R2 The car | Real car model, wheels, interior, lights, three mirrors | Done. All four stages accepted by the user, merged into master. Generic Sedan (scaled to 0.9) as the player's car; the Kiri '86 is kept for traffic in R6. **Frame rate on the reference machine still not reported.** |
+| R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | **Planning.** Branch `r3-views`. Plan proposed, waiting for the user's OK before any code. |
 | R4 Sound | Engine loops by rpm and load, tyres, wind, indicator, horn, ambience | Not started |
 | R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | Not started |
 | R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | Not started |
 | R7 Atmosphere | Time of day, night, rain, snow, grip by conditions | Not started |
 | Later | Rules and score sheet v2 with replay, Saskatoon slice from OpenStreetMap, parking | Not started |
 
-R2 is built in four stages with a stop after each.
+R2 was built in four stages with a stop after each; all four were accepted.
 
 ## R1: what was built
 - **Stage 1, bookmarks.** Five fixed camera bookmarks in `src/render/bookmarks.ts` (`?shot=1` to `?shot=5`).
@@ -87,7 +87,7 @@ Still short of the quality bar in `docs/SPEC.md`, plainly:
 - I cannot see temporal problems in still pictures: shadow shimmer while driving, cascade seams, texture crawl.
   The user has to look for those.
 
-## R2 stage (d): mirrors (2026-12-02, waiting for the user's verdict)
+## R2 stage (d): mirrors (2026-12-02, accepted)
 Shots: `docs/shots/r2d/`: five bookmarks (before = stage (c)); `extra-*-mirror.png`, close-ups from the driver's
 seat; `extra-picture-*.png`, each mirror's own picture read back from its texture (not flipped).
 
@@ -488,17 +488,19 @@ calls blank. Headless e2e readings are software rendering and mean nothing (5 to
 None open. See `docs/BLOCKERS.md`.
 
 ## What the user needs to do
-0. **Judge the sedan's stage (a)**: drive it in the chase view (V) and from the seat. Wheels, steering, body lean,
-   paint (new metallic slider), the windscreen glare, the mirror housing position. Paste "Copy values" if you change any.
-1. Run `npm run dev`, press F1. Report the GPU line, and the fps and draw calls while driving on High.
-2. Press **Benchmark** (car stopped, window at the size you play at) and paste the three lines it prints.
-3. Judge R1 against the list in the session summary: brightness and contrast now that shadows and textures are in,
+0. **OK the R3 plan** (camera list, keys, how the head checks are detected), given in the session reply.
+1. Drive R2's car on each preset: steering wheel ratio, cabin brightness, lamps (H for headlights), mirror aim and any
+   mirror judder on Medium and Low. Paste "Copy values" if you change any slider.
+2. Run `npm run dev`, press F1. Report the GPU line, and the fps and draw calls while driving on High.
+3. Press **Benchmark** (car stopped, window at the size you play at) and paste the three lines it prints.
+4. Judge R1 against the list in the session summary: brightness and contrast now that shadows and textures are in,
    shadow quality while moving, texture look and tiling, the Park start. Paste "Copy values" if you move any slider.
-4. Still useful: M1 stage A driving-feel notes, especially keyboard steering.
+5. Still useful: M1 stage A driving-feel notes, especially keyboard steering.
 
 ## Open inputs needed from the user
-- Verdict on the sedan's stage (a), then the go-ahead for stage (b) (interior).
-- Frame rates on the reference machine (F1 panel and Benchmark), now with the real car.
+- OK on the R3 plan.
+- Frame rates on the reference machine (F1 panel and Benchmark), now with the real car, lamps and mirrors; and
+  with each mirror switched off.
 - M1 stage A playtest notes and tuning values.
 - A real SGI Class 5 score sheet (error categories, point values, automatic fails).
 - Which Saskatoon area to model.
