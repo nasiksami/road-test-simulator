@@ -266,6 +266,16 @@ export const TUNING_SPEC = {
     parkedLodFar: p(60, 20, 200, 5, 'm', 'Parked cars: middle detail out to, then the far version'),
     parkedPaintRoughness: p(0.32, 0.05, 1, 0.01, '', 'Parked cars: paint roughness'),
     parkedGlassReflection: p(0.55, 0, 1, 0.05, '', 'Parked cars: how much sky the glass reflects'),
+    // --- moving traffic (R6 stage (b)); paint and glass share the parked cars' settings
+    trafficLodNear: p(25, 5, 80, 1, 'm', 'Traffic: full detail (separate wheels) out to'),
+    trafficLodFar: p(70, 20, 200, 5, 'm', 'Traffic: middle detail out to, then the far version (wheels baked in)'),
+    trafficHeadGlow: p(0.6, 0, 4, 0.05, '', 'Traffic: daytime running lamp glow'),
+    trafficLampGlow: p(1.4, 0, 8, 0.1, '', 'Traffic: brake, indicator and reverse lamp glow'),
+    trafficTailGlow: p(0.5, 0, 4, 0.05, '', 'Traffic: tail lamp glow with the lights on'),
+    trafficPitch: p(0.006, 0, 0.03, 0.001, 'rad per m/s²', 'Traffic: body pitch under braking and acceleration'),
+    trafficRoll: p(0.008, 0, 0.03, 0.001, 'rad per m/s²', 'Traffic: body roll in turns'),
+    trafficTiltEase: p(6, 1, 20, 0.5, '1/s', 'Traffic: how fast the body settles into its lean'),
+    trafficMaxTilt: p(0.05, 0, 0.12, 0.005, 'rad', 'Traffic: most the body leans'),
     furnitureRange: p(170, 60, 400, 10, 'm', 'Street furniture drawn out to (lights, poles, fences, carts...)'),
     // --- shadows (R1). Distances are from the camera. Which cascades exist depends on the quality setting.
     shadowDistance: p(140, 40, 300, 5, 'm', 'Shadow distance (cascades)'),

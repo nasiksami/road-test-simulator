@@ -448,6 +448,74 @@ export const PARKED_PACK = {
   },
 };
 
+/** Traffic cars (R6 stage (b)): scripts/lib/traffic.mjs builds models/traffic.glb with the wheels cut out (two
+    detail levels per side; the body's far level keeps them baked in) and each lamp as its own surface class.
+    rules: [pattern on "node name|material name", class or 'drop', optional fixed colour (sRGB hex)]; first match wins.
+    Classes: paint, glass, trim, metal, lens; lamps head, blinker, brake (tail and brake), brakeInd (tail, brake and
+    the indicator, for red rear signals), reverse; lampGlass (a cover: takes the nearest lamp's class); and
+    'wheel:<class>' for wheel parts. headOuterIndicator: cut front indicators from a head lamp's outer ends (|x| m). */
+export const TRAFFIC_PACK = {
+  output: 'models/traffic.glb',
+  levels: [{ ratio: 0.6, error: 0.002 }, { ratio: 0.16, error: 0.01 }, { ratio: 0.03, error: 0.1, sloppy: true }],
+  wheelLevels: [{ ratio: 0.4, error: 0.01 }, { ratio: 0.15, error: 0.3, sloppy: true }],
+  cars: {
+    kiri86: {
+      source: 'models/kiri_86/scene.gltf',
+      front: '+x',
+      rules: [
+        // The badge sheet imitates real makers' logos and the plates carry US state names: neither is shipped.
+        [/Body_Badges|Numberplates/, 'drop'],
+        [/_Interior_|Steering_Wheel/, 'drop'],
+        [/_Wheel_(FL|FR|RL|RR)_/, 'wheel:trim'],
+        [/Headlights_Glass|Taillights_Glass/, 'lampGlass'],
+        [/(Windshield|Rear_window|Body_Glass|Glass_Driver|Glass_Passenger)/, 'glass', '#1a1f25'],
+        [/_Headlights_UCB/, 'head'],
+        [/_Blinkers_/, 'blinker'],
+        [/_Reverse_/, 'reverse'],
+        [/_Brakelights/, 'brake'],
+        [/Bodymat/, 'paint'],
+        [/UCB_BOTTOM_GT/, 'trim'],
+      ],
+    },
+    kiri94: {
+      source: 'models/kiri_94_-_low_poly_model/scene.gltf',
+      front: '+x',
+      rules: [
+        [/Body_Badges|Numberplates/, 'drop'],
+        [/_INTERIOR_|Steering_Wheel/, 'drop'],
+        [/_WheelStock_/, 'wheel:trim'],
+        [/Headlights_Glass|Taillights_Glass/, 'lampGlass'],
+        [/(_GLASS_|Glass_Rear|Windshield|Glass_Driver|Glass_Passenger)/, 'glass', '#1a1f25'],
+        [/_Headlights_UCB/, 'head'],
+        [/_Blinkers_/, 'blinker'],
+        [/_Reverse_/, 'reverse'],
+        [/_Brakelights_/, 'brake'],
+        [/bodymat/, 'paint'],
+        [/UCB_BOTTOM/, 'trim'],
+      ],
+    },
+    wagon: {
+      source: 'models/generic_usaeu_station_wagon/scene.gltf',
+      front: '-z',
+      headOuterIndicator: 0.6,
+      // The node names are not readable text, so the parts go by material. All four wheels are one node, the only
+      // one named with 14 unreadable characters and ".001"; its rims share the body's material and are made silver.
+      rules: [
+        [/^�{14}\.001_[^|]*\|\.002$/, 'wheel:metal', '#b7b8b5'],
+        [/^�{14}\.001_/, 'wheel:trim'],
+        [/\|\.002$/, 'paint'],
+        // Red rear lenses: tail, brake and (as on many North American cars) the rear indicators.
+        [/\|\.003$/, 'brakeInd', '#8e0f0b'],
+        [/\|\.00[47]$/, 'glass', '#1a1f25'],
+        [/\|material$/, 'trim'],
+        [/\|Material$/, 'head', '#d9d8d0'],
+        [/\|material_0$/, 'drop'],
+        [/\|\.00[16]$/, 'trim'],
+      ],
+    },
+  },
+};
+
 /** First-load size limits from CLAUDE.md, in megabytes. The build fails if a preset goes over. */
 export const BUDGET_MB = { low: 25, medium: 60, high: 60 };
 

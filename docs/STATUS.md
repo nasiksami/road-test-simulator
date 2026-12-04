@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-04 (R6 stage (a0) accepted. Stage (a) built: house distance limits (High back at R5's triangle count), mailboxes on the new blocks, and the lane graph with its F1 overlay. Waiting for the user's look, and the live-site benchmark before stage (b).)
+Last updated: 2026-12-04 (R6 stage (a) accepted. Low made smooth on the AMD chip (gauge fix, leaf pre-pass), the GPU shown in the menu and F1, Low and Medium made the targets. Stage (b) built: the traffic car models. Waiting for the user's look and the F1 benchmark on the reference machine.)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -15,13 +15,148 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | Done. All three stages accepted, merged into master. Smaller HUD in the bonnet view too (the user's last fix). **Frame rate on the reference machine still not reported.** |
 | R4 Sound | Engine loops by rpm and load, tyres, wind, indicator, horn, ambience | Not started |
 | R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | Done. Declared complete by the user, merged into master and deployed. Stage (e) part one (Copy results, Low preset) shipped; **the benchmark was never pasted**, so detail distances and budgets were not tuned. |
-| R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | **Stage (a) built** (lane graph; (a0) accepted), waiting for the user's look. Branch `r6-life`. Plan approved: `docs/R6-PLAN.md`. |
+| R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | (a0) and (a) accepted. **Stage (b) built** (traffic car models), waiting for the user's look. Branch `r6-life`. Plan approved: `docs/R6-PLAN.md`. |
 | R7 Atmosphere | Time of day, night, rain, snow, grip by conditions | Not started |
 | Later | Rules and score sheet v2 with replay, Saskatoon slice from OpenStreetMap, parking | Not started |
 
 R2 was built in four stages with a stop after each; all four were accepted.
 
-## R6 stage (a): lane graph, with the pre-(a) fixes (2026-12-04, built; waiting for the user's look)
+## R6 stage (b): traffic car models (2026-12-04, built; waiting for the user's look)
+The box cars are gone. Moving traffic is drawn with real models: the Kiri '86, the Kiri '94 and the station wagon.
+
+### What was built
+- **`models/traffic.glb`** (0.42 MB), built by `scripts/lib/traffic.mjs` (`npm run assets`):
+  - the three cars, same parts dropped as the parked cars (badges, plates, interiors, textures);
+  - the four wheels cut out and stored once per side, centred on the axle, at two detail levels;
+  - three body levels; the far one keeps the wheels baked in;
+  - every lamp its own surface class: head, indicators left and right, tail and brake left and right, reverse. The wagon's red rear lenses are brake light and indicator in one (North American style). The wagon's clear front lenses have their outer ends made indicators.
+  - each car's size and four wheel centres go into the manifest; `tests/trafficModels.test.ts` checks them against the world file.
+- **`src/render/traffic.ts`**: one BatchedMesh for all traffic, a pool of 32 cars, each car 5 instances (body and four wheels). One draw call per pass however many cars there are.
+  - Detail by distance: full detail with separate wheels to `trafficLodNear` (25 m), middle detail to `trafficLodFar` (70 m), then the far body with its wheels baked in. Both are scaled by the preset's detail distance.
+  - Wheels spin by distance travelled over their radius, and the front pair steers.
+  - The body pitches under braking and acceleration, and rolls in turns. It eases in and is capped at 0.05 rad.
+  - Lamps: the brake, indicator, reverse and lights bits ride in the instance colour's alpha. Indicators blink at 1.5 Hz, each car at its own phase. Daytime running lamps glow faintly all the time.
+  - Paint from `trafficPlan.colours` (8 colours) by the sim's hue. Model by id, in turn, so any three cars in a row are all different.
+- **`src/render/trafficPose.ts`** (pure, `tests/trafficPose.test.ts`, 7 tests): wheel spin, pitch and roll, lamp bits, blink timing. Tests that should fail are there too: wrong roll sign, a heading wrapping through ±π, a jolt on the first frame.
+- **Tunables (F1, Lighting...):** `trafficLodNear`, `trafficLodFar`, `trafficHeadGlow` 0.6, `trafficLampGlow` 1.4, `trafficTailGlow` 0.5, `trafficPitch` 0.006 and `trafficRoll` 0.008 rad per m/s², `trafficTiltEase` 6 /s, `trafficMaxTilt` 0.05 rad.
+- **World file:** `trafficPlan.cars` (the three models and sizes) and `trafficPlan.colours`.
+- **Screenshot props** (`&prop=`) are now traffic models.
+
+### Found and fixed on the way (parked cars too)
+- **See-through cars.** The wagon's source body has open gaps:
+  - round the grille;
+  - at the lower corners of both bumpers;
+  - above a rear wheel arch.
+  - Through them you saw the far wheel (it looked like a stray fifth wheel behind the bumper) or the house behind. The parked wagons have had this since R5.
+  - Fix: both car materials are drawn two-sided, with the inside dark and dull, so a gap reads as the inside of a car. Glass and lamp lenses seen from behind are still not drawn, because some lamp covers face inward and would black out the lamp. See `docs/shots/r6b/traffic-wagon-rear-see-through-before/after.png`.
+- **Inside-out triangles.** Some source parts (lamp lenses, a rear bumper) were wound against their own normals. The build now turns each such triangle round, for parked and traffic cars alike. The parked wagon's middle level went from 3,022 to 3,527 triangles.
+
+### Not as planned
+- **The peg pedestrian stays.** The plan says to delete it with the box cars. But the scored pedestrian at the PRAIRIE crosswalk needs something to see until real people arrive in (c3) and (d). Deleting it now would leave an invisible pedestrian you can be marked for.
+- **No new per-car lamp texture.** Lamp bits ride in the alpha of the instance colour texture the BatchedMesh already has. Same result, one texture fewer.
+- **Pitch and roll come from the renderer**, from frame-to-frame speed and heading. The Phase 0 cross traffic has no acceleration in the sim. Stage (c) can feed the sim's own numbers through the same `PoseInput`.
+- **No pickup yet.** It needs a download with a login (below).
+
+### Pickup truck: please download
+- **Doutrive '78 – Low poly model** by Daniel Zhabotinsky (the Kiri cars' author, so it goes through the same pipeline):
+  - https://sketchfab.com/3d-models/doutrive-78-low-poly-model-30700a84311c4bea9ef722f0773ce92a
+  - CC Attribution (CC BY 4.0), downloadable, about 24.6k triangles, a light pickup with no maker named.
+- **Steps:**
+  1. Click "Download 3D Model" and pick **glTF** (the converted zip, original textures).
+  2. Unzip it so the file sits at `assets-src/models/doutrive_78/scene.gltf`.
+  3. I check the `license.txt` inside the download, add the rules, rebuild and add the credit line.
+- **Other options looked at:**
+  - Kenney Car Kit (CC0): stylised, background only.
+  - A "Blue pickup": NonCommercial, so excluded.
+  - A Chevrolet C10: branded, so excluded.
+
+### Numbers (High, headless software renderer, so counts only)
+| Bookmark | Draw calls before → after | Triangles before → after | Changed pixels (>24 levels) |
+| --- | --- | --- | --- |
+| 1 Driver's seat | 182 → 182 | 2.467 M → 2.472 M | 0.04% (noise) |
+| 2 Chase at the stop sign | 164 → **143** | 1.804 M → 1.829 M | 0.21% (parked wagon's underside) |
+| 3 Raised corner | 179 → **132** | 1.533 M → 1.654 M | 2.2% (the two crossing cars) |
+| 4 School zone | 133 → 133 | 1.387 M → 1.391 M | 0.04% (noise) |
+| 5 Pull-over | 129 → 129 | 1.255 M → 1.255 M | 0.03% (noise) |
+
+**AMD Low, real GPU, vsync, same scripted drive as the performance section:** 82–84 fps while driving, 95th-percentile frame 13.5 ms, under 1% of frames over 16.7 ms. That is the same as after the performance work (79–81 fps): the traffic and the two-sided car materials cost nothing measurable there.
+
+Each box car was several meshes, each drawn again in every shadow cascade. Now all traffic is one mesh. A near car is about 10k triangles per pass (body plus four wheels), and a far one about 0.6k.
+
+### Tests
+- `npm run check`: 330 tests pass.
+- e2e: the five bookmark shots pass. views and street pass.
+- **boot, head and pause fail, and failed before R6 too.** I ran boot at the stage (a) commit and at the end of R5: same failure.
+  - Headless Chromium here draws in software. Loading takes about 8.5 s against the test's 5 s wait, and the sim then runs far below real time, so the 60 s waits for sim time run out.
+  - It is the test machine, not the game: the same build loads in 2.7 s in a plain headless script, and the real GPU runs at 80+ fps.
+  - Fixing the specs (longer waits, or stepping the sim directly) is a separate job. I have not changed them.
+
+### My critique (`docs/shots/r6b/`)
+- **Bookmark 3:** the two box cars are a silver Kiri '94 (westbound, north lane) and a green Kiri '86 (eastbound, south lane). They sit right in their lanes, with shadows. They read as cars, not placeholders. Other bookmarks: unchanged, except the parked wagon's underside in bookmark 2.
+- **`traffic-three-models.png`:** all three models side by side, with DRLs on.
+- **`traffic-lamps-brake-right-reverse.png`:** taken with a temporary hack that lit every prop's lamps (since removed). The Kiri '86 shows red brake lights both sides, amber right indicator and white reverse. At the first strength (2.5) the tone mapping turned the red orange, so the default is now pure red at 1.4.
+- **Falls short:**
+  - The Kiri '86 has a black rectangle on its front bumper where the plate was removed.
+  - The wagon's grille is now a flat black hole: better than see-through, still not a grille.
+  - From very low behind a wagon, the underside is a flat black slab.
+  - Only 3 models. Two of them are 1980s Japanese sedans, so the street looks a bit retro until the pickup and something newer come in.
+  - Lamps are flat emissive, with no lens flare. Bloom (High only) gives a little glow.
+  - I could not watch wheels spin or bodies lean in a still. The pose maths is tested; please watch it while driving.
+
+### What to judge
+1. `docs/shots/r6b/3-intersection-corner-before/after.png` and the `traffic-*.png` close-ups. Do the cars look right? Are the lamp colours right?
+2. Drive to PRAIRIE and watch the cross traffic. Do the wheels turn the right way? Are the brake lights clearly visible when a car slows? Is the body dip too much, too little or right? (`trafficPitch` / `trafficRoll` in F1.)
+3. Download the pickup (above) if you want it in the mix.
+
+## Performance: Low smooth on the AMD chip (2026-12-04, before stage (b); measured on the reference machine)
+The user asked for Low and Medium to be benchmarked on this laptop and Low made smooth on the AMD chip, with fps before and after.
+
+**Method:**
+- Chrome (headed, real GPU) driven by Playwright, pinned to one GPU with `--use-adapter-luid`.
+- Screen: 1920×1080 at 125%, 144 Hz, plugged in, vsync on.
+- A scripted drive away from the start curb, with GPU time per frame from `EXT_disjoint_timer_query_webgl2`.
+
+| While driving | Before | After |
+| --- | --- | --- |
+| **AMD Radeon (built-in), Low: fps** | 60–62 | **79–81** |
+| AMD Low: frames over 16.7 ms | 28% | about 1% |
+| AMD Low: 95th-percentile frame | 28 ms | 13.9 ms |
+| AMD Low: GPU per frame, mean / 90th / 99th percentile | 14.8 / 19.8 / 22.3 ms | 10.8 / 11.6 / 16.9 ms |
+| **RTX 3050 Ti, Medium: fps** | 97–98 | **about 115** |
+| RTX Medium: frames over 16.7 ms | 10–12% | under 1% |
+| RTX Medium: GPU per frame, mean / 90th percentile | 10.0 / 16.4 ms | 8.8 / 9.7 ms |
+
+**What caused the lag:**
+- The gauge cluster re-uploaded its whole canvas texture, with mipmaps, every time a needle moved. That was nearly every frame while driving, and once a second as the temperature warmed: about 6.5 ms of GPU on the AMD chip each time.
+- Now the needles, hubs and indicator arrows are drawn in the shader. The canvas is redrawn only when the gear, lamps, temperature segment or redline change.
+- A depth pre-pass for leaves (each pixel lit once) saved about 1.9 ms more.
+- Stage (a0) itself did not change Low's frame time; a build from before (a0) measured the same.
+- Medium or High on the AMD chip cost 53–58 ms and 81–86 ms of GPU per frame. That is the lag you feel if one of those presets was saved while Chrome was on the AMD chip.
+
+**Further savings on Low, not applied (each is a visible trade, your call):**
+- shadows off: −2.2 ms;
+- render scale 0.85: about −2.1 ms;
+- detail distance 0.45: −0.7 ms;
+- clear coat off: −0.25 ms.
+
+**Also done:**
+- The menu, the pause menu, F1 and the benchmark report show the GPU Chrome is drawing on, labelled integrated or discrete. Integrated starts on Low and discrete on Medium.
+- The chrome://gpu warning about dynamic indexing came from the house shader. Fixed: 6 warnings → 0.
+- CLAUDE.md and the spec now say Low (AMD) and Medium (RTX) are the 60 fps targets; High is optional.
+- The bookmark shots before and after this work differ by under 0.04% of pixels (noise): the changes are invisible.
+
+**To make Chrome use the RTX:** Windows Settings › System › Display › Graphics › Google Chrome › Options › High performance. Then restart Chrome. The menu line should say "(discrete)".
+
+**Please check on the reference machine:**
+- Run the F1 benchmark on Low (AMD) and Medium (RTX), and paste the report.
+- Drive a minute and watch the needles: do they look and move right?
+- Is there a one-off hitch at the first drive start? I measured one ~100 ms frame there, the same before and after.
+
+## R6 stage (a): lane graph, with the pre-(a) fixes (2026-12-04, accepted by the user)
+Follow-ups from the user's acceptance:
+- People's paths in the overlay are now 0.35 m ribbons (`docs/shots/r6a/lanes-*-ribbons.png`). Done.
+- Move the corner waiting spots to the curb ramps: to do in stage (c3).
+
 Stage (a0) was accepted by the user. Before stage (a) the user asked for distance limits, mailboxes and three notes; all are done, and the lane graph is built.
 
 ### Before stage (a)

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { SHADOW_MAP_SIZES, type CarTuning, type QualityTuning, type RenderTuning, type Tuning, type VehicleTuning } from '../config/tuning';
 import type { SimState } from '../sim/types';
 import type { Grid } from '../world/types';
-import { AI_COLORS, makeCar, makePedestrian } from './actors';
+import { makePedestrian } from './actors';
 import { Assets, Progress } from './assets';
 import type { Vec3 } from './bookmarks';
 import { PlayerCar } from './car';
@@ -12,6 +12,8 @@ import { Trees } from './trees';
 import { Furniture } from './furniture';
 import { LaneOverlay } from './laneOverlay';
 import { Parked } from './parked';
+import { Traffic, type TrafficCar } from './traffic';
+import { phase0Input } from './trafficPose';
 import { Signs } from './signs';
 import { Mirrors, type MirrorName } from './mirrors';
 import { PostFx } from './postfx';
@@ -59,7 +61,8 @@ export class View {
   /** Texture size the car model was last asked for, or -1 before the first load. */
   private carSize = -1;
   private readonly pedestrian = makePedestrian();
-  private readonly aiMeshes = new Map<number, THREE.Group>();
+  private readonly traffic: Traffic;
+  private readonly trafficCars: TrafficCar[] = [];
   private readonly render: RenderTuning;
   private readonly car: CarTuning;
   private readonly vehicle: VehicleTuning;
@@ -109,12 +112,13 @@ export class View {
     this.signs = new Signs(world);
     this.furniture = new Furniture(world);
     this.parked = new Parked(world);
+    this.traffic = new Traffic(world);
     this.lanes = new LaneOverlay(world);
     this.shadows = new Shadows(this.renderer, this.scene, this.camera);
     this.post = new PostFx(this.renderer, this.scene, this.camera, this.environment.overlay);
     this.mirrors = new Mirrors(this.renderer, this.scene);
 
-    this.scene.add(buildScenery(world), this.houses.group, this.trees.group, this.signs.group, this.furniture.group, this.parked.group, this.lanes.group);
+    this.scene.add(buildScenery(world), this.houses.group, this.trees.group, this.signs.group, this.furniture.group, this.parked.group, this.traffic.group, this.lanes.group);
     this.scene.add(this.player.group, this.pedestrian);
     this.shadows.register(this.scene);
     this.applyQuality();
@@ -137,6 +141,7 @@ export class View {
       this.addCones(progress.item(this.assets.modelBytes('cone'))),
       this.signs.load(this.assets, this.textureSize, progress.item(this.assets.signBytes(this.textureSize))),
       this.parked.load(this.assets, progress.item(this.assets.modelBytes('parked'))),
+      this.traffic.load(this.assets, progress.item(this.assets.modelBytes('traffic'))),
       this.loadCar(this.textureSize, progress.item(this.assets.modelBytes('car', carSize))),
       this.houses.load(this.assets, this.textureSize, progress.item(this.assets.modelBytes('houses') + this.assets.houseTextureBytes(this.textureSize))).then(() =>
         // Trees are planted round the houses, so they wait for the house layout.
@@ -146,6 +151,7 @@ export class View {
     this.shadows.register(this.trees.group);
     this.shadows.register(this.signs.group);
     this.shadows.register(this.parked.group);
+    this.shadows.register(this.traffic.group);
     onProgress(1);
   }
 
@@ -221,11 +227,7 @@ export class View {
 
   /** A static traffic car, for screenshots only (e.g. a car parked in the blind spot). */
   addProp(x: number, z: number, heading: number): void {
-    const mesh = makeCar(AI_COLORS[1 % AI_COLORS.length] ?? AI_COLORS[0]!, this.world);
-    mesh.position.set(x, 0, z);
-    mesh.rotation.y = -heading;
-    this.shadows.register(mesh);
-    this.scene.add(mesh);
+    this.traffic.addProp(x, z, heading);
   }
 
   resize(width: number, height: number): void {
@@ -240,8 +242,7 @@ export class View {
   /** Clear per-test visuals when a new test starts: camera easing and traffic meshes. */
   reset(): void {
     this.rig.reset();
-    for (const mesh of this.aiMeshes.values()) this.scene.remove(mesh);
-    this.aiMeshes.clear();
+    this.traffic.reset();
   }
 
   /** Bring shadows, effects, resolution and sky size in line with the quality settings.
@@ -283,7 +284,6 @@ export class View {
     const inside = pose.inside && options.fixed === undefined;
     this.player.update(sim, dt, this.car, this.vehicle.redlineRpm, inside, this.quality.headlightBeams === 1);
 
-    this.syncTraffic(sim);
 
     const ped = sim.ped;
     this.pedestrian.visible = ped !== null;
@@ -323,6 +323,7 @@ export class View {
     this.trees.update(this.render, this.quality, this.camera, sim.t, this.environment.sunDirection, this.shadows.cascadeInfo());
     this.furniture.update(this.render, this.quality, this.camera);
     this.parked.update(this.render, this.quality, this.camera);
+    this.syncTraffic(sim, dt);
     updateDecals(this.render);
 
     this.renderer.info.reset();
@@ -353,25 +354,11 @@ export class View {
     this.camera.updateProjectionMatrix();
   }
 
-  private syncTraffic(sim: SimState): void {
-    const live = new Set<number>();
-    for (const o of sim.ai) {
-      let mesh = this.aiMeshes.get(o.id);
-      if (!mesh) {
-        mesh = makeCar(AI_COLORS[o.hue % AI_COLORS.length] ?? AI_COLORS[0]!, this.world);
-        mesh.rotation.y = (-o.dir * Math.PI) / 2;
-        this.shadows.register(mesh);
-        this.scene.add(mesh);
-        this.aiMeshes.set(o.id, mesh);
-      }
-      mesh.position.set(o.x, 0, o.z);
-      live.add(o.id);
-    }
-    for (const [id, mesh] of this.aiMeshes) {
-      if (!live.has(id)) {
-        this.scene.remove(mesh);
-        this.aiMeshes.delete(id);
-      }
-    }
+  /** The sim's cars as the traffic renderer wants them. Phase 0's PRAIRIE ST cross traffic until stage (c). */
+  private syncTraffic(sim: SimState, dt: number): void {
+    const cars = this.trafficCars;
+    cars.length = sim.ai.length;
+    sim.ai.forEach((o, i) => { cars[i] = { id: o.id, hue: o.hue, input: phase0Input(o) }; });
+    this.traffic.update(cars, sim.t, dt, this.render, this.quality, this.camera);
   }
 }

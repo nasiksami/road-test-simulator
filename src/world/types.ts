@@ -338,7 +338,8 @@ export interface Grid extends World {
     allows (m/s²). `backLaneSpeedKmh`, `stubSpeedKmh`: speeds in the back lanes, and in and out of driveways, lane
     mouths and parking spaces. `join`: how far along the street a turn out of a driveway or lane meets its lane (m).
     `driveDepth`: where a driveway's path starts, from the property line (m). `parkingJoin`: the same as `join` for a
-    parking space. */
+    parking space. `cars`: the moving-car models the renderer has (sizes measured by `npm run assets`; a test checks
+    they match models/traffic.glb). `colours`: their paint (sRGB hex). A car's model and colour follow from its id. */
 export interface TrafficPlan {
   curveLateralAccel: number;
   backLaneSpeedKmh: number;
@@ -346,6 +347,8 @@ export interface TrafficPlan {
   join: number;
   driveDepth: number;
   parkingJoin: number;
+  cars: Array<{ id: string; length: number; width: number }>;
+  colours: string[];
 }
 
 export interface TownFile extends Omit<World, 'stopLineZ' | 'crosswalk' | 'signs' | 'lots' | 'lanes' | 'fills' | 'streets' | 'parkingPlan' | 'furniturePlan'> {
