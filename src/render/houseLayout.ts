@@ -1,5 +1,6 @@
-import type { Lot, Rect, World } from '../world/types';
-import { propertyOffset } from '../world/curbs';
+import type { Grid, Lot, Rect, World } from '../world/types';
+import { keptLots } from '../world/grid';
+import { halfWidthOf, propertyOffset } from '../world/curbs';
 
 /* Where each house, garage and the school stand (R5 stage (b)). Pure: no Three.js, so it is unit-tested.
 
@@ -89,7 +90,8 @@ function rng(seed: number): () => number {
 
 /** The lot's frame: where its front line is, which way is in, and which way the model's +x runs along the frontage. */
 export function lotFrame(world: World, lot: Lot): { alongZ: boolean; inward: 1 | -1; front: number; a0: number; a1: number; xSign: 1 | -1; rotation: number } {
-  const P = world.road.halfWidth + propertyOffset(world);
+  // The front (property) line: beside the main street for lots facing east or west, else beside the cross street.
+  const P = halfWidthOf(world, lot.faces === 'west' || lot.faces === 'east' ? 'ns' : 'ew') + propertyOffset(world);
   switch (lot.faces) {
     // The street is to the west: the house faces -x, so its own +x (its right, seen from the street) runs to +z.
     case 'west': return { alongZ: true, inward: 1, front: P, a0: lot.z0, a1: lot.z1, xSign: 1, rotation: -Math.PI / 2 };
@@ -261,4 +263,26 @@ export function footprint(p: Placement, x0: number, x1: number, z0: number, z1: 
     }
   }
   return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+}
+
+/** The houses of the whole town. Each intersection's lots are laid out in its own frame (`locals`, for the tree
+    layout, which plants round them in the same frame); `layout` holds the ones on kept lots, in world coordinates. */
+export interface TownLayout {
+  layout: Layout;
+  locals: Map<string, Layout>;
+}
+
+export function townLayout(grid: Grid, models: HouseModelInfo[]): TownLayout {
+  const out: Layout = { houses: [], garages: [], school: null };
+  const locals = new Map<string, Layout>();
+  for (const g of grid.intersections) {
+    const local = layoutLots(g.local, models);
+    locals.set(g.id, local);
+    const kept = new Set(keptLots(grid, g).map((l) => l.id));
+    const move = <T extends Placement>(p: T): T => ({ ...p, z: p.z + g.z });
+    out.houses.push(...local.houses.filter((h) => kept.has(h.lotId)).map(move));
+    out.garages.push(...local.garages.filter((h) => kept.has(h.lotId)).map(move));
+    if (local.school && kept.has(local.school.lotId) && !out.school) out.school = move(local.school);
+  }
+  return { layout: out, locals };
 }

@@ -1,6 +1,6 @@
 import type { Tuning } from '../config/tuning';
 import type { RuleDef, RuleDetail, RuleId, RulePack } from '../rules/types';
-import type { World } from '../world/types';
+import type { Grid } from '../world/types';
 import type { ParkedCar } from '../world/parking';
 import type { Rng } from './rng';
 
@@ -114,7 +114,7 @@ export interface RuleBook {
 }
 
 export interface SimState {
-  readonly world: World;
+  readonly world: Grid;
   /** Cars parked at the curb (from the world's parking plan). Solid: driving into one is an automatic fail. */
   readonly parked: readonly ParkedCar[];
   readonly rules: RuleBook;

@@ -1,5 +1,7 @@
+import { crossRoadOf, halfWidthOf } from './curbs';
 import { curbOpenings, streetFurniture, type Road } from './furniture';
-import type { World } from './types';
+import { ownsSide, spanWithin, zRange } from './grid';
+import type { Grid, World } from './types';
 
 /* Cars parked at the curb (R5 stage (d)). Pure and deterministic from `parkingPlan`, so the simulation (which makes
    them solid) and the renderer (which draws them) agree on every car. Cars park facing the way traffic flows on their
@@ -29,7 +31,7 @@ function rng(seed: number): () => number {
 /** Stretches of curb (along the road) where nobody may park, on one side of one road. */
 export function noParkingStretches(world: World, road: Road, side: 1 | -1, hydrants: Array<{ x: number; z: number }>): Array<[number, number]> {
   const plan = world.parkingPlan, c = plan.clear;
-  const H = world.road.halfWidth;
+  const H = halfWidthOf(world, road);
   const out: Array<[number, number]> = [];
   for (const [a, b] of curbOpenings(world, road, side)) out.push([a - c.driveway, b + c.driveway]);
   for (const h of hydrants) {
@@ -41,11 +43,14 @@ export function noParkingStretches(world: World, road: Road, side: 1 | -1, hydra
   // The intersection: no parking near the crossings and the corner (see `clear`). Traffic keeps right, so on the
   // north-south road the east side flows north (toward -z) and on the east-west road the south side flows east.
   const flow = road === 'ns' ? -side : side;
-  const cornerEnd = H + world.road.cornerRadius;
+  // Along this road the corner ends at the other road's curb plus the radius; its crossing is where the other road's
+  // traffic crosses it.
+  const cornerEnd = halfWidthOf(world, road === 'ns' ? 'ew' : 'ns') + world.road.cornerRadius;
+  const crossingAt = road === 'ns' ? world.crosswalk.nearZ : (world.crosswalkEw?.near ?? world.crosswalk.nearZ);
   const marked = world.crosswalk.marked.includes(road);
   for (const end of [1, -1] as const) {
     const approach = end * flow < 0;
-    const fromCrossing = world.crosswalk.nearZ + (approach && marked ? c.crosswalkBefore : c.crosswalkAfter);
+    const fromCrossing = crossingAt + (approach && marked ? c.crosswalkBefore : c.crosswalkAfter);
     const reach = Math.max(fromCrossing, cornerEnd + c.corner);
     out.push(end > 0 ? [0, reach] : [-reach, 0]);
   }
@@ -61,10 +66,10 @@ export function noParkingStretches(world: World, road: Road, side: 1 | -1, hydra
 
 export function parkedCars(world: World): ParkedCar[] {
   const plan = world.parkingPlan;
-  const H = world.road.halfWidth;
   const { hydrants } = streetFurniture(world);
   const out: ParkedCar[] = [];
-  const roads: Road[] = ['ns', 'ew'];
+  // A cross street with no parking (a collector) gets none; the main street always has a parking lane.
+  const roads: Road[] = crossRoadOf(world).parking ? ['ns', 'ew'] : ['ns'];
   let stream = 0;
   for (const road of roads) {
     for (const side of [1, -1] as const) {
@@ -86,7 +91,7 @@ export function parkedCars(world: World): ParkedCar[] {
             continue;
           }
           const along = (a0 + a1) / 2;
-          const across = H - plan.curbGap - m.width / 2;
+          const across = halfWidthOf(world, road) - plan.curbGap - m.width / 2;
           if (r() < plan.chance) {
             const [x, z] = road === 'ns' ? [side * across, along] : [along, side * across];
             out.push({ x, z, heading, length: m.length, width: m.width, model, colour: Math.floor(r() * plan.colours.length) });
@@ -97,6 +102,19 @@ export function parkedCars(world: World): ParkedCar[] {
     }
   }
   return out;
+}
+
+/** Every parked car in the town, in world coordinates. Each intersection parks its own streets as if it stood alone;
+    a car is kept where its intersection owns the curb (the side seam), and wholly inside it, so cars from two
+    neighbourhoods never overlap at a seam. */
+export function townParkedCars(grid: Grid): ParkedCar[] {
+  return grid.intersections.flatMap((g) => parkedCars(g.local)
+    .map((car) => ({ ...car, z: car.z + g.z }))
+    .filter((car) => {
+      const alongMain = Math.abs(Math.sin(car.heading)) < 0.5;
+      if (!alongMain) return ownsSide(grid, g, car.x, car.z);
+      return spanWithin(zRange(grid, g, car.x >= 0 ? 'east' : 'west'), car.z - car.length / 2, car.z + car.length / 2);
+    }));
 }
 
 /** True if two rectangles (centre, heading as above, length along the heading, width across) overlap. */

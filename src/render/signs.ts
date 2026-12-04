@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { World, WorldSign } from '../world/types';
+import { signFacing } from '../world/sight';
+import type { Grid, World, WorldSign } from '../world/types';
 import type { Assets, Manifest } from './assets';
 
 /* Road signs (R5 stage (d)): every sign face, its grey back, its square galvanised post and the street name blades,
@@ -100,11 +101,12 @@ function faceAngle(sign: WorldSign, world: World): number {
       ? (sign.x < 0 ? Math.PI / 2 : -Math.PI / 2)
       : (sign.z < 0 ? 0 : Math.PI);
   }
-  return sign.faceSouth ? 0 : Math.PI;
+  // Rotating about y by a turns the face from +z (south) to (sin a, cos a).
+  return { south: 0, north: Math.PI, east: Math.PI / 2, west: -Math.PI / 2 }[signFacing(sign)];
 }
 
 /** The geometry of every sign in the world, merged. */
-export function signGeometry(world: World, cells: Cells): THREE.BufferGeometry {
+export function signGeometry(world: Grid, cells: Cells): THREE.BufferGeometry {
   const white = cells.white;
   if (!white) throw new Error('Sign atlas has no white cell');
   const cell = (key: string): Cell => {
@@ -116,8 +118,10 @@ export function signGeometry(world: World, cells: Cells): THREE.BufferGeometry {
   const back = linear(BACK_COLOUR), post = linear(POST_COLOUR);
   const parts: THREE.BufferGeometry[] = [];
   const m = new THREE.Matrix4(), turn = new THREE.Matrix4(), up = new THREE.Vector3(0, 1, 0);
-  for (const sign of world.signs) {
-    const base = new THREE.Matrix4().makeTranslation(sign.x, ground, sign.z).multiply(turn.makeRotationAxis(up, faceAngle(sign, world)));
+  // Each intersection's own signs, moved into place, with its own street's name on the blades.
+  const town = world.intersections.flatMap((g) => g.signs.map((s) => ({ sign: { ...s, z: s.z + g.z }, local: s, ew: g.street })));
+  for (const { sign, local, ew } of town) {
+    const base = new THREE.Matrix4().makeTranslation(sign.x, ground, sign.z).multiply(turn.makeRotationAxis(up, faceAngle(local, world)));
     const w = sign.width, h = sign.height;
     let bottom = SIGN_BOTTOM;
     const key = sign.kind === 'max50' ? 'max' : sign.kind === 'noParking' ? `noParking-${sign.arrow ?? 'both'}` : sign.kind;
@@ -134,7 +138,7 @@ export function signGeometry(world: World, cells: Cells): THREE.BufferGeometry {
       const blade = (name: string, y: number, angle: number): THREE.BufferGeometry => plate(
         outline('rect', BLADE.length, BLADE.height), BLADE.length, BLADE.height, cell(`blade:${name}`), white,
         new THREE.Matrix4().makeTranslation(sign.x, ground + y, sign.z).multiply(new THREE.Matrix4().makeRotationAxis(up, angle)), back, true);
-      parts.push(blade(world.streets.ns, b1, Math.PI / 2), blade(world.streets.ew, b2, 0));
+      parts.push(blade(world.streets.ns, b1, Math.PI / 2), blade(ew, b2, 0));
       top = b2 + BLADE.height;
     }
     const postTop = top + (sign.blades ? 0.02 : -0.05);
@@ -151,7 +155,7 @@ export class Signs {
   private readonly material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0 });
   private sizeIndex = -1;
 
-  constructor(private readonly world: World) {}
+  constructor(private readonly world: Grid) {}
 
   /** Build the signs from the atlas layout in the manifest and fetch the atlas for a texture size index. */
   async load(assets: Assets, sizeIndex: number, onProgress?: (fraction: number) => void): Promise<void> {

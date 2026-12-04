@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { SHADOW_MAP_SIZES, type CarTuning, type QualityTuning, type RenderTuning, type Tuning, type VehicleTuning } from '../config/tuning';
 import type { SimState } from '../sim/types';
-import type { World } from '../world/types';
+import type { Grid } from '../world/types';
 import { AI_COLORS, makeCar, makePedestrian } from './actors';
 import { Assets, Progress } from './assets';
 import type { Vec3 } from './bookmarks';
@@ -17,7 +17,7 @@ import { PostFx } from './postfx';
 import { CameraRig, type CameraMode, type Head } from './rig';
 import { buildScenery } from './scenery';
 import { setDecalQuality, updateDecals } from './street';
-import { curbClearance } from '../world/curbs';
+import { townCurbClearance } from '../world/grid';
 import { Shadows } from './shadows';
 import { Surfaces } from './surfaces';
 
@@ -77,7 +77,7 @@ export class View {
   private skySize = -1;
 
   /** Throws if WebGL cannot be started. */
-  constructor(canvas: HTMLCanvasElement, private readonly world: World, private readonly tuning: Tuning) {
+  constructor(canvas: HTMLCanvasElement, private readonly world: Grid, private readonly tuning: Tuning) {
     this.render = tuning.render;
     this.car = tuning.car;
     this.vehicle = tuning.vehicle;
@@ -137,7 +137,7 @@ export class View {
       this.loadCar(this.textureSize, progress.item(this.assets.modelBytes('car', carSize))),
       this.houses.load(this.assets, this.textureSize, progress.item(this.assets.modelBytes('houses') + this.assets.houseTextureBytes(this.textureSize))).then(() =>
         // Trees are planted round the houses, so they wait for the house layout.
-        this.trees.load(this.assets, this.textureSize, this.houses.layout!, this.houses.models, treeProgress)),
+        this.trees.load(this.assets, this.textureSize, this.houses.town!, this.houses.models, treeProgress)),
     ]);
     this.shadows.register(this.houses.group);
     this.shadows.register(this.trees.group);
@@ -287,7 +287,7 @@ export class View {
     if (ped) {
       const bob = ped.moving ? Math.abs(Math.sin(sim.t * 9)) * 0.05 : 0;
       // Standing on the corner (past the curb) the pedestrian is up at sidewalk height.
-      const ground = curbClearance(this.world, ped.x, ped.z) < 0 ? this.world.road.curb.height : 0;
+      const ground = townCurbClearance(this.world, ped.x, ped.z) < 0 ? this.world.road.curb.height : 0;
       this.pedestrian.position.set(ped.x, ground + bob, ped.z);
     }
 

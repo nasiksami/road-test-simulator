@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-04 (R5 declared complete by the user and merged into master; deployed to https://nasiksami.github.io/road-test-simulator/. R6 planned in docs/R6-PLAN.md, waiting for approval before any code. The R5 benchmark was never received.)
+Last updated: 2026-12-04 (R6 plan approved; stage (a0) built: three intersections along WILLOW AVE, with the road test unchanged. Waiting for the user's look and the live-site benchmark before stage (b).)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -15,11 +15,88 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | Done. All three stages accepted, merged into master. Smaller HUD in the bonnet view too (the user's last fix). **Frame rate on the reference machine still not reported.** |
 | R4 Sound | Engine loops by rpm and load, tyres, wind, indicator, horn, ambience | Not started |
 | R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | Done. Declared complete by the user, merged into master and deployed. Stage (e) part one (Copy results, Low preset) shipped; **the benchmark was never pasted**, so detail distances and budgets were not tuned. |
-| R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | **Planning.** Branch `r6-life`. Plan in `docs/R6-PLAN.md`, waiting for the user's approval. |
+| R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | **Stage (a0) built** (three intersections), waiting for the user's look. Branch `r6-life`. Plan approved: `docs/R6-PLAN.md`. |
 | R7 Atmosphere | Time of day, night, rain, snow, grip by conditions | Not started |
 | Later | Rules and score sheet v2 with replay, Saskatoon slice from OpenStreetMap, parking | Not started |
 
 R2 was built in four stages with a stop after each; all four were accepted.
+
+## R6 stage (a0): three intersections along WILLOW AVE (2026-12-04, built; waiting for the user's look)
+The town now has three intersections:
+
+- **PRAIRIE ST (z 0):** the road test, unchanged.
+- **ASPEN ST (z −220):** an all-way stop.
+- **HARVEST DR (z −440):** a collector, 14.6 m between curbs, two lanes each way, double yellow centre line, no parking, marked crosswalks on all four legs.
+  - It is an all-way stop until stage (e) brings the lights.
+  - Its north-east corner is held empty (grass and fill trees) for the stage (e) strip mall.
+
+### How it was built
+- Each intersection is laid out on its own, in its own frame, by the R5 code (`src/world/grid.ts`).
+- The results are joined at seams written by `npm run world` (`scripts/world-lots.mjs`):
+  - the road seam for road surface, paint, back lanes and fills;
+  - a side seam on each side of WILLOW for lots, curbs, boulevards, parked cars and posts, falling on a lot line.
+- The road test intersection is laid out from exactly the same inputs as before, and only things north of its seams (z −168 to −174) are dropped.
+- Where two neighbourhoods meet, a later piece that crowds an earlier one, or stands in another intersection's view of its signs, is dropped.
+- Cross streets can now have their own width (`crossRoad`), control (`control`), sign facing (`face`) and stop line on the cross street (`stopLineX`). Every generator reads each road's own width.
+- The sign atlas gained blades for ASPEN ST and HARVEST DR (+14 KB at 1024 px).
+- Kept lots:
+  - PRAIRIE: 122 of its 140;
+  - ASPEN: 97 of 116;
+  - HARVEST: 110 of 110.
+- Town totals: 119 parked cars, 61 street lights, 24 hydrants, 25 power poles.
+
+### The guard (the user's condition for this stage)
+- **Scripted drives:**
+  - `tests/worldGuard.test.ts` was recorded before any change. It covers 46 drives: careful, rolling and flat-out on seeds 1–12, plus careful with no head checks and four option variants.
+  - For each drive it records the outcome, points, every event and a hash of the car and traffic position on every tick.
+  - It passes unchanged: **every drive gives exactly the same events and points.**
+- **Layout south of the seams:** a one-off check compared the R5 generators (from git HEAD) with the new town everywhere south of z −160. Every triangle of asphalt, concrete and grass, every decal, light, hydrant, mailbox, cart, pole, fence, parked car, house, garage and tree was identical. With no clip, the road test intersection's own street, furniture, parking, houses and trees are byte for byte R5.
+- **Bookmark shots:** before/after pixel diffs.
+  - Run-to-run noise (the same build shot twice) is 0.3–0.6% of pixels differing by more than 8 levels, and 0.005% by more than 40.
+  - Bookmark 5 (looking south) is within the noise: unchanged.
+  - Bookmarks 1 to 4 differ only on the far horizon up WILLOW. Where the street used to end in sky, ASPEN's and HARVEST's trees and houses now show. One far house at the right edge of bookmark 3 is a different house.
+  - Nothing in the foreground moved.
+- `npm run check`: 299 tests pass. New: `tests/grid.test.ts`, 10 tests:
+  - lots never overlap across intersections;
+  - seams meet end to end;
+  - the curb is continuous at every seam;
+  - all-way stops have four stop signs and four stop lines;
+  - the collector has its width, lanes and no parking, and keeps the strip-mall corner empty;
+  - no parked cars overlap;
+  - every post is clear of every sign and sign line;
+  - trees are out of every intersection's corner triangles and sight lines.
+
+### Numbers (High, headless software renderer, so counts only)
+| Bookmark | Draw calls before → after | Triangles before → after |
+| --- | --- | --- |
+| 1 Driver's seat | 181 → 182 | 2.47 M → 3.67 M |
+| 2 Chase at the stop sign | 164 → 164 | 1.70 M → 2.76 M |
+| 3 Raised corner | 179 → 179 | 1.48 M → 2.25 M |
+| 4 School zone | 133 → 133 | 1.23 M → 2.33 M |
+| 5 Pull-over, looking south | 129 → 129 | 1.47 M → 1.62 M |
+
+- Draw calls do not grow: each kind of object is still one batch.
+- Triangles grow by between 10% and 89%, because two more neighbourhoods of houses and trees are drawn and cast shadows.
+- **This is the biggest risk from this stage.** The user's benchmark of the live site measures R5, without these triangles. Before stage (b) I should measure this build too, or cap house and tree detail by distance.
+
+### My critique (extra views in `docs/shots/r6a0/extra-*.png`)
+- ASPEN looks like a quiet residential all-way stop: four stop signs, four short stop bars, no painted crosswalks (as on PRAIRIE's main street).
+- HARVEST reads as a wider street: double yellow, dashed lane lines, zebra crosswalks on all four legs.
+  - It is still lined by the same bungalows as the residential streets.
+  - A real collector would have more setback, fewer driveways and the commercial corner. Only the corner is planned (stage (e)).
+- **The seam between PRAIRIE and ASPEN is invisible from above.** Curbs, sidewalks and boulevard trees run straight through.
+- **Falls short:**
+  - The back lane east of WILLOW north of HARVEST stops dead in the grass at the held corner. It will meet the back of the strip mall in stage (e); until then it looks unfinished.
+  - The ASPEN and HARVEST blocks have no community mailboxes (only PRAIRIE's two exist).
+  - Lane dashes and grime can be out of phase by up to a few metres at a road seam (not visible in any shot I took).
+  - Carts were never held to sign lines in R5. A PRAIRIE cart at (−6.4, −128.2) touches the school sign's 70 m sight line. This is old, not from this stage.
+- Not done: the "ALL WAY" tab under all-way stop signs. Its exact wording and look in Saskatoon is unverified, so no tab rather than a wrong one.
+- The rules still know only PRAIRIE. The lane-position detector's wrong-side check uses PRAIRIE's cross-street box. Nothing on the test route reaches the new intersections, so no score can change, but driving north freely is not marked there yet (rules v2).
+
+### What to judge
+1. Open `docs/shots/r6a0/`. Do the five after-shots look unchanged to you? (By pixel diff, only the far horizon changed in 1 to 4.)
+2. Do the extra shots of ASPEN and HARVEST look like the streets you asked for?
+3. Optional: on the dev server, drive north past PRAIRIE to the new intersections. They have no traffic or rules yet.
 
 ## R5 stage (e): performance pass (2026-12-03, part one built; waiting for the user's benchmark)
 Nothing about detail distances or budgets has changed. Those wait for the user's pasted benchmark from the reference

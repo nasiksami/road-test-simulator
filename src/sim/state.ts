@@ -2,15 +2,15 @@ import { closeSpeedEpisode } from '../rules/detectors/speed';
 import { isPass, makeRuleBook } from '../rules/scoring';
 import { defaultTuning, type Tuning } from '../config/tuning';
 import type { RulePack } from '../rules/types';
-import type { World } from '../world/types';
-import { parkedCars } from '../world/parking';
+import type { Grid } from '../world/types';
+import { townParkedCars } from '../world/parking';
 import { makeRng } from './rng';
 import { FRONT_OFFSET, newCar } from './vehicle';
 import type { Outcome, SimState } from './types';
 
 export interface SimOptions {
   seed: number;
-  world: World;
+  world: Grid;
   rules: RulePack;
   /** Defaults to the starting values in src/config/tuning.ts. */
   tuning?: Tuning;
@@ -24,7 +24,7 @@ export function createSim({ seed, world, rules, tuning = defaultTuning() }: SimO
   const spawnW = 3 + rng() * 5;
   return {
     world,
-    parked: parkedCars(world),
+    parked: townParkedCars(world),
     rules: makeRuleBook(rules),
     tuning,
     seed,

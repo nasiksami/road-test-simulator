@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import type { RenderTuning } from '../config/tuning';
-import type { World } from '../world/types';
+import type { Grid } from '../world/types';
 import { sceneryRng } from './helpers';
-import { bakeDecals, buildStreetGeometry, DECAL_REGIONS, type DecalRegion, type MeshData } from './streetGeometry';
+import { bakeDecals, townStreetGeometry, DECAL_REGIONS, type DecalRegion, type MeshData } from './streetGeometry';
 import { surfaceMaterial } from './surfaces';
 
 /* The street from the road mesh generator (streetGeometry.ts) as Three.js meshes: asphalt, concrete and grass use the
@@ -30,8 +30,8 @@ function geometry(mesh: MeshData, extra?: { name: string; data: number[]; size: 
 }
 
 /** Asphalt, concrete and grass meshes, ready to be merged with the rest of the static scene. */
-export function streetSurfaces(world: World): { surfaces: THREE.Mesh[]; decals: THREE.Mesh } {
-  const street = buildStreetGeometry(world);
+export function streetSurfaces(world: Grid): { surfaces: THREE.Mesh[]; decals: THREE.Mesh } {
+  const street = townStreetGeometry(world);
   const surfaces = [
     new THREE.Mesh(geometry(street.asphalt, { name: 'roadWear', data: street.asphalt.wear, size: 2 }), surfaceMaterial('asphalt')),
     new THREE.Mesh(geometry(street.concrete), surfaceMaterial('concrete')),

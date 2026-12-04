@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import type { QualityTuning, RenderTuning } from '../config/tuning';
-import type { World } from '../world/types';
+import type { Grid } from '../world/types';
 import type { Assets, TreeTextures } from './assets';
-import type { HouseModelInfo, Layout } from './houseLayout';
-import { layoutTrees, treeSize, type TreePlacement, type TreeSpecies } from './treeLayout';
+import type { HouseModelInfo, TownLayout } from './houseLayout';
+import { townTrees, treeSize, type TreePlacement, type TreeSpecies } from './treeLayout';
 import { detailLevel, fadeCodes, shadowCascades } from './treeLod';
 
 /* Trees and shrubs (R5 stage (c)): every tree in the street is one bark BatchedMesh and one leaf BatchedMesh, so all
@@ -192,7 +192,7 @@ export class Trees {
   private readonly colour = new THREE.Vector4();
   placements: TreePlacement[] = [];
 
-  constructor(private readonly world: World) {
+  constructor(private readonly world: Grid) {
     const patchLit = (leaves: boolean) => (shader: Shader): void => {
       Object.assign(shader.uniforms, this.uniforms);
       shader.vertexShader = shader.vertexShader
@@ -230,7 +230,7 @@ export class Trees {
   }
 
   /** Fetch the tree file and textures, then plant the street around the houses already laid out. */
-  async load(assets: Assets, sizeIndex: number, houses: Layout, houseModels: HouseModelInfo[], onProgress: (fraction: number) => void = () => {}): Promise<void> {
+  async load(assets: Assets, sizeIndex: number, houses: TownLayout, houseModels: HouseModelInfo[], onProgress: (fraction: number) => void = () => {}): Promise<void> {
     const [scene] = await Promise.all([
       assets.model('trees', (f) => onProgress(f * 0.6)),
       this.loadTextures(assets, sizeIndex, (f) => onProgress(0.6 + f * 0.4)),
@@ -341,7 +341,7 @@ export class Trees {
     }
   }
 
-  private build(scene: THREE.Object3D, houses: Layout, houseModels: HouseModelInfo[]): void {
+  private build(scene: THREE.Object3D, houses: TownLayout, houseModels: HouseModelInfo[]): void {
     scene.updateMatrixWorld(true);
     const geometries = new Map<string, THREE.BufferGeometry>();
     const species = new Map<string, TreeSpecies>();
@@ -352,7 +352,7 @@ export class Trees {
       geometries.set(`${extras.variant}/${extras.level}/${extras.part}`, unpack(o.geometry as THREE.BufferGeometry, o.matrixWorld));
       if (extras.level === 0 && extras.part === 'leaves') species.set(extras.variant, { ...extras });
     });
-    this.placements = layoutTrees(this.world, houses, houseModels, [...species.values()]);
+    this.placements = townTrees(this.world, houses, houseModels, [...species.values()]);
 
     const vertexCount = (part: string): [number, number] => {
       let v = 0, i = 0;

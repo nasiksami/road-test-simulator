@@ -1,5 +1,24 @@
-import { curbPath, pathPoint, propertyOffset, QUADRANTS, sOnStraight, type CurbPath } from '../world/curbs';
-import type { Lot, Rect, World } from '../world/types';
+import { crossRoadOf, curbPath, halfWidthOf, pathPoint, propertyOffset, QUADRANTS, sOnStraight, type CurbPath } from '../world/curbs';
+import type { Grid, Lot, Rect, World } from '../world/types';
+import { keptLots, zRange } from '../world/grid';
+
+/** Where one intersection's neighbourhood ends (R6 stage (a0)), in its own frame: z ranges (north, south) for the road
+    surface and paint, and for the curb, boulevard and sidewalk on each side of the main street. The lots and fills
+    passed in are the ones it keeps. Without a clip the whole neighbourhood is built, as for one intersection
+    alone. */
+export interface StreetClip {
+  road: [number, number];
+  east: [number, number];
+  west: [number, number];
+  lots: Lot[];
+}
+
+/** The approaches that stop: 'ns' (the main street's two) and 'ew' (the cross street's). */
+export function stoppingRoads(world: World): Array<'ns' | 'ew'> {
+  const c = world.control;
+  if (!c) return ['ns'];
+  return c.kind === 'allWayStop' ? ['ns', 'ew'] : [c.stop];
+}
 
 /* The road mesh generator (R5 stage (a)). Reads only the world JSON and returns plain arrays, so it runs in Node and is
    unit-tested; street.ts turns the result into Three.js meshes.
@@ -156,12 +175,15 @@ function cutsFor(world: World, p: CurbPath): Cut[] {
   for (const lane of world.lanes) {
     if (Math.sign(lane.x0) === p.sx && Math.sign(lane.z0) === p.sz) along('x', lane.x0, lane.x1, true);
   }
-  // Crosswalk ramps where the crossing meets the curb arc, on both roads (painted or not).
-  const c = world.road.halfWidth + r;
-  const tAt = (dist: number): number => Math.asin(Math.max(-1, Math.min(1, (c - dist) / r)));
-  const tNear = tAt(world.crosswalk.nearZ), tFar = tAt(world.crosswalk.farZ);
+  // Crosswalk ramps where the crossing meets the curb arc, on both roads (painted or not): the crossing over the main
+  // street lies `crosswalk` m along it from the centre, the one over the cross street `crosswalkEw` m along that.
+  const cz = halfWidthOf(world, 'ew') + r, cx = halfWidthOf(world, 'ns') + r;
+  const tAt = (c: number, dist: number): number => Math.asin(Math.max(-1, Math.min(1, (c - dist) / r)));
+  const ew = world.crosswalkEw ?? { near: world.crosswalk.nearZ, far: world.crosswalk.farZ };
+  const tNear = tAt(cz, world.crosswalk.nearZ), tFar = tAt(cz, world.crosswalk.farZ);
   cuts.push({ s0: p.straightNS + r * tNear, s1: p.straightNS + r * tFar, paved: false });
-  cuts.push({ s0: p.straightNS + r * (Math.PI / 2 - tFar), s1: p.straightNS + r * (Math.PI / 2 - tNear), paved: false });
+  const xNear = tAt(cx, ew.near), xFar = tAt(cx, ew.far);
+  cuts.push({ s0: p.straightNS + r * (Math.PI / 2 - xFar), s1: p.straightNS + r * (Math.PI / 2 - xNear), paved: false });
   cuts.sort((a, b) => a.s0 - b.s0);
   return cuts;
 }
@@ -172,18 +194,18 @@ function arcStations(p: CurbPath): number[] {
   return Array.from({ length: n + 1 }, (_, i) => p.straightNS + (p.arc * i) / n);
 }
 
-/** Curb, boulevard and sidewalk along one quadrant. */
-function buildQuadrantStrips(world: World, p: CurbPath, concrete: Builder, grass: Builder, decals: Decal[]): void {
+/** Curb, boulevard and sidewalk along one quadrant, from `start` m along its path (where the side seam trims it). */
+function buildQuadrantStrips(world: World, p: CurbPath, concrete: Builder, grass: Builder, decals: Decal[], start = 0): void {
   const { curb: C, boulevard: B, sidewalk: SW, grassHeight: G } = world.road;
   const h = C.height;
   const cuts = cutsFor(world, p);
   const T = CURB_TRANSITION;
 
-  const stations = new Set<number>([0, p.total, ...arcStations(p)]);
+  const stations = new Set<number>([start, p.total, ...arcStations(p)]);
   for (let s = TILE; s < p.straightNS; s += TILE) stations.add(p.straightNS - s);
   for (let s = TILE; s < p.straightEW; s += TILE) stations.add(p.straightNS + p.arc + s);
   for (const cut of cuts) for (const s of [cut.s0 - T, cut.s0, cut.s1, cut.s1 + T]) if (s > 0 && s < p.total) stations.add(s);
-  const list = [...stations].sort((a, b) => a - b);
+  const list = [...stations].filter((s) => s >= start).sort((a, b) => a - b);
 
   const curbTop = (s: number): number => {
     let y = h;
@@ -241,7 +263,7 @@ function buildQuadrantStrips(world: World, p: CurbPath, concrete: Builder, grass
   // Steps where an apron meets the boulevard grass, across the boulevard, facing out of the apron.
   for (const cut of cuts) {
     for (const [s, dir] of [[cut.s0 - T, -1], [cut.s1 + T, 1]] as const) {
-      if (s <= 0 || s >= p.total || inApron(s + dir * 1e-3)) continue;
+      if (s <= start || s >= p.total || inApron(s + dir * 1e-3)) continue;
       const q = pathPoint(world, p, s, 0);
       const a = at(s, dB0, 0), b = at(s, dB1, 0);
       concrete.wall(a[0], a[2], b[0], b[2], G, h, G, h, [dir * q.tx, 0, dir * q.tz]);
@@ -250,40 +272,44 @@ function buildQuadrantStrips(world: World, p: CurbPath, concrete: Builder, grass
   // Sidewalk joints, every JOINT_SPACING along the path.
   const near = (s: number): boolean => Math.hypot(pathPoint(world, p, s, 0).x, pathPoint(world, p, s, 0).z) < WEAR_REACH;
   for (let s = JOINT_SPACING; s < p.total - 0.5; s += JOINT_SPACING) {
-    if (!near(s)) continue;
+    if (s - JOINT_WIDTH < start || !near(s)) continue;
     const a = s - JOINT_WIDTH / 2, b = s + JOINT_WIDTH / 2;
     decals.push({ kind: 'joint', region: 'joint', corners: [at(a, dB1 + 0.02, h), at(a, dS1 - 0.02, h), at(b, dS1 - 0.02, h), at(b, dB1 + 0.02, h)] });
   }
   // Grime along the gutter on the straights: grit and leaves collect against the curb.
   for (const [s0, s1] of [[0, p.straightNS], [p.straightNS + p.arc, p.total]] as const) {
     for (let s = s0; s + 0.1 < s1; s += 4) {
-      if (!near(s)) continue;
+      if (s < start || !near(s)) continue;
       const e = Math.min(s1, s + 4);
       decals.push({ kind: 'grime', region: 'grime', corners: [at(s, -C.gutter - 0.25, 0), at(s, -0.02, 0), at(e, -0.02, 0), at(e, -C.gutter - 0.25, 0)] });
     }
   }
 }
 
-/** The asphalt: the north-south road whole, the east-west road on each side of it, and a fillet in each corner. */
-function buildAsphalt(world: World, asphalt: Builder): void {
+/** The asphalt: the north-south road whole (within `zRange`), the east-west road on each side of it, and a fillet in
+    each corner. */
+function buildAsphalt(world: World, asphalt: Builder, zRange: [number, number] = [-Infinity, Infinity]): void {
   const { halfWidth: H, drawnLength: L, curb: C, laneOffset: lane } = world.road;
-  const e = H - C.gutter;
+  const cross = crossRoadOf(world);
+  const e = H - C.gutter, ez = cross.halfWidth - C.gutter, laneZ = cross.laneOffset;
   const segments = Math.ceil((2 * L) / TILE);
   for (let i = 0; i < segments; i++) {
-    const z0 = -L + (2 * L * i) / segments, z1 = -L + (2 * L * (i + 1)) / segments;
+    let z0 = -L + (2 * L * i) / segments, z1 = -L + (2 * L * (i + 1)) / segments;
+    if (z1 <= zRange[0] || z0 >= zRange[1]) continue;
+    z0 = Math.max(z0, zRange[0]); z1 = Math.min(z1, zRange[1]);
     asphalt.quad([-e, 0, z0], [e, 0, z0], [e, 0, z1], [-e, 0, z1], UP, [[-e, lane], [e, lane], [e, lane], [-e, lane]]);
   }
   for (const sx of [-1, 1]) {
     const half = Math.ceil((L - e) / TILE);
     for (let i = 0; i < half; i++) {
       const x0 = sx * (e + ((L - e) * i) / half), x1 = sx * (e + ((L - e) * (i + 1)) / half);
-      asphalt.quad([x0, 0, -e], [x1, 0, -e], [x1, 0, e], [x0, 0, e], UP, [[-e, lane], [-e, lane], [e, lane], [e, lane]]);
+      asphalt.quad([x0, 0, -ez], [x1, 0, -ez], [x1, 0, ez], [x0, 0, ez], UP, [[-ez, laneZ], [-ez, laneZ], [ez, laneZ], [ez, laneZ]]);
     }
   }
   // Corner fillets: from the corner of the two strips out to the gutter's edge round the arc.
   for (const [sx, sz] of QUADRANTS) {
     const p = curbPath(world, sx, sz);
-    const pts: Vec3[] = [[sx * e, 0, sz * e]];
+    const pts: Vec3[] = [[sx * e, 0, sz * ez]];
     for (const s of arcStations(p)) {
       const q = pathPoint(world, p, s, -C.gutter);
       pts.push([q.x, 0, q.z]);
@@ -294,9 +320,10 @@ function buildAsphalt(world: World, asphalt: Builder): void {
   for (const lane0 of world.lanes) {
     const xc = (lane0.x0 + lane0.x1) / 2, y = C.height;
     const w: [number, number][] = [[lane0.x0 - xc, 0], [lane0.x1 - xc, 0], [lane0.x1 - xc, 0], [lane0.x0 - xc, 0]];
+    // The lane's own tiles, trimmed to the range (so trimming moves nothing inside it).
     for (let z = lane0.z0; z < lane0.z1 - 1e-6; z += TILE) {
-      const z1 = Math.min(lane0.z1, z + TILE);
-      asphalt.quad([lane0.x0, y, z], [lane0.x1, y, z], [lane0.x1, y, z1], [lane0.x0, y, z1], UP, w);
+      const a = Math.max(z, zRange[0]), b = Math.min(lane0.z1, z + TILE, zRange[1]);
+      if (b - a > 1e-6) asphalt.quad([lane0.x0, y, a], [lane0.x1, y, a], [lane0.x1, y, b], [lane0.x0, y, b], UP, w);
     }
   }
 }
@@ -308,12 +335,12 @@ function clipToBlock(world: World, p: CurbPath, poly: [number, number][]): [numb
   const off = propertyOffset(world);
   const outline: [number, number][] = [];
   // The sidewalk's back edge in the positive frame, from far along the north-south road round to the east-west one.
-  outline.push([world.road.halfWidth + off, L]);
+  outline.push([halfWidthOf(world, 'ns') + off, L]);
   for (const s of arcStations(p)) {
     const q = pathPoint(world, { ...p, sx: 1, sz: 1 }, s, off);
     outline.push([q.x, q.z]);
   }
-  outline.push([L, world.road.halfWidth + off], [L, L]);
+  outline.push([L, halfWidthOf(world, 'ew') + off], [L, L]);
   let out = poly;
   for (let i = 0; i < outline.length && out.length > 0; i++) {
     const a = outline[i]!, b = outline[(i + 1) % outline.length]!;
@@ -335,20 +362,26 @@ function clipToBlock(world: World, p: CurbPath, poly: [number, number][]): [numb
 
 const lerp2 = (a: [number, number], b: [number, number], t: number): [number, number] => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 
-/** A flat rectangle on the ground at height y, trimmed to the block, in tiles of at most TILE metres. */
-function blockRect(world: World, target: Builder, rect: Rect, y: number): void {
+/** A flat rectangle on the ground at height y, trimmed to the block, in tiles of at most TILE metres. `zRange` trims
+    the tiles (each keeps its place, so trimming moves nothing inside the range). */
+function blockRect(world: World, target: Builder, rect: Rect, y: number, zRange: [number, number] = [-Infinity, Infinity]): void {
+  const trim = (t: Rect): void => {
+    const z0 = Math.max(t.z0, zRange[0]), z1 = Math.min(t.z1, zRange[1]);
+    if (z1 - z0 < 1e-6) return;
+    blockTile(world, target, z0 === t.z0 && z1 === t.z1 ? t : { ...t, z0, z1 }, y);
+  };
   if (rect.x1 - rect.x0 > TILE + 1e-6 || rect.z1 - rect.z0 > TILE + 1e-6) {
     const nx = Math.ceil((rect.x1 - rect.x0) / TILE), nz = Math.ceil((rect.z1 - rect.z0) / TILE);
     for (let i = 0; i < nx; i++) {
       for (let j = 0; j < nz; j++) {
         const x0 = rect.x0 + ((rect.x1 - rect.x0) * i) / nx, x1 = rect.x0 + ((rect.x1 - rect.x0) * (i + 1)) / nx;
         const z0 = rect.z0 + ((rect.z1 - rect.z0) * j) / nz, z1 = rect.z0 + ((rect.z1 - rect.z0) * (j + 1)) / nz;
-        blockTile(world, target, { x0, x1, z0, z1 }, y);
+        trim({ x0, x1, z0, z1 });
       }
     }
     return;
   }
-  blockTile(world, target, rect, y);
+  trim(rect);
 }
 
 function blockTile(world: World, target: Builder, rect: Rect, y: number): void {
@@ -363,9 +396,10 @@ function blockTile(world: World, target: Builder, rect: Rect, y: number): void {
 /** Concrete on a lot, as world rectangles: the driveway from the property line to the house (or, for a detached
     garage at its back, on to the garage), and for a lane garage an apron from the lane to the garage door. */
 export function lotPads(world: World, lot: Lot): Rect[] {
-  const P = world.road.halfWidth + propertyOffset(world);
-  const pads: Rect[] = [];
   const alongZ = lot.faces === 'west' || lot.faces === 'east';
+  // The lot's front (property) line: beside the main street, or beside the cross street.
+  const P = halfWidthOf(world, alongZ ? 'ns' : 'ew') + propertyOffset(world);
+  const pads: Rect[] = [];
   const inward = lot.faces === 'west' || lot.faces === 'north' ? 1 : -1;
   // A band reaching i0 to i1 metres into the lot from its front (property) line, over [a0, a1] along the frontage.
   const band = (i0: number, i1: number, a0: number, a1: number): Rect => {
@@ -424,9 +458,13 @@ function buildLot(world: World, lot: Lot, concrete: Builder, grass: Builder): vo
 /** Road paint, crack sealant, patches and oil: all on the asphalt at y = 0. */
 function buildPaint(world: World, decals: Decal[]): void {
   const { halfWidth: H, drawnLength: L, curb: C, laneOffset: lane, cornerRadius: r, centreLine } = world.road;
-  const e = H - C.gutter, c = H + r;
+  const cross = crossRoadOf(world);
+  // Main street: half its asphalt (e) and where its corners begin along it (cz); cross street likewise (ez, cx).
+  const e = H - C.gutter, ez = cross.halfWidth - C.gutter;
+  const cx = H + r, cz = cross.halfWidth + r;
   const W = Math.min(L, WEAR_REACH);
   const rand = rng(world.lotPlan.seed ^ 0x5eed);
+  const stops = stoppingRoads(world);
   const flatQuad = (kind: DecalKind, region: DecalRegion, ax: number, az: number, bx: number, bz: number, width: number): void => {
     // A strip of `width` from point a to point b.
     const len = Math.hypot(bx - ax, bz - az);
@@ -434,22 +472,23 @@ function buildPaint(world: World, decals: Decal[]): void {
     decals.push({ kind, region, corners: [[ax - px, 0, az - pz], [ax + px, 0, az + pz], [bx + px, 0, bz + pz], [bx - px, 0, bz - pz]] });
   };
 
-  // Wear first, so paint drawn later covers it.
+  // Wear first, so paint drawn later covers it. Legs along z belong to the main street, along x to the cross street.
   const legs: Array<{ along: 'z' | 'x'; sign: 1 | -1 }> = [
     { along: 'z', sign: 1 }, { along: 'z', sign: -1 }, { along: 'x', sign: 1 }, { along: 'x', sign: -1 },
   ];
   const onLeg = (leg: { along: 'z' | 'x'; sign: number }, dist: number, across: number): [number, number] =>
     leg.along === 'z' ? [across, leg.sign * dist] : [leg.sign * dist, across];
   for (const leg of legs) {
+    const c = leg.along === 'z' ? cz : cx, eh = leg.along === 'z' ? e : ez;
     // Transverse cracks, sealed with tar, across the whole road every 12 to 30 m: the prairie freeze-thaw signature.
     for (let d = c + 4 + rand() * 10; d < W - 2; d += 12 + rand() * 18) {
-      const [ax, az] = onLeg(leg, d + (rand() - 0.5) * 0.6, -e + 0.1);
-      const [bx, bz] = onLeg(leg, d + (rand() - 0.5) * 0.6, e - 0.1);
+      const [ax, az] = onLeg(leg, d + (rand() - 0.5) * 0.6, -eh + 0.1);
+      const [bx, bz] = onLeg(leg, d + (rand() - 0.5) * 0.6, eh - 0.1);
       flatQuad('tarSnake', 'tarAcross', ax, az, bx, bz, 0.45);
     }
     // Longitudinal cracks: along the centre joint, and wandering in the wheel paths.
     for (let d = c + 2 + rand() * 20; d < W - 8; d += 15 + rand() * 30) {
-      const across = rand() < 0.4 ? (rand() - 0.5) * 0.4 : (rand() < 0.5 ? -1 : 1) * (0.6 + rand() * (e - 1.2));
+      const across = rand() < 0.4 ? (rand() - 0.5) * 0.4 : (rand() < 0.5 ? -1 : 1) * (0.6 + rand() * (eh - 1.2));
       const len = 4 + rand() * 8;
       const [ax, az] = onLeg(leg, d, across);
       const [bx, bz] = onLeg(leg, Math.min(W - 1, d + len), across + (rand() - 0.5) * 0.8);
@@ -457,77 +496,148 @@ function buildPaint(world: World, decals: Decal[]): void {
     }
     // Patches over old utility cuts.
     for (let d = c + 8 + rand() * 30; d < W - 6; d += 25 + rand() * 45) {
-      const across = (rand() - 0.5) * (2 * e - 3.5);
+      const across = (rand() - 0.5) * (2 * eh - 3.5);
       const len = 1.4 + rand() * 2.4, wid = 1.2 + rand() * 1.6;
       const [ax, az] = onLeg(leg, d, across);
       const [bx, bz] = onLeg(leg, d + len, across);
       flatQuad('patch', 'patch', ax, az, bx, bz, wid);
     }
   }
-  // Oil dropped where cars wait at the stop lines, in the middle of the lane.
-  for (const sign of [1, -1] as const) {
-    for (const k of [0.9, 2.6, 4.4]) {
-      const z = sign * (world.stopLineZ + k);
-      flatQuad('oil', 'oil', sign * lane, z - 0.55, sign * lane, z + 0.55, 0.9 + rand() * 0.3);
-    }
-  }
-
-  // Centre lines, stopping at the stop lines on the north-south road and at the corners on the east-west road.
-  if (centreLine !== 'none') {
-    for (const leg of legs) {
-      const start = leg.along === 'z' ? world.stopLineZ : c + 1;
-      const pieces: Array<[number, number]> = [];
-      if (centreLine === 'solidYellow') pieces.push([start, L]);
-      else for (let d = start; d + 0.5 < L; d += DASH + GAP) pieces.push([d, Math.min(L, d + DASH)]);
-      for (const [d0, d1] of pieces) {
-        const [ax, az] = onLeg(leg, d0, 0);
-        const [bx, bz] = onLeg(leg, d1, 0);
-        flatQuad('centreLine', 'yellow', ax, az, bx, bz, CENTRE_WIDTH);
+  // Oil dropped where cars wait at the stop lines, in the middle of each lane.
+  const S = world.stopLineZ, Sx = world.stopLineX ?? world.stopLineZ;
+  if (stops.includes('ns')) {
+    for (const sign of [1, -1] as const) {
+      for (const k of [0.9, 2.6, 4.4]) {
+        const z = sign * (S + k);
+        flatQuad('oil', 'oil', sign * lane, z - 0.55, sign * lane, z + 0.55, 0.9 + rand() * 0.3);
       }
     }
   }
-  // Stop lines across each approach on the north-south road, from the centre line to the gutter.
-  const S = world.stopLineZ;
-  // (Corners ordered so the atlas strip's long side runs along the line.)
-  decals.push({ kind: 'stopLine', region: 'white', corners: [[0.08, 0, S], [0.08, 0, S - STOP_WIDTH], [e, 0, S - STOP_WIDTH], [e, 0, S]] });
-  decals.push({ kind: 'stopLine', region: 'white', corners: [[-0.08, 0, -S], [-0.08, 0, -S + STOP_WIDTH], [-e, 0, -S + STOP_WIDTH], [-e, 0, -S]] });
-  // Ladder crosswalks across the north-south road, both sides of the intersection: two edge lines and bars between.
-  const { nearZ, farZ } = world.crosswalk;
-  // The road widens round the corner arcs, so lines run to the gutter's edge at their own z.
-  const edgeAt = (z: number): number => {
-    const dz = c - z;
-    const rr = r + C.gutter;
-    return dz >= rr ? e : c - Math.sqrt(rr * rr - dz * dz);
-  };
-  for (const sign of [1, -1] as const) {
-    const line = (za: number, zb: number): void => {
-      decals.push({ kind: 'crosswalk', region: 'white', corners: [
-        [-edgeAt(za), 0, sign * za], [-edgeAt(zb), 0, sign * zb], [edgeAt(zb), 0, sign * zb], [edgeAt(za), 0, sign * za]] });
+  if (stops.includes('ew')) {
+    // On the cross street, traffic arriving from +x keeps right, to the north (-z).
+    for (const sign of [1, -1] as const) {
+      for (let i = 0; i < cross.lanes; i++) {
+        const z = -sign * (cross.laneOffset + i * cross.laneWidth);
+        for (const k of [0.9, 2.6, 4.4]) {
+          const x = sign * (Sx + k);
+          flatQuad('oil', 'oil', x - 0.55, z, x + 0.55, z, 0.9 + rand() * 0.3);
+        }
+      }
+    }
+  }
+
+  // Centre lines, from the stop line on a road that stops, else from the end of the corner. Lane lines between the
+  // lanes of a road with more than one each way.
+  for (const leg of legs) {
+    const main = leg.along === 'z';
+    const kind = main ? centreLine : cross.centreLine;
+    const start = main ? (stops.includes('ns') ? S : cz + 1) : (stops.includes('ew') ? Sx : cx + 1);
+    const dashes = (): Array<[number, number]> => {
+      const out: Array<[number, number]> = [];
+      for (let d = start; d + 0.5 < L; d += DASH + GAP) out.push([d, Math.min(L, d + DASH)]);
+      return out;
     };
-    line(farZ, farZ + CROSS_EDGE);
-    line(nearZ - CROSS_EDGE, nearZ);
-    const inner = Math.min(edgeAt(farZ + CROSS_EDGE), edgeAt(nearZ - CROSS_EDGE)) - 0.3;
-    // Every bar the same: a slice of the paint strip as long as the bar (the strip stands for PAINT_STRIP m of line),
-    // so both crossings read as solid bars from any distance, not broken by worn patches.
-    const z0 = sign * (farZ + CROSS_EDGE + 0.15), z1 = sign * (nearZ - CROSS_EDGE - 0.15);
-    const share = Math.min(1, Math.abs(z1 - z0) / PAINT_STRIP);
-    let i = 0;
-    for (let x = -inner; x + CROSS_BAR <= inner + 1e-9; x += CROSS_BAR + CROSS_BAR_GAP, i++) {
-      const start = ((i * 0.37) % 1) * (1 - share);
-      decals.push({ kind: 'crosswalk', region: 'white', corners: [[x, 0, z0], [x + CROSS_BAR, 0, z0], [x + CROSS_BAR, 0, z1], [x, 0, z1]], span: [start, start + share] });
+    const line = (pieces: Array<[number, number]>, across: number, region: DecalRegion): void => {
+      for (const [d0, d1] of pieces) {
+        const [ax, az] = onLeg(leg, d0, across);
+        const [bx, bz] = onLeg(leg, d1, across);
+        flatQuad('centreLine', region, ax, az, bx, bz, CENTRE_WIDTH);
+      }
+    };
+    if (kind === 'solidYellow') line([[start, L]], 0, 'yellow');
+    else if (kind === 'dashedYellow') line(dashes(), 0, 'yellow');
+    else if (kind === 'doubleYellow') for (const a of [-0.1 - CENTRE_WIDTH / 2, 0.1 + CENTRE_WIDTH / 2]) line([[start, L]], a, 'yellow');
+    if (!main) {
+      for (let i = 0; i + 1 < cross.lanes; i++) {
+        const a = cross.laneOffset + (i + 0.5) * cross.laneWidth;
+        for (const side of [-1, 1]) line(dashes(), side * a, 'white');
+      }
+    }
+  }
+  // Stop lines across each stopping approach, from the centre line to the gutter.
+  // (Corners ordered so the atlas strip's long side runs along the line.)
+  if (stops.includes('ns')) {
+    decals.push({ kind: 'stopLine', region: 'white', corners: [[0.08, 0, S], [0.08, 0, S - STOP_WIDTH], [e, 0, S - STOP_WIDTH], [e, 0, S]] });
+    decals.push({ kind: 'stopLine', region: 'white', corners: [[-0.08, 0, -S], [-0.08, 0, -S + STOP_WIDTH], [-e, 0, -S + STOP_WIDTH], [-e, 0, -S]] });
+  }
+  if (stops.includes('ew')) {
+    decals.push({ kind: 'stopLine', region: 'white', corners: [[Sx, 0, -0.08], [Sx - STOP_WIDTH, 0, -0.08], [Sx - STOP_WIDTH, 0, -ez], [Sx, 0, -ez]] });
+    decals.push({ kind: 'stopLine', region: 'white', corners: [[-Sx, 0, 0.08], [-Sx + STOP_WIDTH, 0, 0.08], [-Sx + STOP_WIDTH, 0, ez], [-Sx, 0, ez]] });
+  }
+  // Ladder crosswalks, both sides of the intersection, on each road whose crossings are marked: two edge lines and bars
+  // between. The road widens round the corner arcs, so lines run to the gutter's edge where they are.
+  const rr = r + C.gutter;
+  const share = (length: number): number => Math.min(1, length / PAINT_STRIP);
+  if (world.crosswalk.marked.includes('ns')) {
+    const { nearZ, farZ } = world.crosswalk;
+    const edgeAt = (z: number): number => {
+      const dz = cz - z;
+      return dz >= rr ? e : cx - Math.sqrt(rr * rr - dz * dz);
+    };
+    for (const sign of [1, -1] as const) {
+      const line = (za: number, zb: number): void => {
+        decals.push({ kind: 'crosswalk', region: 'white', corners: [
+          [-edgeAt(za), 0, sign * za], [-edgeAt(zb), 0, sign * zb], [edgeAt(zb), 0, sign * zb], [edgeAt(za), 0, sign * za]] });
+      };
+      line(farZ, farZ + CROSS_EDGE);
+      line(nearZ - CROSS_EDGE, nearZ);
+      const inner = Math.min(edgeAt(farZ + CROSS_EDGE), edgeAt(nearZ - CROSS_EDGE)) - 0.3;
+      // Every bar the same: a slice of the paint strip as long as the bar (the strip stands for PAINT_STRIP m of line),
+      // so both crossings read as solid bars from any distance, not broken by worn patches.
+      const z0 = sign * (farZ + CROSS_EDGE + 0.15), z1 = sign * (nearZ - CROSS_EDGE - 0.15);
+      const sh = share(Math.abs(z1 - z0));
+      let i = 0;
+      for (let x = -inner; x + CROSS_BAR <= inner + 1e-9; x += CROSS_BAR + CROSS_BAR_GAP, i++) {
+        const start = ((i * 0.37) % 1) * (1 - sh);
+        decals.push({ kind: 'crosswalk', region: 'white', corners: [[x, 0, z0], [x + CROSS_BAR, 0, z0], [x + CROSS_BAR, 0, z1], [x, 0, z1]], span: [start, start + sh] });
+      }
+    }
+  }
+  if (world.crosswalk.marked.includes('ew')) {
+    const { near, far } = world.crosswalkEw ?? { near: world.crosswalk.nearZ, far: world.crosswalk.farZ };
+    const edgeAt = (x: number): number => {
+      const dx = cx - x;
+      return dx >= rr ? ez : cz - Math.sqrt(rr * rr - dx * dx);
+    };
+    for (const sign of [1, -1] as const) {
+      const line = (xa: number, xb: number): void => {
+        decals.push({ kind: 'crosswalk', region: 'white', corners: [
+          [sign * xa, 0, -edgeAt(xa)], [sign * xb, 0, -edgeAt(xb)], [sign * xb, 0, edgeAt(xb)], [sign * xa, 0, edgeAt(xa)]] });
+      };
+      line(far, far + CROSS_EDGE);
+      line(near - CROSS_EDGE, near);
+      const inner = Math.min(edgeAt(far + CROSS_EDGE), edgeAt(near - CROSS_EDGE)) - 0.3;
+      const x0 = sign * (far + CROSS_EDGE + 0.15), x1 = sign * (near - CROSS_EDGE - 0.15);
+      const sh = share(Math.abs(x1 - x0));
+      let i = 0;
+      for (let z = -inner; z + CROSS_BAR <= inner + 1e-9; z += CROSS_BAR + CROSS_BAR_GAP, i++) {
+        const start = ((i * 0.37) % 1) * (1 - sh);
+        decals.push({ kind: 'crosswalk', region: 'white', corners: [[x0, 0, z], [x0, 0, z + CROSS_BAR], [x1, 0, z + CROSS_BAR], [x1, 0, z]], span: [start, start + sh] });
+      }
     }
   }
 }
 
-export function buildStreetGeometry(world: World): StreetGeometry {
+/** One intersection's street, in its own frame. With a clip, only what this intersection keeps (see StreetClip). */
+export function buildStreetGeometry(world: World, clip?: StreetClip): StreetGeometry {
   const asphalt = new Builder(), concrete = new Builder(), grass = new Builder();
   const decals: Decal[] = [];
-  buildAsphalt(world, asphalt);
+  const roadRange: [number, number] = clip?.road ?? [-Infinity, Infinity];
+  buildAsphalt(world, asphalt, roadRange);
   buildPaint(world, decals);
-  for (const [sx, sz] of QUADRANTS) buildQuadrantStrips(world, curbPath(world, sx, sz), concrete, grass, decals);
-  for (const lot of world.lots) buildLot(world, lot, concrete, grass);
-  for (const fill of world.fills) blockRect(world, grass, fill, world.road.grassHeight);
-  return { asphalt: { ...asphalt.mesh(), wear: asphalt.wear }, concrete: concrete.mesh(), grass: grass.mesh(), decals };
+  // Paint inside the road range only.
+  const painted = clip ? decals.filter((d) => d.corners.every((q) => q[2] > roadRange[0] - 1e-6 && q[2] <= roadRange[1] + 1e-6)) : decals;
+  for (const [sx, sz] of QUADRANTS) {
+    const p = curbPath(world, sx, sz);
+    // The side seam trims the straight along the main street: the path starts L m out and comes in toward the corner.
+    const range = clip ? (sx > 0 ? clip.east : clip.west) : null;
+    const limit = range ? (sz > 0 ? range[1] : -range[0]) : Infinity;
+    const start = Math.max(0, world.road.drawnLength - limit);
+    buildQuadrantStrips(world, p, concrete, grass, painted, start);
+  }
+  for (const lot of clip?.lots ?? world.lots) buildLot(world, lot, concrete, grass);
+  for (const fill of world.fills) blockRect(world, grass, fill, world.road.grassHeight, roadRange);
+  return { asphalt: { ...asphalt.mesh(), wear: asphalt.wear }, concrete: concrete.mesh(), grass: grass.mesh(), decals: painted };
 }
 
 /** Bake decals into one mesh with atlas texture coordinates (v measured up from the bottom of the image, as WebGL
@@ -554,4 +664,29 @@ export function bakeDecals(decals: Decal[]): MeshData & { uvs: number[] } {
     }
   }
   return { ...b.mesh(), uvs };
+}
+
+/** The whole town's street, in world coordinates: each intersection's own street, clipped at its seams and moved
+    into place. The road test's intersection comes first, built exactly as before. */
+export function townStreetGeometry(grid: Grid): StreetGeometry {
+  const out: StreetGeometry = { asphalt: { positions: [], normals: [], indices: [], wear: [] }, concrete: { positions: [], normals: [], indices: [] }, grass: { positions: [], normals: [], indices: [] }, decals: [] };
+  const append = (into: MeshData, from: MeshData, dz: number): void => {
+    const base = into.positions.length / 3;
+    for (let i = 0; i < from.positions.length; i += 3) into.positions.push(from.positions[i]!, from.positions[i + 1]!, from.positions[i + 2]! + dz);
+    for (const n of from.normals) into.normals.push(n);
+    for (const i of from.indices) into.indices.push(base + i);
+  };
+  for (const g of grid.intersections) {
+    const local = (which: 'road' | 'east' | 'west'): [number, number] => {
+      const [a, b] = zRange(grid, g, which);
+      return [a - g.z, b - g.z];
+    };
+    const s = buildStreetGeometry(g.local, { road: local('road'), east: local('east'), west: local('west'), lots: keptLots(grid, g) });
+    append(out.asphalt, s.asphalt, g.z);
+    for (const w of s.asphalt.wear) out.asphalt.wear.push(w);
+    append(out.concrete, s.concrete, g.z);
+    append(out.grass, s.grass, g.z);
+    for (const d of s.decals) out.decals.push({ ...d, corners: d.corners.map(([x, y, z]) => [x, y, z + g.z]) as Decal['corners'] });
+  }
+  return out;
 }

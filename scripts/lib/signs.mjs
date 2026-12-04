@@ -176,7 +176,8 @@ function cells(world, pack) {
     ['noParking-both', face('noParking', { arrow: 'both' })],
     ['white', face('white')],
   ];
-  for (const name of [world.streets.ns, world.streets.ew]) list.push([`blade:${name}`, face('blade', { name, colour: world.streets.blade, ink: world.streets.bladeText })]);
+  // The main street, then each cross street (the town file names each intersection's own street).
+  for (const name of [world.streets.ns, ...world.intersections.map((ix) => ix.street)]) list.push([`blade:${name}`, face('blade', { name, colour: world.streets.blade, ink: world.streets.bladeText })]);
   return list;
 }
 

@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import type { RenderTuning } from '../config/tuning';
-import type { World } from '../world/types';
+import type { Grid } from '../world/types';
 import type { Assets, HouseTextures } from './assets';
 import { garageGeometry, mirrored, schoolGeometry, SLOT, SLOT_COUNT } from './houseGeometry';
-import { layoutLots, type HouseModelInfo, type Layout } from './houseLayout';
+import { townLayout, type HouseModelInfo, type Layout, type TownLayout } from './houseLayout';
+import { townLots } from '../world/grid';
 
 /* Houses, garages and the school (R5 stage (b)): one BatchedMesh and one material for all of them, so the whole
    street of buildings is one draw call in each pass (main view, each shadow cascade, each mirror), and each building
@@ -153,10 +154,12 @@ export class Houses {
   private textures: HouseTextures | null = null;
   private sizeIndex = -1;
   layout: Layout | null = null;
+  /** Every intersection's own layout too (the trees are planted round them). */
+  town: TownLayout | null = null;
   /** The house file's models (footprints), once loaded. */
   models: HouseModelInfo[] = [];
 
-  constructor(private readonly world: World) {
+  constructor(private readonly world: Grid) {
     this.material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
     this.material.userData.patch = (shader: { uniforms: Record<string, unknown>; vertexShader: string; fragmentShader: string }): void => {
       Object.assign(shader.uniforms, this.uniforms);
@@ -221,8 +224,10 @@ export class Houses {
       geometries.set(`${info.name}~mirror`, mirrored(g));
     });
     this.models = models;
-    const layout = layoutLots(this.world, models);
+    this.town = townLayout(this.world, models);
+    const layout = this.town.layout;
     this.layout = layout;
+    const lots = new Map(townLots(this.world).map(({ lot }) => [lot.id, lot]));
     for (const g of layout.garages) {
       const key = garageKey(g.width, g.depth);
       if (!geometries.has(key)) geometries.set(key, garageGeometry(g.width, g.depth));
@@ -247,13 +252,13 @@ export class Houses {
     };
     const rows = new Map<string, Row>();
     for (const h of layout.houses) {
-      const lot = this.world.lots.find((l) => l.id === h.lotId)!;
+      const lot = lots.get(h.lotId)!;
       const row = this.houseRow(lot.seed);
       rows.set(h.lotId, row);
       place(h.mirror ? `${h.model}~mirror` : h.model, h.x, h.z, h.rotation, h.scale, row);
     }
     for (const g of layout.garages) {
-      const lot = this.world.lots.find((l) => l.id === g.lotId)!;
+      const lot = lots.get(g.lotId)!;
       place(garageKey(g.width, g.depth), g.x, g.z, g.rotation, 1, this.garageRow(rows.get(g.lotId) ?? this.houseRow(lot.seed), lot.seed));
     }
     if (layout.school) place('school', layout.school.x, layout.school.z, layout.school.rotation, 1, this.schoolRow());

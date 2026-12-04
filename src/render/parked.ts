@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { QualityTuning, RenderTuning } from '../config/tuning';
-import { parkedCars, type ParkedCar } from '../world/parking';
-import type { World } from '../world/types';
+import { townParkedCars, type ParkedCar } from '../world/parking';
+import type { Grid } from '../world/types';
 import type { Assets } from './assets';
 
 /* Parked cars (R5 stage (d)): the Kiri '86 and the station wagon from models/parked.glb, each at three detail
@@ -56,8 +56,8 @@ export class Parked {
   private levels: Level[][] = [];
   private instances: Array<{ id: number; car: ParkedCar; level: number }> = [];
 
-  constructor(private readonly world: World) {
-    this.cars = parkedCars(world);
+  constructor(private readonly world: Grid) {
+    this.cars = townParkedCars(world);
     this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0 });
     this.material.userData.patch = (shader: { uniforms: Record<string, unknown>; vertexShader: string; fragmentShader: string }): void => {
       Object.assign(shader.uniforms, this.uniforms);

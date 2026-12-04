@@ -1,9 +1,11 @@
-import type { Rect, World } from '../world/types';
+import type { Grid, GridIntersection, Rect, World } from '../world/types';
+import { keptLots, ownsRoad, ownsSide } from '../world/grid';
+import { halfWidthOf } from '../world/curbs';
 import { distToRect, distToSegment, inCornerTriangle, sightLines, type P2 } from '../world/sight';
-import { distToFences, FURNITURE_RADIUS, streetFurniture } from '../world/furniture';
+import { distToFences, FURNITURE_RADIUS, streetFurniture, townFurniture } from '../world/furniture';
 
 export { sightLines, type SightLine } from '../world/sight';
-import { footprint, lotFrame, type HouseModelInfo, type Layout } from './houseLayout';
+import { footprint, lotFrame, type HouseModelInfo, type Layout, type TownLayout } from './houseLayout';
 import { lotPads } from './streetGeometry';
 
 /* Where trees and shrubs stand (R5 stage (c)). Pure: no Three.js, so it is tested in Node.
@@ -179,9 +181,11 @@ export function layoutTrees(world: World, houses: Layout, houseModels: HouseMode
   // --- Boulevard elms: a row each side of each road leg. -------------------------------------------------------
   const elm = of('elm')[0];
   if (elm) {
-    const mid = H + road.curb.top + road.boulevard / 2;
+    // Each road's boulevard centre line, and where its row starts: past the corner, which ends at the other road's
+    // curb plus the radius.
+    const midOf = (rd: 'ns' | 'ew'): number => halfWidthOf(world, rd) + road.curb.top + road.boulevard / 2;
     const b = plan.boulevard;
-    type Row = { id: string; at: (a: number) => P2; openings: Array<[number, number]> };
+    type Row = { id: string; at: (a: number) => P2; openings: Array<[number, number]>; corner: number };
     const rows: Row[] = [];
     for (const side of [1, -1] as const) {
       for (const dir of [1, -1] as const) {
@@ -190,8 +194,9 @@ export function layoutTrees(world: World, houses: Layout, houseModels: HouseMode
         const nsLots = world.lots.filter((l) => l.faces === nsFaces && Math.sign((l.z0 + l.z1) / 2) === dir);
         rows.push({
           id: `ns${side > 0 ? 'E' : 'W'}${dir > 0 ? 'S' : 'N'}`,
-          at: (a) => [side * mid, dir * a],
+          at: (a) => [side * midOf('ns'), dir * a],
           openings: nsLots.flatMap((l) => (l.driveway ? [[l.driveway.from, l.driveway.to] as [number, number]] : [])),
+          corner: halfWidthOf(world, 'ew') + road.cornerRadius,
         });
         // East-west road: lots facing north stand south of it (side +1 = +z).
         const ewFaces = side > 0 ? 'north' : 'south';
@@ -199,8 +204,9 @@ export function layoutTrees(world: World, houses: Layout, houseModels: HouseMode
         const lanes = world.lanes.filter((ln) => Math.sign(ln.z0 + ln.z1) === side && Math.sign(ln.x0 + ln.x1) === dir).map((ln) => [ln.x0, ln.x1] as [number, number]);
         rows.push({
           id: `ew${side > 0 ? 'S' : 'N'}${dir > 0 ? 'E' : 'W'}`,
-          at: (a) => [dir * a, side * mid],
+          at: (a) => [dir * a, side * midOf('ew')],
           openings: [...ewLots.flatMap((l) => (l.driveway ? [[l.driveway.from, l.driveway.to] as [number, number]] : [])), ...lanes],
+          corner: halfWidthOf(world, 'ns') + road.cornerRadius,
         });
       }
     }
@@ -214,7 +220,7 @@ export function layoutTrees(world: World, houses: Layout, houseModels: HouseMode
     };
     for (const [ri, row] of rows.entries()) {
       const r = rng(plan.seed ^ Math.imul(ri + 1, 0x9e3779b1));
-      let a = H + road.cornerRadius + 2 + r() * 2;
+      let a = row.corner + 2 + r() * 2;
       let prevH: number | null = null, prevTurn: number | null = null;
       let untilMirror = Math.round(between(r, b.mirrorEvery));
       while (a <= b.extent) {
@@ -344,6 +350,45 @@ export function layoutTrees(world: World, houses: Layout, houseModels: HouseMode
         add({ variant: sp.variant, role: 'fill', x, z, rotation: r() * Math.PI * 2, scale, spread, ...look, tint: r(), lotId: null, row: null });
         prev = sp.variant;
       }
+    }
+  }
+  return out;
+}
+
+/** Trees for the whole town, in world coordinates. Each intersection plants its own streets in its own frame round
+    its own houses (`houses.locals`), exactly as it would alone. A tree is kept where its intersection owns the ground:
+    yard trees with their lot, boulevard trees by the side seam (along the main street) or the road seam (along a
+    cross street), block-fill trees by the road seam. Where two neighbourhoods meet, a later (more northern) tree that
+    crowds a kept one or a kept post, or stands in another intersection's corner triangle or view of its signs, is
+    dropped. */
+export function townTrees(grid: Grid, houses: TownLayout, houseModels: HouseModelInfo[], species: TreeSpecies[]): TreePlacement[] {
+  const bySpecies = new Map(species.map((s) => [s.variant, s]));
+  const furniture = townFurniture(grid);
+  const R = FURNITURE_RADIUS;
+  const posts = [
+    ...furniture.lights.map((p) => ({ ...p, r: R.light })), ...furniture.hydrants.map((p) => ({ ...p, r: R.hydrant })),
+    ...furniture.mailboxes.map((p) => ({ ...p, r: R.mailbox })), ...furniture.carts.map((p) => ({ ...p, r: R.cart })),
+    ...furniture.poles.map((p) => ({ ...p, r: R.pole })),
+  ];
+  const out: TreePlacement[] = [];
+  const kept: Array<{ x: number; z: number; trunk: number; crown: number; g: GridIntersection }> = [];
+  for (const g of grid.intersections) {
+    const keptIds = new Set(keptLots(grid, g).map((l) => l.id));
+    const local = layoutTrees(g.local, houses.locals.get(g.id)!, houseModels, species);
+    const others = grid.intersections.filter((h) => h !== g);
+    for (const p of local) {
+      const z = p.z + g.z;
+      if (p.lotId !== null ? !keptIds.has(p.lotId) : p.role === 'boulevard' ? !ownsSide(grid, g, p.x, z) : !ownsRoad(grid, g, z)) continue;
+      const sp = bySpecies.get(p.variant);
+      if (!sp) continue;
+      const size = treeSize(p, sp);
+      // Crowding a tree or post kept from another neighbourhood.
+      if (kept.some((k) => k.g !== g && Math.hypot(k.x - p.x, k.z - z) < Math.max(k.trunk + size.trunk + 1, 0.6 * (k.crown + size.crown)))) continue;
+      if (posts.some((q) => Math.hypot(q.x - p.x, q.z - z) < q.r + size.trunk + 0.5 && !ownsSide(grid, g, q.x, q.z) && !ownsRoad(grid, g, q.z))) continue;
+      const moved = { ...p, z, row: p.row === null ? null : `${g.id}:${p.row}` };
+      if (others.some((h) => sightViolations({ ...h.local, signs: h.signs }, [{ ...moved, z: z - h.z }], bySpecies).length > 0)) continue;
+      out.push(moved);
+      kept.push({ x: p.x, z, trunk: size.trunk, crown: size.crown, g });
     }
   }
   return out;
