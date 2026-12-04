@@ -418,6 +418,8 @@ export const PARKED_PACK = {
     kiri86: {
       source: 'models/kiri_86/scene.gltf',
       front: '+x',
+      // With the front plate dropped, the dark inner bumper showed through the plate's cut-out: paint it the body colour.
+      repaint: [{ match: /Bumper_Front_Inner/, box: [[2.0, 0.35, -0.53], [2.2, 0.54, -0.17]], cls: 'paint' }],
       rules: [
         // The badge sheet imitates real makers' logos and the plates carry US state names: neither is shipped.
         [/Body_Badges|Numberplates/, 'drop'],
@@ -431,6 +433,9 @@ export const PARKED_PACK = {
     wagon: {
       source: 'models/generic_usaeu_station_wagon/scene.gltf',
       front: '-z',
+      // The grille shares a near-black material with the lower bumper: its bars become grey trim, near-white in source because it sits in the car's own shade (lens is
+      // glossier but its back faces are not drawn, so the inside showed between the bars; metal mirrored the road, black).
+      repaint: [{ match: /\|\.001$/, box: [[-0.47, 0.47, -2.40], [0.47, 0.80, -2.05]], cls: 'trim', colour: '#d0d4da' }],
       // The node names are not readable text, so the parts go by material. Its rims share the body's material:
       // paint inside each wheel disc (measured from the tyres) is made silver.
       wheels: [{ to: 'metal', colour: '#b7b8b5', y: 0.33, z: [-1.40, 1.28], r: 0.26, outside: 0.6 }],
@@ -462,6 +467,8 @@ export const TRAFFIC_PACK = {
     kiri86: {
       source: 'models/kiri_86/scene.gltf',
       front: '+x',
+      // With the front plate dropped, the dark inner bumper showed through the plate's cut-out: paint it the body colour.
+      repaint: [{ match: /Bumper_Front_Inner/, box: [[2.0, 0.35, -0.53], [2.2, 0.54, -0.17]], cls: 'paint' }],
       rules: [
         // The badge sheet imitates real makers' logos and the plates carry US state names: neither is shipped.
         [/Body_Badges|Numberplates/, 'drop'],
@@ -497,6 +504,9 @@ export const TRAFFIC_PACK = {
     wagon: {
       source: 'models/generic_usaeu_station_wagon/scene.gltf',
       front: '-z',
+      // The grille shares a near-black material with the lower bumper: its bars become grey trim, near-white in source because it sits in the car's own shade (lens is
+      // glossier but its back faces are not drawn, so the inside showed between the bars; metal mirrored the road, black).
+      repaint: [{ match: /\|\.001$/, box: [[-0.47, 0.47, -2.40], [0.47, 0.80, -2.05]], cls: 'trim', colour: '#d0d4da' }],
       headOuterIndicator: 0.6,
       // The node names are not readable text, so the parts go by material. All four wheels are one node, the only
       // one named with 14 unreadable characters and ".001"; its rims share the body's material and are made silver.
@@ -511,6 +521,31 @@ export const TRAFFIC_PACK = {
         [/\|Material$/, 'head', '#d9d8d0'],
         [/\|material_0$/, 'drop'],
         [/\|\.00[16]$/, 'trim'],
+      ],
+    },
+    doutrive78: {
+      source: 'models/doutrive_78_-_low_poly_model/scene.gltf',
+      front: '+x',
+      // With the rear plate dropped, the dark tailgate lining showed through the plate's recess: paint its outer face the
+      // body colour (the box stops short of the lining's inside face, which faces the bed).
+      repaint: [{ match: /Door_trunk_inner/, box: [[-2.23, 0.5, -0.21], [-2.195, 0.78, 0.21]], cls: 'paint' }],
+      // The model has no front indicators, and its round head lamps (0.55 to 0.69 m out) cannot spare an outer end
+      // the way the wagon's can, so it signals at the back only.
+      rules: [
+        // The badge sheet imitates real makers' logos and the plate carries a US state name: neither is shipped.
+        // (Front_Plate is the front panel, in body paint, not a number plate: it stays.)
+        [/Badges|Numberplates/, 'drop'],
+        [/_Interior_|Steering_Wheel/, 'drop'],
+        [/_WheelStock_/, 'wheel:trim'],
+        // Its head lamps are the glass only, with nothing behind: the glass is the lamp.
+        [/Headlights_Glass/, 'head', '#d9d8d0'],
+        [/Taillights_Glass/, 'lampGlass'],
+        [/(Windshield|GLASS_REAR|Glass_Driver|Glass_Passenger)/, 'glass', '#1a1f25'],
+        [/_Blinkers_/, 'blinker'],
+        [/_Reverse_/, 'reverse'],
+        [/_Brakelights_/, 'brake'],
+        [/bodymat/, 'paint'],
+        [/UCB_BOTTOM/, 'trim'],
       ],
     },
   },

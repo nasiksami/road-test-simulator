@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-04 (R6 stage (a) accepted. Low made smooth on the AMD chip (gauge fix, leaf pre-pass), the GPU shown in the menu and F1, Low and Medium made the targets. Stage (b) built: the traffic car models. Waiting for the user's look and the F1 benchmark on the reference machine.)
+Last updated: 2026-12-04 (R6 stage (b) accepted with fixes; fixes done, the pickup added. Stopped before stage (c1).)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -15,13 +15,69 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | Done. All three stages accepted, merged into master. Smaller HUD in the bonnet view too (the user's last fix). **Frame rate on the reference machine still not reported.** |
 | R4 Sound | Engine loops by rpm and load, tyres, wind, indicator, horn, ambience | Not started |
 | R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | Done. Declared complete by the user, merged into master and deployed. Stage (e) part one (Copy results, Low preset) shipped; **the benchmark was never pasted**, so detail distances and budgets were not tuned. |
-| R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | (a0) and (a) accepted. **Stage (b) built** (traffic car models), waiting for the user's look. Branch `r6-life`. Plan approved: `docs/R6-PLAN.md`. |
+| R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | (a0), (a) and (b) accepted; stage (b) fixes done. **Stage (c1) not started.** Branch `r6-life`. Plan approved: `docs/R6-PLAN.md`. |
 | R7 Atmosphere | Time of day, night, rain, snow, grip by conditions | Not started |
 | Later | Rules and score sheet v2 with replay, Saskatoon slice from OpenStreetMap, parking | Not started |
 
 R2 was built in four stages with a stop after each; all four were accepted.
 
-## R6 stage (b): traffic car models (2026-12-04, built; waiting for the user's look)
+## R6 stage (b) fixes (2026-12-04, after the user's look; stopped here, stage (c1) not started)
+The user accepted stage (b) with fixes. Done in this order:
+
+### Browsers: audit of today's launches
+- Every launch went through Playwright's `chromium.launch()`, which makes a fresh temporary profile and deletes it on close.
+  - Headless: the bundled Chromium (e2e and every screenshot).
+  - Headed, for the GPU benchmarks (bench, gputime, gpuwarn, menu, gauges, trace, prof, carmats, dbgdrive): `channel: 'chrome'`. That is your installed Chrome program, but with a throwaway profile, never yours.
+- Never used: `launchPersistentContext`, `--user-data-dir`, Brave, or your own Chrome profile (logins, cookies, history).
+- No leftover temporary profiles were found afterwards.
+- The three rules are now in CLAUDE.md under "Browsers":
+  - your own profiles are never used;
+  - I ask before opening a visible window;
+  - you run the frame-rate benchmarks yourself.
+
+### Fixes
+1. **Kiri '86 front plate:** the dark inner bumper behind the dropped plate is now painted the body colour (parked and traffic). It reads as a slightly lighter patch of bumper, because it faces a little more upward than the rest.
+2. **Wagon grille:** the bars are recoloured grey trim (parked and traffic). Slats show, and the grille stands apart from the black lower bumper.
+   - **No sheen.** The glossy surface (the lens class) is not drawn from behind, so the inside showed between the bars. Metal reflected the road and went black.
+   - The grille sits in the car's own shade: a pure magenta test colour came out about a third as bright. So the source colour is near-white (#d0d4da) to read as dark grey. Facing the sun it will look lighter.
+3. **Low savings:** none applied. The four "further savings" in the performance section stay as they are.
+4. **Pickup: Doutrive '78** (CC BY 4.0: its `license.txt` plus Sketchfab's public record; the same author as the Kiri cars).
+   - Dropped, as with the Kiri cars: badges, plates and interior.
+   - It has no front indicators, so it signals with its rear blinkers only.
+   - The tailgate's plate recess is painted the body colour, the same fix as the Kiri '86.
+   - The ASSETS.md row and the credit line, in ASSETS.md and in the in-game Credits, are added.
+   - The model rotation is now 4 (`trafficPlan.cars`).
+   - Size 4.70 × 1.75 m. Body 12,078 / 4,300 / 688 triangles.
+   - traffic.glb 0.42 → 0.68 MB.
+   - First load: Low 8.6 MB, Medium 22.3 MB, High 37.5 MB.
+5. **The boot, head and pause e2e tests, rerun alone** (the dev, preview and old comparison servers were all stopped first; one worker): **all three still fail, as before R6.**
+   - boot: the start button is not enabled within its 5 s wait (loading in software takes longer).
+   - head and pause: the 60 s waits for sim time run out, because the sim runs far below real time on the software renderer.
+   - It is the test machine. The specs need longer waits or direct sim stepping, which is a separate job, not done.
+
+### Build tool
+`repaint` in the car specs: `{ match, box (source frame), cls, colour? }`. It moves the triangles inside a box to another surface class and colour. The build fails if a repaint catches nothing.
+
+### Shots (`docs/shots/r6b/`)
+- `traffic-four-models.png`: the wagon (nearest), the pickup beside it, then the Kiri '94 (red) and the Kiri '86 (dark) farther up the lane.
+- `traffic-pickup-rear.png`: the tailgate with the plate recess filled.
+- `traffic-kiri86-bumper-fixed.png`: the silver Kiri '86 from the front.
+- `traffic-wagon-grille-fixed.png` and `-crop.png`: the white wagon's grille.
+
+### Falls short
+- The grille has no sheen, and the slat edges are faint in deep shade.
+- The Kiri '86 plate patch is a shade lighter than the bumper round it.
+- The pickup:
+  - a faint outline of the plate recess is still visible;
+  - a small light mark sits on its front fender (a side marker or a moulding, not a badge);
+  - a few dark marks on the tailgate.
+- The pickup and the Kiri cars are all older designs. The street is still a bit retro.
+
+### What to judge
+1. The four shots above.
+2. Drive and look for the pickup in cross traffic: its rear blinkers and brake lights.
+
+## R6 stage (b): traffic car models (2026-12-04, accepted with the fixes above)
 The box cars are gone. Moving traffic is drawn with real models: the Kiri '86, the Kiri '94 and the station wagon.
 
 ### What was built

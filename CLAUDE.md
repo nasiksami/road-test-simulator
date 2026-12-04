@@ -33,6 +33,11 @@ Planning lives in `docs/`. Read `docs/SPEC.md` and `docs/STATUS.md` before start
 - Sound: you cannot judge this either. State what plays when, and tell the user what to listen for.
 - Performance: measure, do not estimate. Headless Chromium frame rates mean nothing; the user reads the real numbers from the F1 panel on the reference machine.
 
+## Browsers (user, 2026-12-04)
+- Never launch the user's installed Chrome or Brave with the user's own profile (logins, cookies, history). Only fresh temporary profiles (Playwright's default `launch()`, never `launchPersistentContext` or `--user-data-dir` pointing at a real profile), deleted afterwards.
+- Ask before launching visible (headed) browser windows: say how many runs and roughly how long. Headless runs (`npm run e2e`, screenshots) need no ask.
+- Frame-rate numbers on the user's hardware come from the user: they run the F1 benchmark and paste it, unless they ask Claude to measure.
+
 ## Screenshots
 - Five fixed camera bookmarks, defined in one place in code and used by `npm run e2e`.
 - Before starting a visual change, save the current state as `docs/shots/<milestone>/<bookmark>-before.png`. When done, save `<bookmark>-after.png` from the same bookmark, seed and preset.

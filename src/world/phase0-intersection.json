@@ -29,7 +29,8 @@
     "cars": [
       { "id": "kiri86", "length": 4.312, "width": 1.761 },
       { "id": "kiri94", "length": 4.534, "width": 1.804 },
-      { "id": "wagon", "length": 4.776, "width": 1.824 }
+      { "id": "wagon", "length": 4.776, "width": 1.824 },
+      { "id": "doutrive78", "length": 4.703, "width": 1.746 }
     ],
     "colours": ["#9a9ea3", "#22314f", "#f0f0ec", "#7a1f1f", "#1a1b1d", "#3c4a3a", "#b8ad94", "#596068"]
   },

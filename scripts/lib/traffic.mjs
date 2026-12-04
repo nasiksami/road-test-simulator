@@ -14,7 +14,7 @@ import { dirname, join } from 'node:path';
 import { Document } from '@gltf-transform/core';
 import { dedup, meshopt, prune, simplifyPrimitive, weldPrimitive } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
-import { FACE, apply, det3, hexLinear, newerThanAll, sampler, windsAgainst } from './parked.mjs';
+import { FACE, apply, det3, hexLinear, newerThanAll, sampler, windsAgainst, repaintRule, checkRepaints, repaintColour } from './parked.mjs';
 
 /** Surface classes stored in `_MAT`. Must match TRAFFIC_MAT in src/render/traffic.ts.
     tail* are tail and brake lamps; tailInd* also flash as the indicator on their side (cars with red rear signals). */
@@ -43,6 +43,7 @@ async function gatherTriangles(doc, spec) {
   const textures = new Map();
   const unmatched = new Set();
   const used = new Set();
+  const repainted = new Set();
   for (const node of doc.getRoot().listNodes()) {
     const mesh = node.getMesh();
     if (!mesh) continue;
@@ -68,20 +69,24 @@ async function gatherTriangles(doc, spec) {
         const [px, pz] = face([p[0], p[2]]), [nx, nz] = face([n[0] / len, n[2] / len]);
         let c = fixed ?? (cls === 'paint' ? [1, 1, 1] : factor.slice(0, 3));
         if (sample && uv) { const t = sample(...uv.getElement(i, [])); c = [c[0] * t[0], c[1] * t[1], c[2] * t[2]]; }
-        return { p: [px, p[1], pz], n: [nx, n[1] / len, nz], c };
+        return { p: [px, p[1], pz], n: [nx, n[1] / len, nz], c, s: p };
       };
       const idx = prim.getIndices();
       const count = idx ? idx.getCount() : pos.getCount();
       for (let i = 0; i < count; i += 3) {
         const k = [0, 1, 2].map((j) => (idx ? idx.getScalar(i + j) : i + j));
-        const v = k.map(vertex);
+        let v = k.map(vertex);
+        const centre = [0, 1, 2].map((a) => (v[0].s[a] + v[1].s[a] + v[2].s[a]) / 3);
+        const r = repaintRule(spec, label, centre, repainted);
+        if (r) v = v.map((x) => ({ ...x, c: repaintColour(r) }));
         const w = flip ? [v[0], v[2], v[1]] : v;
-        tris.push({ cls, wheel, v: windsAgainst(w.map((x) => x.p), w.map((x) => x.n)) ? [w[0], w[2], w[1]] : w });
+        tris.push({ cls: r ? r.cls : cls, wheel, v: windsAgainst(w.map((x) => x.p), w.map((x) => x.n)) ? [w[0], w[2], w[1]] : w });
       }
     }
   }
   if (unmatched.size) throw new Error(`traffic car ${spec.source}: no rule for ${[...unmatched].join(', ')}`);
   for (const rule of spec.rules) if (!used.has(rule)) throw new Error(`traffic car ${spec.source}: rule ${rule[0]} matches nothing`);
+  checkRepaints(spec, repainted, `traffic car ${spec.source}`);
 
   // Lamp sides, and front indicators cut from the outer ends of a head lamp where the car has no separate ones.
   for (const t of tris) {

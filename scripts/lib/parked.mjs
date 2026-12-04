@@ -37,7 +37,22 @@ export function windsAgainst(p, n) {
   return dot < 0;
 }
 
-export const hexLinear =(hex) => [1, 3, 5].map((i) => toLinear(parseInt(hex.slice(i, i + 2), 16) / 255));
+/** A car's `repaint` entry that catches a triangle: `match` on "node|material", and the triangle's centre inside `box`
+    ([[x, y, z] low, [x, y, z] high], the source file's own frame and units, before turning). Gives the triangle a new
+    class and colour (sRGB hex; paint needs none). Used where a part's colour is wrong in one place only: the bumper
+    behind a dropped number plate, a grille that shares a near-black material. `used` collects the entries that caught
+    something, so an entry that catches nothing is reported. */
+export function repaintRule(spec, label, centre, used) {
+  const r = (spec.repaint ?? []).find((e) => e.match.test(label) && centre.every((x, a) => x >= e.box[0][a] && x <= e.box[1][a]));
+  if (r) used.add(r);
+  return r;
+}
+export function checkRepaints(spec, used, what) {
+  for (const r of spec.repaint ?? []) if (!used.has(r)) throw new Error(`${what}: repaint ${r.match} catches nothing in its box`);
+}
+export const repaintColour = (r) => (r.colour ? hexLinear(r.colour) : [1, 1, 1]);
+
+export const hexLinear = (hex) =>[1, 3, 5].map((i) => toLinear(parseInt(hex.slice(i, i + 2), 16) / 255));
 
 /** Turn a direction the source's front faces into -z: [x, z] -> [x', z'] about the vertical. */
 export const FACE = {
@@ -71,6 +86,7 @@ async function gatherCar(doc, spec) {
   const textures = new Map();
   const unmatched = new Set();
   const used = new Map();   // rule -> the materials it caught
+  const repainted = new Set();
   for (const node of doc.getRoot().listNodes()) {
     const mesh = node.getMesh();
     if (!mesh) continue;
@@ -91,8 +107,10 @@ async function gatherCar(doc, spec) {
       const sample = colour || cls === 'paint' ? null : await sampler(doc, material?.getBaseColorTexture(), textures);
       const fixed = colour ? hexLinear(colour) : null;
       const base = g.positions.length / 3;
+      const source = [];   // each vertex in the source's own frame, for `repaint` boxes
       for (let i = 0; i < pos.getCount(); i++) {
         const p = apply(m, pos.getElement(i, []), 1);
+        source.push(p);
         const n = apply(m, nrm.getElement(i, []), 0);
         const len = Math.hypot(...n) || 1;
         const [px, pz] = face([p[0], p[2]]), [nx, nz] = face([n[0] / len, n[2] / len]);
@@ -108,11 +126,24 @@ async function gatherCar(doc, spec) {
         const t = [0, 1, 2].map((k) => base + (idx ? idx.getScalar(i + k) : i + k));
         const w = flip ? [t[0], t[2], t[1]] : t;
         const at = (j, a) => [a[w[j] * 3], a[w[j] * 3 + 1], a[w[j] * 3 + 2]];
-        g.indices.push(...(windsAgainst([0, 1, 2].map((j) => at(j, g.positions)), [0, 1, 2].map((j) => at(j, g.normals))) ? [w[0], w[2], w[1]] : w));
+        const tri = windsAgainst([0, 1, 2].map((j) => at(j, g.positions)), [0, 1, 2].map((j) => at(j, g.normals))) ? [w[0], w[2], w[1]] : w;
+        const centre = [0, 1, 2].map((a) => tri.reduce((s, v) => s + source[v - base][a], 0) / 3);
+        const r = repaintRule(spec, label, centre, repainted);
+        if (!r) { g.indices.push(...tri); continue; }
+        // Moved into its new class's group with fresh vertices in the new colour.
+        const to = groups.get(r.cls) ?? { positions: [], normals: [], colours: [], indices: [] };
+        groups.set(r.cls, to);
+        for (const v of tri) {
+          to.indices.push(to.positions.length / 3);
+          to.positions.push(g.positions[v * 3], g.positions[v * 3 + 1], g.positions[v * 3 + 2]);
+          to.normals.push(g.normals[v * 3], g.normals[v * 3 + 1], g.normals[v * 3 + 2]);
+          to.colours.push(...repaintColour(r));
+        }
       }
     }
   }
   if (unmatched.size) throw new Error(`parked car ${spec.source}: no rule for ${[...unmatched].join(', ')}`);
+  checkRepaints(spec, repainted, `parked car ${spec.source}`);
   // A pattern that catches nothing, or one that catches every material of a many-material car, is a mistake.
   const materials = new Set([...used.values()].flatMap((m) => [...m]));
   for (const rule of spec.rules) {
