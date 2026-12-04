@@ -158,6 +158,11 @@ one hides behind the others, and the soak test only helps if each layer is green
   - Tests include a pass and a fail drive for each.
 - Expected cost: signal heads and poles go into the furniture BatchedMesh, so no new calls. Lit lenses are an
   instance flag.
+- **Also in (e): the strip mall on HARVEST DR's north-east corner** (held empty since (a0)).
+  - The back lane east of WILLOW AVE north of HARVEST DR stops dead in the grass at the held corner (lane graph node `deadEnd` at z −496.45).
+  - When the strip mall is built, the lane must meet the mall's back (service and loading area) or be given a proper end.
+  - The lane graph's single allowed dead end then goes away. Its test expects exactly one dead end until then.
+  - (User decision, 2026-12-04: leave it until the strip mall.)
 
 ## Budgets for the whole of R6 (to be replaced by the benchmark)
 | | Calls added on High | Triangles added (incl. shadows) |

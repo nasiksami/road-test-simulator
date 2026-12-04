@@ -227,6 +227,8 @@ export const TUNING_SPEC = {
     wearEdge: p(0.15, -0.2, 0.4, 0.01, '×', 'Parking lane and gutter edge dustier (+)'),
     markingBrightness: p(0.9, 0.3, 1.5, 0.05, '×', 'Road paint and decal brightness'),
     markingOpacity: p(1, 0.2, 1, 0.05, '', 'Road paint and decal opacity'),
+    // Debug view of the lane graph (R6 stage (a)): lanes, turns, stubs, pedestrian paths, holds and conflicts.
+    laneGraph: choice(0, 'Lane graph overlay (debug)', OFF_ON),
     markingFarBoost: p(1.5, 0, 4, 0.1, '×', 'Road paint opacity boost far away (offsets mipmap thinning)'),
     markingFarStart: p(25, 5, 100, 1, 'm', 'Paint boost starts'),
     markingFarFull: p(150, 30, 400, 5, 'm', 'Paint boost full'),
@@ -238,6 +240,10 @@ export const TUNING_SPEC = {
     houseRoughness: p(1, 0.3, 1.5, 0.05, '×', 'House surfaces roughness'),
     houseGlassRoughness: p(0.08, 0.02, 0.5, 0.01, '', 'Window glass roughness (lower = sharper reflections)'),
     houseGlassReflection: p(0.6, 0, 1, 0.05, '', 'Window glass reflection of the sky (0 = dark, 1 = mirror)'),
+    // Detail by distance from the camera (R6), scaled by the quality setting's detail distance.
+    houseLodNear: p(90, 20, 400, 5, 'm', 'Houses: full detail out to'),
+    houseLodFar: p(200, 40, 800, 10, 'm', 'Houses: middle detail out to, then the far version'),
+    houseShadowRange: p(160, 40, 600, 10, 'm', 'Houses: cast shadows out to'),
     // --- trees and shrubs (R5 stage (c)). One bark and one leaf material for all of them. Detail level by distance
     // from the camera, scaled by each tree's size (a 20 m elm switches later than a 3 m lilac).
     treeLodNear: p(32, 10, 120, 1, 'm', 'Trees: full detail out to (for a 10 m tree)'),
@@ -347,7 +353,7 @@ export const TUNING_SPEC = {
     mirrorSize: choice(2, 'Mirror resolution (width)', ['128 px', '256 px', '512 px']),
     mirrorRate: choice(0, 'Mirror update', ['Every frame', 'Every 2nd frame', 'Every 3rd frame']),
     maxPixelRatio: p(2, 0.5, 2, 0.25, '×', 'Resolution cap (device pixels per CSS pixel)'),
-    detailRange: p(1, 0.4, 1, 0.05, '×', 'Detail distance: scales how far trees, shrubs, furniture and parked-car detail reach'),
+    detailRange: p(1, 0.4, 1, 0.05, '×', 'Detail distance: scales how far trees, shrubs, houses, furniture and parked-car detail reach'),
   },
 } as const satisfies Record<string, Record<string, ParamSpec>>;
 

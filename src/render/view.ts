@@ -10,6 +10,7 @@ import { Environment, HDRI_SIZES } from './environment';
 import { Houses } from './houses';
 import { Trees } from './trees';
 import { Furniture } from './furniture';
+import { LaneOverlay } from './laneOverlay';
 import { Parked } from './parked';
 import { Signs } from './signs';
 import { Mirrors, type MirrorName } from './mirrors';
@@ -46,6 +47,7 @@ export class View {
   private readonly signs: Signs;
   private readonly furniture: Furniture;
   private readonly parked: Parked;
+  private readonly lanes: LaneOverlay;
   private textureSizes: readonly number[] = [];
   /** Texture size last asked for, or -1 before the first load. */
   private textureSize = -1;
@@ -107,11 +109,12 @@ export class View {
     this.signs = new Signs(world);
     this.furniture = new Furniture(world);
     this.parked = new Parked(world);
+    this.lanes = new LaneOverlay(world);
     this.shadows = new Shadows(this.renderer, this.scene, this.camera);
     this.post = new PostFx(this.renderer, this.scene, this.camera, this.environment.overlay);
     this.mirrors = new Mirrors(this.renderer, this.scene);
 
-    this.scene.add(buildScenery(world), this.houses.group, this.trees.group, this.signs.group, this.furniture.group, this.parked.group);
+    this.scene.add(buildScenery(world), this.houses.group, this.trees.group, this.signs.group, this.furniture.group, this.parked.group, this.lanes.group);
     this.scene.add(this.player.group, this.pedestrian);
     this.shadows.register(this.scene);
     this.applyQuality();
@@ -315,7 +318,8 @@ export class View {
     this.environment.update(this.render, this.focus.set(c.x, 0, c.z), this.camera.position, this.shadows.active);
     this.shadows.update(this.render, this.environment.sunDirection, this.environment.sun.color);
     this.surfaces.update(this.render);
-    this.houses.update(this.render);
+    this.houses.update(this.render, this.quality, this.camera);
+    this.lanes.setVisible(this.render.laneGraph === 1);
     this.trees.update(this.render, this.quality, this.camera, sim.t, this.environment.sunDirection, this.shadows.cascadeInfo());
     this.furniture.update(this.render, this.quality, this.camera);
     this.parked.update(this.render, this.quality, this.camera);

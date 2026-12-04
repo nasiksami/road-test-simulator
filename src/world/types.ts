@@ -291,6 +291,8 @@ export interface World {
       crossings are painted (the others are unmarked crossings at the corner). */
   crosswalk: { nearZ: number; farZ: number; marked: Array<'ns' | 'ew'> };
   speedLimitKmh: number;
+  /** How the lane graph is built (R6 stage (a)). */
+  trafficPlan: TrafficPlan;
   schoolZone: { startZ: number; endZ: number; halfWidth: number; limitKmh: number };
   pullOver: { nearZ: number; farZ: number };
   start: { x: number; z: number; heading: number; pullOutZoneMinZ: number };
@@ -332,6 +334,20 @@ export interface Grid extends World {
 }
 
 /** The world file: the town-wide plans and the main street, then the intersections. */
+/** The lane graph's numbers (src/world/laneGraph.ts). `curveLateralAccel`: sideways acceleration a turn's curve speed
+    allows (m/s²). `backLaneSpeedKmh`, `stubSpeedKmh`: speeds in the back lanes, and in and out of driveways, lane
+    mouths and parking spaces. `join`: how far along the street a turn out of a driveway or lane meets its lane (m).
+    `driveDepth`: where a driveway's path starts, from the property line (m). `parkingJoin`: the same as `join` for a
+    parking space. */
+export interface TrafficPlan {
+  curveLateralAccel: number;
+  backLaneSpeedKmh: number;
+  stubSpeedKmh: number;
+  join: number;
+  driveDepth: number;
+  parkingJoin: number;
+}
+
 export interface TownFile extends Omit<World, 'stopLineZ' | 'crosswalk' | 'signs' | 'lots' | 'lanes' | 'fills' | 'streets' | 'parkingPlan' | 'furniturePlan'> {
   route: string;
   streets: { ns: string; blade: string; bladeText: string };

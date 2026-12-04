@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { phase0World as G } from '../src/world';
-import { keptLots, ownsRoad, townCurbClearance, townLots, zRange } from '../src/world/grid';
+import { intersectionAt, keptLots, ownsRoad, townCurbClearance, townLots, zRange } from '../src/world/grid';
 import { halfWidthOf } from '../src/world/curbs';
 import { FURNITURE_RADIUS, townFurniture, townSignLines } from '../src/world/furniture';
 import { rectanglesOverlap, townParkedCars, type ParkedCar } from '../src/world/parking';
@@ -21,7 +21,7 @@ const meshes = (file: string): Array<{ name: string; extras: Record<string, unkn
   const length = glb.readUInt32LE(12);
   return JSON.parse(glb.subarray(20, 20 + length).toString('utf8')).meshes;
 };
-const models = meshes('houses.glb').map((m) => ({ name: m.name, ...m.extras }) as HouseModelInfo);
+const models = meshes('houses.glb').filter((m) => !m.extras.lodOf).map((m) => ({ name: m.name, ...m.extras }) as HouseModelInfo);
 const species = meshes('trees.glb').filter((m) => m.extras.level === 0 && m.extras.part === 'leaves').map((m) => m.extras as unknown as TreeSpecies);
 const bySpecies = new Map(species.map((s) => [s.variant, s]));
 
@@ -106,6 +106,14 @@ describe('the town at the seams', () => {
   ];
   const signs = G.intersections.flatMap((g) => g.signs.map((s) => ({ ...s, z: s.z + g.z })));
   const lines = townSignLines(G).flatMap((s) => s.lines);
+
+  it('gives every intersection its community mailboxes, on its own blocks', () => {
+    for (const g of G.intersections) {
+      const own = F.mailboxes.filter((m) => intersectionAt(G, m.z) === g);
+      expect(own.length, g.id).toBe(g.local.furniturePlan.mailboxes.length);
+      expect(own.length, g.id).toBeGreaterThanOrEqual(2);
+    }
+  });
 
   it('never overlaps two parked cars, and parks only in a parking lane', () => {
     for (let i = 0; i < cars.length; i++) {

@@ -95,6 +95,48 @@ function gatherHouse(node, pack, info) {
   return { positions, normals, slots, indices, extras };
 }
 
+/** A lower detail level of a built house: each part (slot) simplified on its own, so a wall never takes on a roof's
+    paint, then joined again. */
+function lowerLevel(outDoc, accessor, primitive, level) {
+  const pos = primitive.getAttribute('POSITION'), nrm = primitive.getAttribute('NORMAL'), slot = primitive.getAttribute('_SLOT'), idx = primitive.getIndices();
+  const bySlot = new Map();
+  for (let t = 0; t < idx.getCount(); t += 3) {
+    const s = slot.getScalar(idx.getScalar(t));
+    if (!bySlot.has(s)) bySlot.set(s, []);
+    bySlot.get(s).push(idx.getScalar(t), idx.getScalar(t + 1), idx.getScalar(t + 2));
+  }
+  const positions = [], normals = [], slots = [], indices = [];
+  for (const [s, tris] of bySlot) {
+    const remap = new Map(), p = [], n = [], ix = [];
+    for (const v of tris) {
+      if (!remap.has(v)) { remap.set(v, p.length / 3); p.push(...pos.getElement(v, [])); n.push(...nrm.getElement(v, [])); }
+      ix.push(remap.get(v));
+    }
+    const part = outDoc.createPrimitive()
+      .setAttribute('POSITION', accessor('VEC3', new Float32Array(p)))
+      .setAttribute('NORMAL', accessor('VEC3', new Float32Array(n)))
+      .setIndices(accessor('SCALAR', new Uint32Array(ix)));
+    weldPrimitive(part, {});
+    const pidx = part.getIndices().getArray(), ppos = part.getAttribute('POSITION').getArray();
+    const target = Math.max(3, Math.floor((pidx.length * level.ratio) / 3) * 3);
+    const [kept] = MeshoptSimplifier.simplifySloppy(new Uint32Array(pidx), new Float32Array(ppos), 3, null, target, level.error);
+    part.getIndices().setArray(new Uint32Array(kept));
+    const pp = part.getAttribute('POSITION'), pn = part.getAttribute('NORMAL'), pi = part.getIndices();
+    const base = positions.length / 3, used = new Map();
+    for (let i = 0; i < pi.getCount(); i++) {
+      const v = pi.getScalar(i);
+      if (!used.has(v)) { used.set(v, base + used.size); positions.push(...pp.getElement(v, [])); normals.push(...pn.getElement(v, [])); slots.push(s); }
+      indices.push(used.get(v));
+    }
+    part.dispose();
+  }
+  return outDoc.createPrimitive()
+    .setAttribute('POSITION', accessor('VEC3', new Float32Array(positions)))
+    .setAttribute('NORMAL', accessor('VEC3', new Float32Array(normals)))
+    .setAttribute('_SLOT', accessor('SCALAR', new Uint8Array(slots)))
+    .setIndices(accessor('SCALAR', new Uint32Array(indices)));
+}
+
 async function buildHouseModel({ src, out, io, pack }) {
   const doc = await io.read(join(src, pack.source));
   const nodes = new Map(doc.getRoot().listNodes().map((n) => [n.getName(), n]));
@@ -103,6 +145,7 @@ async function buildHouseModel({ src, out, io, pack }) {
   const scene = outDoc.createScene('houses');
   const accessor = (type, array) => outDoc.createAccessor().setType(type).setArray(array).setBuffer(buffer);
   let triangles = 0;
+  const levelReport = [];
   for (const [nodeName, info] of Object.entries(pack.houses)) {
     if (info.kinds.length === 0) continue;   // not used on any lot
     const node = nodes.get(nodeName);
@@ -120,10 +163,20 @@ async function buildHouseModel({ src, out, io, pack }) {
     simplifyPrimitive(primitive, { simplifier: MeshoptSimplifier, ratio: 0, error: pack.simplify, lockBorder: true });
     const mesh = outDoc.createMesh(info.name).addPrimitive(primitive).setExtras(h.extras);
     scene.addChild(outDoc.createNode(info.name).setMesh(mesh));
-    triangles += primitive.getIndices().getCount() / 3;
+    const full = primitive.getIndices().getCount() / 3;
+    triangles += full;
+    const counts = [full];
+    for (const [li, level] of pack.levels.entries()) {
+      const lod = lowerLevel(outDoc, accessor, primitive, level);
+      const name = `${info.name}~lod${li + 1}`;
+      scene.addChild(outDoc.createNode(name).setMesh(outDoc.createMesh(name).addPrimitive(lod).setExtras({ lodOf: info.name, level: li + 1 })));
+      counts.push(lod.getIndices().getCount() / 3);
+    }
+    levelReport.push(`${info.name} ${counts.join(' / ')}`);
   }
   await outDoc.transform(dedup(), weld(), prune({ keepAttributes: true }), meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
   await io.write(join(out, 'models/houses.glb'), outDoc);
+  console.log(`         houses    triangles by level: ${levelReport.join('; ')}`);
   return triangles;
 }
 

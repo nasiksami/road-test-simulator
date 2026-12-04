@@ -13,7 +13,7 @@ const meshes = (file: string): Array<{ name: string; extras: Record<string, unkn
   return JSON.parse(glb.subarray(20, 20 + length).toString('utf8')).meshes;
 };
 
-const models = meshes('houses.glb').map((m) => ({ name: m.name, ...m.extras }) as HouseModelInfo);
+const models = meshes('houses.glb').filter((m) => !m.extras.lodOf).map((m) => ({ name: m.name, ...m.extras }) as HouseModelInfo);
 const species = meshes('trees.glb')
   .filter((m) => m.extras.level === 0 && m.extras.part === 'leaves')
   .map((m) => m.extras as unknown as TreeSpecies);

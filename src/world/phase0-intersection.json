@@ -19,6 +19,14 @@
     "drawnLength": 900
   },
   "speedLimitKmh": 50,
+  "trafficPlan": {
+    "curveLateralAccel": 2.5,
+    "backLaneSpeedKmh": 20,
+    "stubSpeedKmh": 10,
+    "join": 6,
+    "driveDepth": 6,
+    "parkingJoin": 8
+  },
   "schoolZone": {
     "startZ": -40,
     "endZ": -110,
@@ -508,7 +516,10 @@
         {"kind":"stop","x":12.4,"z":-6.9,"width":0.75,"height":0.75,"faceSouth":false,"face":"east"}
       ],
       "noParking": [],
-      "mailboxes": [],
+      "mailboxes": [
+        {"road":"ew","side":-1,"along":38},
+        {"road":"ns","side":1,"along":-72}
+      ],
       "lots": [
         {"id":"aspen:N-E-01","x0":9.65,"x1":45.65,"z0":-21.85,"z1":-9.65,"faces":"west","kind":"bungalow","garage":"lane","seed":229300985,"driveway":null,"garageRect":{"x0":37.75,"x1":44.45,"z0":-15.485,"z1":-11.485}},
         {"id":"aspen:N-E-02","x0":9.65,"x1":45.65,"z0":-34.05,"z1":-21.85,"faces":"west","kind":"bungalow","garage":"lane","seed":602958094,"driveway":null,"garageRect":{"x0":37.75,"x1":44.45,"z0":-31.853,"z1":-25.153}},
@@ -694,7 +705,10 @@
         {"kind":"stop","x":12.4,"z":-8.7,"width":0.75,"height":0.75,"faceSouth":false,"face":"east"}
       ],
       "noParking": [],
-      "mailboxes": [],
+      "mailboxes": [
+        {"road":"ew","side":1,"along":-42},
+        {"road":"ns","side":-1,"along":-74}
+      ],
       "reserved": [
         {"x0":9.65,"x1":79.65,"z0":-56.45,"z1":-11.45,"use":"stripMall"}
       ],

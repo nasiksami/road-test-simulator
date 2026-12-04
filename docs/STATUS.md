@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-04 (R6 plan approved; stage (a0) built: three intersections along WILLOW AVE, with the road test unchanged. Waiting for the user's look and the live-site benchmark before stage (b).)
+Last updated: 2026-12-04 (R6 stage (a0) accepted. Stage (a) built: house distance limits (High back at R5's triangle count), mailboxes on the new blocks, and the lane graph with its F1 overlay. Waiting for the user's look, and the live-site benchmark before stage (b).)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -15,13 +15,108 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | Done. All three stages accepted, merged into master. Smaller HUD in the bonnet view too (the user's last fix). **Frame rate on the reference machine still not reported.** |
 | R4 Sound | Engine loops by rpm and load, tyres, wind, indicator, horn, ambience | Not started |
 | R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | Done. Declared complete by the user, merged into master and deployed. Stage (e) part one (Copy results, Low preset) shipped; **the benchmark was never pasted**, so detail distances and budgets were not tuned. |
-| R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | **Stage (a0) built** (three intersections), waiting for the user's look. Branch `r6-life`. Plan approved: `docs/R6-PLAN.md`. |
+| R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | **Stage (a) built** (lane graph; (a0) accepted), waiting for the user's look. Branch `r6-life`. Plan approved: `docs/R6-PLAN.md`. |
 | R7 Atmosphere | Time of day, night, rain, snow, grip by conditions | Not started |
 | Later | Rules and score sheet v2 with replay, Saskatoon slice from OpenStreetMap, parking | Not started |
 
 R2 was built in four stages with a stop after each; all four were accepted.
 
-## R6 stage (a0): three intersections along WILLOW AVE (2026-12-04, built; waiting for the user's look)
+## R6 stage (a): lane graph, with the pre-(a) fixes (2026-12-04, built; waiting for the user's look)
+Stage (a0) was accepted by the user. Before stage (a) the user asked for distance limits, mailboxes and three notes; all are done, and the lane graph is built.
+
+### Before stage (a)
+- **Distance limits for houses (High back at the R5 triangle count):**
+  - `npm run assets` now builds two lower detail levels of each house (`<name>~lod1`, `~lod2`) at about 40% and 15% of its triangles.
+    - Each part (wall, roof, trim...) is simplified on its own, so colours never bleed between parts.
+    - It uses meshoptimizer's sloppy simplifier. The pack's parts are open shells, and the ordinary one only got to 75%.
+  - Each house picks its level by distance from the camera:
+    - full detail to `houseLodNear` (90 m);
+    - middle detail to `houseLodFar` (200 m);
+    - beyond that, the far version.
+  - Houses beyond `houseShadowRange` (160 m) leave the shadow maps.
+  - All three distances are in the F1 panel and are scaled by the preset's detail distance. On Low (×0.6) that is 54 / 120 / 96 m.
+  - The rule applies by distance to every house, PRAIRIE's included, not only the new neighbourhoods. Whichever way you drive, a far house is cheap. Near PRAIRIE's houses keep full detail in every bookmark.
+  - Trees needed nothing. Beyond about 90 m (scaled by size) they are already billboards that cast no shadow, so the new neighbourhoods' trees cost little.
+  - The house model file went from 0.62 MB to 0.34 MB, because the R6 levels compress well.
+- **Community mailboxes:** ASPEN and HARVEST have two each, like PRAIRIE: one on the cross street and one on WILLOW, on their own blocks.
+- **Notes recorded for later:**
+  - The back lane north of HARVEST that stops in the grass is noted in `docs/R6-PLAN.md` stage (e), with the strip mall.
+  - **HARVEST DR's frontage:** a collector should later get different frontage from the residential streets: houses backing onto it with rear fences, a few larger houses, or a church. Not now (user, 2026-12-04).
+  - **All-way stop tab:** left out until the user gives the wording.
+
+### The lane graph (`src/world/laneGraph.ts`, pure, built from the town data in about 70 ms)
+| Part | What and how many |
+| --- | --- |
+| Street lanes | Every lane both ways on WILLOW and the cross streets, out to 300 m beyond the outer intersections. They are cut wherever something joins: 1,409 pieces. |
+| Turning paths | 38: straight, right and left from every approach lane. A right turn ends in the outer lane and a left turn in the inner one. Curves are tangent to both lanes, a quarter circle where the legs are equal. |
+| Back lanes | Two-way, one shared centre path: 4 lanes. Where seams split a back lane, the pieces are rejoined. |
+| Lane mouths | 20 stubs, into each cross street and back, both ways. |
+| Driveways | 290 driveways, 4 stubs each (out right, out left, in from either side). The 8 within 6 m of a street's end, 300 m out, have 2. |
+| Parking | 119 spaces (the parked cars' places), each with a way out into the lane ahead and in from behind. |
+| Holds | Stop lines where the control says: WILLOW only at PRAIRIE, all four approaches at ASPEN and HARVEST (each lane of the collector). A crosswalk hold on every approach, marked or not. Signal holds come with stage (e). |
+| Speeds | The limit on the streets. Curve speed for turns at 2.5 m/s² sideways: about 13 km/h right, 17 km/h left. 20 km/h in back lanes, 10 km/h for stubs. School-zone lanes are flagged; the 30 km/h by hours is for the AI to apply. |
+| Conflicts | 90 between turning paths: crossings in the box, and merges where two paths end in one lane. 1,240 pedestrian conflicts: crosswalks and driveway or lane-mouth crossings against vehicle paths. |
+| People | Sidewalks along every street, each corner's curve with a waiting spot at both crosswalks (24), 12 crosswalks, 295 driveway and lane-mouth crossings. One connected network. |
+
+All the numbers (curve acceleration, stub speeds, join distances) are in the world file's `trafficPlan`.
+
+**`src/world/laneGraphCheck.ts`** lists what must hold:
+- every node can be reached from the town's entries and leads to its exits;
+- no dead end except the strip-mall back lane;
+- turning paths keep half a car's width inside the curbs;
+- every stop line has its stop sign on the right of its approach, and every stop sign has a stop line;
+- every crossing pair of turns has a conflict point, found independently by distance;
+- every crosswalk meets the paths it crosses.
+
+`tests/laneGraph.test.ts` (12 tests): the real town has no problems. Four broken versions are each caught:
+- a stop sign moved across the road;
+- a turn cut across a corner;
+- a missing piece of lane;
+- deleted conflict points.
+
+**F1 overlay:** "Lane graph overlay (debug)" in "Lighting, shadows and effects", off by default (`&lanes=1` in the URL for screenshots). Colours:
+- white: lanes (pink in the school zone);
+- yellow: turns;
+- grey: stubs;
+- cyan: people;
+- red crosses: conflicts;
+- pink crosses: pedestrian conflicts;
+- bars: holds (red stop, orange crosswalk);
+- an arrowhead at the middle of each path.
+
+It is one line mesh, so it costs 1 draw call while on. While testing, a single 290 m back-lane line did not draw at all, so lines are drawn in pieces of 4 m or less.
+
+### Numbers (High, headless software renderer, so counts only)
+| Bookmark | Draw calls | Triangles: R5 → (a0) → now | Of which in shadows: (a0) → now |
+| --- | --- | --- | --- |
+| 1 Driver's seat | 182 | 2.47 M → 3.67 M → **2.47 M** | 1.29 M → 1.02 M |
+| 2 Chase at the stop sign | 164 | 1.70 M → 2.76 M → **1.80 M** | 1.21 M → 1.03 M |
+| 3 Raised corner | 179 | 1.48 M → 2.25 M → **1.53 M** | 1.02 M → 0.88 M |
+| 4 School zone | 133 | 1.23 M → 2.33 M → **1.39 M** | 1.00 M → 0.75 M |
+| 5 Pull-over, looking south | 129 | 1.47 M → 1.62 M → **1.25 M** | 0.79 M → 0.67 M |
+
+At bookmark 1, houses fell from 1.69 M to 0.49 M triangles. The rest is trees (0.78 M), parked cars (0.27 M) and the player's car (0.41 M).
+
+### My critique
+- **Bookmark shots (before = the (a0) after-shots):**
+  - The changes are in far houses only: the horizon up WILLOW, and the houses in the left mirror at bookmark 1.
+  - 0.03–0.11% of pixels changed by more than 40 levels, against 0.005% run-to-run noise.
+  - Zoomed in 3×, far houses lose some window and porch detail, and a few roofs shade slightly differently. At normal size I can barely see it.
+  - Nothing within 90 m changed.
+- **Lane graph overlay** (`docs/shots/r6a/lanes-*.png`): the turning fans look like what a driver steers. Right turns hug the corner and lefts sweep through the middle. Stop and crosswalk bars sit at the painted stop lines. HARVEST's collector turns end in the right lanes.
+- **Falls short:**
+  - Pedestrian lines are thin and hard to see from high up.
+  - Driveway stubs on the far side make the overlay busy mid-block.
+  - A left turn out of a driveway across the collector is allowed in the graph. Whether the AI should do that at a busy collector is for stage (c).
+  - The corner waiting spots sit on the sidewalk's middle line, not at the curb ramp. Good enough for routing, but people will stand there in (c3) and (d), and may need moving to the ramp.
+  - There are no U-turns and no lane changes on the collector. Cars keep the lane they start in, and each turn has a fixed lane. Lane changes would be a (c2) addition if needed.
+
+### What to judge
+1. Look at `docs/shots/r6a/lanes-*.png`, or open F1 → "Lane graph overlay" in the dev build and fly over the town. Do the turns, stop lines and pedestrian paths sit where you'd expect?
+2. Compare `docs/shots/r6a/<bookmark>-before/after.png`. Is the distant house simplification acceptable to you?
+3. On the reference machine: does High still hold its frame rate with the new town? The triangle counts are back at R5's.
+
+## R6 stage (a0): three intersections along WILLOW AVE (2026-12-04, accepted by the user)
 The town now has three intersections:
 
 - **PRAIRIE ST (z 0):** the road test, unchanged.

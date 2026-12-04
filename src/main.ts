@@ -95,6 +95,8 @@ function showLoadError(message: string): void {
 async function boot(): Promise<void> {
   // One tuning object for the whole session: the sim reads it every tick, the debug panel edits it.
   const tuning = loadTuning();
+  // &lanes=1 shows the lane graph overlay (screenshots of the debug view).
+  if (new URLSearchParams(window.location.search).get('lanes') === '1') tuning.render.laneGraph = 1;
   let view: View;
   try {
     view = new View(canvas, world, tuning);

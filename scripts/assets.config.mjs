@@ -105,6 +105,11 @@ export const HOUSE_PACK = {
   scale: 2.35,
   ground: -0.04,
   simplify: 0.0005,   // greatest surface movement when merging needless triangles, as a share of each house's size
+  // Lower detail levels for houses further away (R6): each part (slot) simplified on its own to about `ratio` of its
+  // triangles, its surface allowed to move by `error` of the part's size. The pack's parts are open shells whose
+  // borders the ordinary simplifier keeps, so it barely gets below 75 %; these use meshoptimizer's sloppy simplifier,
+  // which ignores topology (as the parked cars' far level). Built as `<name>~lod1`, `<name>~lod2`.
+  levels: [{ ratio: 0.35, error: 0.015 }, { ratio: 0.12, error: 0.05 }],
   slots: { bricks: 'accent', panneling: 'cladding', shingles: 'roof', material: 'trim', glass: 'glass', iron: 'metal', Plaster17_6K: 'slab' },
   dropMaterials: ['handle', 'black', 'Material'],   // door handles (463 triangles each), the ground plane, the 3D text labels
   houses: {
