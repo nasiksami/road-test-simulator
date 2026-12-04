@@ -222,6 +222,228 @@
       ]
     }
   },
+  "houseTextures": {
+    "layers": [
+      {
+        "name": "siding",
+        "tileMetres": 1.6,
+        "level": 0.78
+      },
+      {
+        "name": "stucco",
+        "tileMetres": 2,
+        "level": 0.8
+      },
+      {
+        "name": "brick",
+        "tileMetres": 1.15,
+        "level": 0.42
+      },
+      {
+        "name": "shingles",
+        "tileMetres": 3,
+        "level": 0.5
+      }
+    ],
+    "files": [
+      {
+        "map": "color",
+        "size": 512,
+        "file": "textures/house/house_color_512.ktx2",
+        "bytes": 215166
+      },
+      {
+        "map": "normal",
+        "size": 512,
+        "file": "textures/house/house_normal_512.ktx2",
+        "bytes": 928274
+      },
+      {
+        "map": "orm",
+        "size": 512,
+        "file": "textures/house/house_orm_512.ktx2",
+        "bytes": 138286
+      },
+      {
+        "map": "color",
+        "size": 1024,
+        "file": "textures/house/house_color_1024.ktx2",
+        "bytes": 780002
+      },
+      {
+        "map": "normal",
+        "size": 1024,
+        "file": "textures/house/house_normal_1024.ktx2",
+        "bytes": 4155028
+      },
+      {
+        "map": "orm",
+        "size": 1024,
+        "file": "textures/house/house_orm_1024.ktx2",
+        "bytes": 510888
+      }
+    ]
+  },
+  "treeTextures": {
+    "cardLayers": 5,
+    "bark": {
+      "layers": [
+        "elm",
+        "spruce",
+        "maple",
+        "lilac"
+      ],
+      "files": [
+        {
+          "size": 256,
+          "file": "textures/trees/bark_256.ktx2",
+          "bytes": 77349
+        },
+        {
+          "size": 512,
+          "file": "textures/trees/bark_512.ktx2",
+          "bytes": 232477
+        }
+      ]
+    },
+    "cards": {
+      "layers": [
+        "elm",
+        "spruce",
+        "spruce-twig",
+        "maple",
+        "lilac"
+      ],
+      "files": [
+        {
+          "size": 512,
+          "file": "textures/trees/cards_512.ktx2",
+          "bytes": 238586
+        },
+        {
+          "size": 1024,
+          "file": "textures/trees/cards_1024.ktx2",
+          "bytes": 599635
+        }
+      ]
+    },
+    "billboards": {
+      "layers": [
+        "elm-baked-z",
+        "elm-baked-x",
+        "spruce-baked-z",
+        "spruce-baked-x",
+        "Acer_large_1_Billboard_Mat",
+        "Acer_large_3_Billboard_Mat",
+        "Acer_medium_1_Billboard_Mat",
+        "Acer_medium_2_Billboard_Mat",
+        "Acer_medium_3_Billboard_Mat",
+        "Acer_small_1_Billboard_Mat",
+        "Acer_small_2_Billboard_Mat",
+        "Acer_small_3_Billboard_Mat",
+        "Lilac_bush_1_Billboard_Mat",
+        "Lilac_bush_2_Billboard_Mat",
+        "Lilac_bush_3_Billboard_Mat",
+        "Lilac_small_bush_1_Billboard_Mat",
+        "Lilac_small_bush_2_Billboard_Mat",
+        "Lilac_small_bush_3_Billboard_Mat"
+      ],
+      "files": [
+        {
+          "size": 256,
+          "file": "textures/trees/billboards_256.ktx2",
+          "bytes": 346305
+        },
+        {
+          "size": 512,
+          "file": "textures/trees/billboards_512.ktx2",
+          "bytes": 1058659
+        }
+      ]
+    }
+  },
+  "signs": {
+    "cells": {
+      "stop": [
+        0.003906,
+        0.003906,
+        0.3125,
+        0.3125
+      ],
+      "max": [
+        0.320313,
+        0.003906,
+        0.566406,
+        0.3125
+      ],
+      "school": [
+        0.574219,
+        0.003906,
+        0.882813,
+        0.3125
+      ],
+      "playground": [
+        0.003906,
+        0.320313,
+        0.3125,
+        0.628906
+      ],
+      "schoolTab": [
+        0.320313,
+        0.320313,
+        0.566406,
+        0.503906
+      ],
+      "noParking-left": [
+        0.574219,
+        0.320313,
+        0.699219,
+        0.503906
+      ],
+      "noParking-right": [
+        0.707031,
+        0.320313,
+        0.832031,
+        0.503906
+      ],
+      "noParking-both": [
+        0.839844,
+        0.320313,
+        0.964844,
+        0.503906
+      ],
+      "blade:WILLOW AVE": [
+        0.003906,
+        0.636719,
+        0.375,
+        0.699219
+      ],
+      "blade:PRAIRIE ST": [
+        0.382813,
+        0.636719,
+        0.753906,
+        0.699219
+      ],
+      "white": [
+        0.761719,
+        0.636719,
+        0.777344,
+        0.652344
+      ]
+    },
+    "files": [
+      {
+        "size": 512,
+        "file": "textures/signs/signs_512.ktx2",
+        "bytes": 50105
+      },
+      {
+        "size": 1024,
+        "file": "textures/signs/signs_1024.ktx2",
+        "bytes": 106906
+      }
+    ]
+  },
   "models": [
     {
       "name": "cone",
@@ -233,7 +455,7 @@
       "name": "car",
       "size": 512,
       "file": "models/car_512.glb",
-      "bytes": 573132,
+      "bytes": 573092,
       "triangles": 25915,
       "source": "models/generic_sedan_car/scene.gltf"
     },
@@ -241,7 +463,7 @@
       "name": "car",
       "size": 1024,
       "file": "models/car_1024.glb",
-      "bytes": 1514480,
+      "bytes": 1514440,
       "triangles": 60317,
       "source": "models/generic_sedan_car/scene.gltf"
     },
@@ -249,9 +471,38 @@
       "name": "car",
       "size": 2048,
       "file": "models/car_2048.glb",
-      "bytes": 4139088,
+      "bytes": 4139048,
       "triangles": 60317,
       "source": "models/generic_sedan_car/scene.gltf"
+    },
+    {
+      "name": "houses",
+      "file": "models/houses.glb",
+      "bytes": 227636
+    },
+    {
+      "name": "trees",
+      "file": "models/trees.glb",
+      "bytes": 1599000
+    },
+    {
+      "name": "parked",
+      "file": "models/parked.glb",
+      "bytes": 314256,
+      "cars": [
+        {
+          "id": "kiri86",
+          "length": 4.312,
+          "width": 1.761,
+          "height": 1.32
+        },
+        {
+          "id": "wagon",
+          "length": 4.776,
+          "width": 1.824,
+          "height": 1.5
+        }
+      ]
     }
   ],
   "libs": [

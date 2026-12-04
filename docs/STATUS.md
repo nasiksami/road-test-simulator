@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-03 (R3 complete and merged into master. R5 The street (before R4, by the user's decision): plan proposed on branch `r5-street`, waiting for the user's OK.)
+Last updated: 2026-12-03 (R5 stage (d) accepted, its two fixes done; stage (e) part one built: Copy results in the F1 panel and the Low preset checked. Waiting for the user's pasted benchmark before any change to detail distances or budgets.)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -14,12 +14,487 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | R2 The car | Real car model, wheels, interior, lights, three mirrors | Done. All four stages accepted by the user, merged into master. Generic Sedan (scaled to 0.9) as the player's car; the Kiri '86 is kept for traffic in R6. **Frame rate on the reference machine still not reported.** |
 | R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | Done. All three stages accepted, merged into master. Smaller HUD in the bonnet view too (the user's last fix). **Frame rate on the reference machine still not reported.** |
 | R4 Sound | Engine loops by rpm and load, tyres, wind, indicator, horn, ambience | Not started |
-| R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | **Planning.** Done before R4 by the user's decision. Branch `r5-street`, stages (a) to (e). Plan proposed, waiting for the user's OK. |
+| R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | **In progress.** Done before R4 by the user's decision. Branch `r5-street`, stages (a) to (e), a stop after each. Stage (a) road mesh accepted, with fixes done. Stages (b) houses, (c) trees and (d) street furniture, parked cars and signs accepted, with fixes done. **Stage (e) performance pass: part one built, waiting for the user's benchmark.** |
 | R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | Not started |
 | R7 Atmosphere | Time of day, night, rain, snow, grip by conditions | Not started |
 | Later | Rules and score sheet v2 with replay, Saskatoon slice from OpenStreetMap, parking | Not started |
 
 R2 was built in four stages with a stop after each; all four were accepted.
+
+## R5 stage (e): performance pass (2026-12-03, part one built; waiting for the user's benchmark)
+Nothing about detail distances or budgets has changed. Those wait for the user's pasted benchmark from the reference
+machine.
+
+### Copy results (F1 panel)
+- **Benchmark** now runs six measurements: Low, Medium and High, each from the driver's seat (mirrors on, as the
+  preset has them) and from the near chase view. Each one settles for 1.5 s, then times 2.5 s of real frames.
+  Draw calls and triangles are averaged over the measured frames and cover every pass: the main view, the shadow
+  maps and the mirrors.
+- When the run finishes, the camera and quality settings go back to how they were.
+- **Copy results** sits next to Benchmark and stays greyed out until a run has finished. It copies one block of
+  text: the GPU name; the resolution (drawn pixels, the canvas size and the pixel ratio); then one row per preset and
+  view with the average fps, worst frame time, draw calls and triangles, and whether the preset meets its target.
+  If the browser blocks the clipboard, the text opens in a box to copy by hand.
+- Tests: `tests/benchmark.test.ts` checks the queue order, the per-view averages, that settings are restored, and
+  the report format.
+- **I have not clicked it in a real browser.** Headless runs prove only that the page builds and the unit tests
+  pass. The fps figures are only meaningful on the reference machine.
+
+### Low preset on this scene
+- New tunable: **`quality.detailRange`**, 1 on High and Medium and 0.6 on Low. It scales every detail distance in the
+  street:
+  - trees are drawn to 360 m instead of 600 m (`treeRange`, new) and shrubs to 0.6 of their range;
+  - tree detail levels switch sooner;
+  - street furniture is drawn to 102 m instead of 170 m;
+  - parked cars drop to their middle and far detail levels at 13 m and 36 m instead of 22 m and 60 m.
+- Unchanged from R1:
+  - one shadow map, with no cascades;
+  - no post-processing;
+  - rear-view mirror only (the door mirrors draw 0 calls);
+  - 512 px textures, including the 512 px sign atlas.
+- Shots: `docs/shots/r5e/low-1.png` to `low-5.png`, the five bookmarks at `?quality=low`.
+
+| Bookmark | Low draw calls | Low triangles | of which shadow map | High draw calls | High triangles |
+| --- | --- | --- | --- | --- | --- |
+| 1 driver's seat | 46 | 619,803 | 292,220 | 181 | 2,465,630 |
+| 2 chase, stop sign | 66 | 490,061 | 259,198 | 164 | 1,700,306 |
+| 3 corner | 64 | 471,222 | 259,470 | 179 | 1,478,575 |
+| 4 school zone | 51 | 372,382 | 191,472 | 133 | 1,234,253 |
+| 5 car three-quarter | 49 | 479,868 | 177,817 | 129 | 1,471,794 |
+
+- **Download on Low: 7.8 MB first load** (Medium 21.5 MB, High 36.7 MB; the budget is 25 MB and 60 MB).
+- High measured again after the change: draw calls are identical to before (181 / 164 / 179 / 133 / 129). Triangles
+  are slightly lower at bookmarks 3 to 5 because the new parking setbacks removed some cars.
+- **What the Low shots show:**
+  - The street reads the same. Trees thin out only past about 360 m, which is hidden behind nearer trees in every
+    bookmark.
+  - Shadows are softer and blurrier (one map), and there is no bloom.
+  - From the driver's seat only the interior mirror shows a picture. The left door mirror is a dark empty glass,
+    as intended on Low, but it looks broken rather than switched off. I can make it a matte grey surface if you
+    prefer.
+- **Still short on Low:**
+  - About 620,000 triangles at the start curb is heavy for integrated graphics, and about 290,000 of them are in
+    the single shadow map: trees and parked cars cast shadows at full range.
+  - Candidate cuts, to be chosen only after the benchmark:
+    - no tree shadows past a distance on Low;
+    - the far billboard level for trees sooner;
+    - blob shadows for the parked cars.
+
+### What to do
+1. On the reference machine, at 1080p: F1 → Benchmark. Wait for all six rows (about 30 s), press Copy results, and
+   paste the text here.
+2. If you can, run it once more on integrated graphics (or with the browser set to the integrated GPU).
+
+## R5 stage (d) fixes (2026-12-03, after the user's drive)
+- **Parked cars kept back from crossings and corners.** These follow Saskatoon's Traffic Bylaw 7200 and its 2024
+  stopping amendment:
+  - No stopping within 15 m before a marked crosswalk. That is the side traffic reaches first, so it hides people
+    stepping out.
+  - No stopping within 10 m after a crosswalk.
+  - No parking within 10 m of an intersection. I measure that from where the corner curve ends, which is stricter
+    than from the crosswalk line.
+  - No parking within 1 m of a hydrant. Ours keeps 5 m, which is stricter.
+
+  Sources: the bylaw PDF (saskatoon.ca/sites/default/files/7200_1.pdf), the city's 2024 news release on the
+  crosswalk stopping prohibition, and its "Understanding parking in Saskatoon" page.
+
+  In this scene only the main street's crossings are painted, so the cross street uses 10 m after its unmarked
+  crossings and 10 m from the corner. All the distances are data in the world file: `parkingPlan.clear` holds
+  `crosswalkBefore` 15, `crosswalkAfter` 10 and `corner` 10, and `crosswalk.marked` lists which roads are marked.
+- Parked cars went from 77 to 65. The nearest car on the cross street is now about 23 to 26 m from the centre of the
+  intersection.
+- New placement test, which keeps the bylaw numbers in the test itself (not read from the world file):
+  - no car is within 15 m before a marked crossing, within 10 m after any crossing, or within 10 m of a corner;
+  - the nearest car on each side is no more than 8 m beyond that limit, so the rule cannot be met just by emptying the
+    street.
+
+  I checked that the test fails if the world file's setbacks are lowered.
+- **Crosswalks look the same on both sides.** The two crosswalks were always the same shape. Each bar, though,
+  stretched the whole 12 m strip of worn-paint texture, so seen from about 30 m the far one's worn patches looked
+  like short dashes. Each bar now takes its own short piece of the wear, so both crossings read as solid zebra bars
+  from any distance.
+  - Shots: `docs/shots/r5d/extra-crosswalks-overhead-after.png`, `extra-crosswalks-approach-after.png`,
+    `extra-parking-setbacks-after.png`. The five bookmark after-shots were retaken with these fixes in.
+
+## R5 stage (d): street furniture, parked cars and signs (2026-12-03, accepted from the user's drive; fixes above)
+Shots: `docs/shots/r5d/`. "Before" is stage (c) with the fixes below; "after" adds stage (d). Same bookmarks, seed and
+preset (High).
+
+### Stage (c) fixes (done first, in commit 9c7fcca)
+- **No popping between tree detail levels.** Each tree crossfades over 8 m (for a 10 m tree; `treeLodFade`) with a
+  screen-door dither: both levels are drawn during the fade, each keeping a complementary half of the pixels, so the
+  level change never snaps. The shadow pass dithers the same way.
+- **Shadow cost.** Far billboards cast no shadow. A tree is drawn into a shadow cascade only if its shadow can land
+  in that cascade's range. Taken literally ("only the far cascade beyond the mid distance"), trees between about 42 and
+  64 m would have left a gap in the shade, because their shadows fall back toward the camera into the third cascade.
+  So the test is the shadow's reach (trunk distance, minus the sun's ground shift for the tree's height, minus its
+  crown). In practice trees past the mid distance land only in the far cascade.
+- **Elm repetition (cheap fix).** Every second or third boulevard elm is mirrored left to right. The sideways
+  stretch is now 0.8 to 1.25 and the lean up to 0.07 rad (yard trees: 0.88 to 1.14 and 0.045, half of them mirrored).
+  **From the driver's seat** (bookmark 1 before-shot): the row no longer reads as copies at a glance; sizes, leans and
+  turns differ tree to tree. The repeat is still visible if you look for it: the first two elms on the right show
+  the same Y-fork about 4 m up. A second elm model is the real fix (see "Later improvements").
+- **Elm size.** Three age classes: 22% young (9.5 to 12.5 m, slimmer), 63% medium (12.5 to 16 m), 15% mature (16.5
+  to 19.5 m, widest). The trunk base is slimmed at build time (the model's flare reached 0.24 m radius; now 0.17 m
+  for the model at full size), and trunk thickness follows each tree's height.
+- **Crown colour.** The pale yellow-green tops are pulled toward a deeper summer green (`treeLeafDeepen` 0.5, and new
+  leaf tints).
+- **Shade on the road.** Shadows let 18% of the sunlight through (`shadowStrength` 0.82), so lane paint and the curb
+  stay readable under the canopy and the dapple stays.
+- **Tail lamps when off** are red, not dark grey: unlit lenses glow at 0.08 (`lampTailIdle`), lit at full strength;
+  the boot-lid lenses (reverse) are red when off and white when reversing.
+- **Triangles after the fixes** (High, all passes): 2,174,757 / 1,354,988 / 1,227,119 / 1,071,623 / 1,351,257 at
+  bookmarks 1 to 5, down from 2,563,669 / 1,645,690 / 1,669,575 / 1,473,940 / 1,729,565. Shadow maps are
+  984,820 / 817,984 / 706,547 / 631,673 / 639,612 of those. Draw calls unchanged (202 / 189 / 205 / 150 / 151).
+
+### What was built
+- **Street lights** (26): galvanised davit poles 9 m tall, an arm of 2.2 m over the road and a cobra-head luminaire,
+  staggered every 90 m along each side of both streets, plus one at each of two corners.
+- **Power poles with wires** (16) along both back lanes every 38 m: wood pole 11 m, crossarm, three insulators and
+  a lower cable; the wires sag between poles (one line mesh, no shadow).
+- **Fire hydrants** (10): at the two corners without a stop sign, then every 120 m alternating sides.
+- **Community mailboxes** (2), generic grey boxes with door seams and no markings, on the boulevard facing the walk.
+- **Carts** (52) at about a fifth of driveways: black garbage and blue recycling, sometimes green organics.
+- **Fences** (60 runs) on the side line between neighbouring back yards, from 15 m behind the front property line to
+  the back lane, cut round detached garages; board panels in two tones.
+- **Parked cars** (77 as first built, 65 after the setback fix above): the Kiri '86 and the station wagon in eight colours, in the parking lane facing the way
+  traffic flows on their side. **Never** on a driveway or lane mouth (plus 1 m), within 5 m of a hydrant, within
+  10 m of a corner, in the pull-over zone (18 m before to 8 m after), in front of the start, or in the no-parking
+  stretch by the school. **Solid:** the simulation holds the same list; driving into one is an automatic fail,
+  "Struck a parked vehicle" (new rule `collision.parked`). Three detail levels per car (about 10,000 / 3,000 / 500
+  triangles), switched at 22 and 60 m (`parkedLodNear`, `parkedLodFar`).
+- **Signs** redrawn and remounted. One atlas drawn at build time (no canvas at run time), with a stroke font made for
+  the project: red octagon STOP; white MAXIMUM 50 km/h; fluorescent yellow-green school pentagon (two children)
+  over a white tab "30 km/h, 7:00 - 19:00"; playground diamond (a child with a ball); no-parking plates with left,
+  right and double arrows; green street name blades (WILLOW AVE, PRAIRIE ST) crossed on top of both stop sign posts.
+  Square galvanised posts; sign bottoms 2.1 m above the boulevard; stop, speed and school posts 1.4 m behind the curb and no-parking posts 0.7 m, as the world file says. No-parking plates face the road, parallel to the curb, so the arrows point along it.
+- **Everything is instanced or merged:** one BatchedMesh for all furniture, one for all parked cars, one merged mesh
+  for every sign, one line mesh for the wires. Furniture beyond 170 m is hidden (`furnitureRange`).
+- **Layout is data:** `furniturePlan`, `parkingPlan` and `streets` in the world JSON; `src/world/furniture.ts` and
+  `src/world/parking.ts` place everything, and both the sim and the renderer read them. Tree trunks now keep clear of
+  posts and fences.
+- **Tests** (Vitest, 238 pass): parked cars stay in the parking lane, never overlap, never sit in any excluded
+  stretch, and match the built models' sizes; the careful drive passes; a drive down the middle of the parking lane
+  fails with "Struck a parked vehicle". Furniture keeps off driveways and lane mouths, away from signs and out of every
+  driver's view of a sign; posts never overlap; carts stand beside a driveway, never on one; fences stay in back yards
+  and out of garages; poles stand in the lanes. The flat-out test driver now steers into the lane (it never steered,
+  so it ran into the first parked car); its recorded result is unchanged.
+- **Download:** parked.glb 0.31 MB, sign atlas 0.05 MB (Low) or 0.11 MB. First load: Low 7.8 MB, Medium 21.5 MB,
+  High 36.7 MB.
+
+### Numbers (High, bookmarks 1 to 5; headless software renderer, so counts only, no frame rates)
+| Bookmark | Draw calls before | after | Triangles before | after | of which shadow maps, before | after |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 202 | 181 | 2,174,757 | 2,465,630 | 984,820 | 1,160,091 |
+| 2 | 189 | 164 | 1,354,988 | 1,700,306 | 817,984 | 1,075,634 |
+| 3 | 205 | 179 | 1,227,119 | 1,478,575 | 706,547 | 903,279 |
+| 4 | 150 | 133 | 1,071,623 | 1,234,253 | 631,673 | 759,581 |
+| 5 | 151 | 129 | 1,351,257 | 1,471,794 | 639,612 | 702,733 |
+
+Draw calls fell at every bookmark: the old canvas signs had a material per sign face, and now every sign is one mesh.
+Triangles rose by 120,000 to 345,000 per bookmark (9% to 25%), measured after the fixes below. Of the new triangles, about half are in the shadow maps. At bookmark 1, furniture is
+76,000 triangles and the parked cars about 200,000 (it was 176,000 for furniture before the fence boards were
+merged into strips and the range cut to 170 m; the far car level went from 1,100 to 500 triangles).
+
+### My critique
+- **Bookmark 1 (driver's seat):** the parked cars, street light, speed sign and carts all sit where they would on a
+  real Saskatoon street, and the door mirrors now show the parked cars behind. The parked cars look right from 20 m
+  and closer. Past about 60 m they become the 500-triangle level, and from the seat that level reads as soft lumps,
+  though they are small on screen by then.
+- **Bookmark 2 (chase, stop sign):** the stop sign with its two crossed blades reads at once, and the STOP lettering
+  is crisp. The parked wagon on the right is the right size against the player's car. Its paint looks plastic next
+  to the player's car, because it has no clear-coat or reflections.
+- **Bookmark 3 (corner):** after the fixes, both zebras read the same and the cross street is clear near the
+  corners. The two hydrants and the street lights are in sensible places. The cross traffic is still placeholder
+  boxes; that is R6.
+- **Bookmark 4 (school zone):** the school sign and its tab are legible from street level. The no-parking plates
+  are small at this distance, which is true to life.
+- **Bookmark 5:** nothing new close to the camera. The fences behind the houses read as fences, not as boards.
+- **Still short:**
+  - The parked cars have no interiors; the glass is opaque.
+  - Every street light is the same pole.
+  - The power-line wires are 1 px lines that shimmer at a distance.
+  - The sign posts have no base plate or foundation where they meet the grass.
+
+### What to judge
+- Drive past the parked cars and into one: it should end the test with "Struck a parked vehicle". Feel is yours to
+  judge: the car's outline is a rectangle, so a glancing touch on a mirror counts.
+- Whether the parked cars are too many or too few (45% of the free curb is taken), and the colours.
+- Whether the no-parking plates should face the road (as built) or face traffic.
+- The street blade colour: green with white letters is my guess for Saskatoon and is stored as data
+  (`streets.blade`); I could not confirm it. The school tab wording and the 7:00 to 19:00 hours follow the city's
+  published zone times, written in my own words.
+- Hydrants are red with silver caps; I have not confirmed Saskatoon's colours.
+- Frame rate on High from the F1 panel at the five bookmarks.
+
+### Later improvements (noted, not started)
+- A second elm model, so boulevard trees stop sharing one branch pattern.
+- A denser blue-green spruce for front yards (the pack's spruce is thin and pine-like).
+- Parked-car interiors behind see-through glass (the glass is opaque and dark for now).
+- Street lights lit at night (R7).
+
+## R5 stage (c): trees and shrubs (2026-12-03, accepted; fixes in stage (d) below)
+Shots: `docs/shots/r5c/`. "Before" is stage (b) with the stair fix; "after" has the trees. Same bookmarks, seed and
+preset (High).
+
+### Stage (b) check: the "planks" on the front steps (commit f647d7e)
+The steps that read as a slanted stack of planks were on the raised bilevel (house model Cube.006, lot S-E-04), the
+first brick house on the right past the start. The geometry was right (a stepped stoop); the house pack paints the
+step faces with its cladding material, so each riser showed siding boards at an angle. The build now repaints every
+cladding or accent face in front of that model's front wall as concrete (`reslot` in `scripts/assets.config.mjs`).
+Still odd on that house: one porch column stays sided, and the entry is dark.
+
+### What was built
+- **Species and roles.** Elm on every boulevard (315 trees in 8 rows, one each side of each road leg). Maple (eight
+  pack variants, small to large) and spruce in front yards (66), back yards (201) and the block fills behind the next
+  streets (456). Lilac as shrubs beside houses (101) and hedges along side lines (92). 1,231 plants, laid out from
+  `treePlan` in the world JSON and the lots and houses; nothing is placed by hand. The layout takes 0.1 s at load.
+- **Variety.** Every plant gets its own height, crown spread (stretched across, not up), turn about the vertical and
+  leaf tint. Along a boulevard row, each tree is at least 6% taller or shorter than the one before **and** turned at
+  least 50 degrees from it; gaps between trunks are 9.5 to 12.5 m. Yards avoid repeating the neighbour's variant.
+- **Kept clear** (Vitest checks all of it on the real layout):
+  - clear-vision triangles of 18 m legs at all four corners;
+  - every sign, seen from its approach lane between 10 and 70 m;
+  - cross traffic from the stop line out to 80 m both ways (only crowns lower than 2.6 m block it, so elm trunks
+    are allowed);
+  - boulevard trunks at least 1.8 m plus the trunk's radius from every driveway and back lane;
+  - yard trunks off driveways, parking pads and buildings;
+  - nothing within 4 m of the pull-over zone.
+- **Leaves.** Each leaf picture's brightness is brought to a common level (the maple's was near black beside the elm's).
+  Colour is spread into the see-through parts so mipmaps never fade an edge toward white or black. Alpha is thickened
+  per mip level so far crowns keep their fill. Alpha-to-coverage softens edges where MSAA is on (High).
+  Leaf normals are turned outward from the crown, so a crown shades as one mass.
+- **Shadows.** Trees cast leaf-shaped shadows on the road and sidewalks: the shadow pass alpha-tests the leaf
+  texture. Foliage is left out of the AO normal pass, so the AO does not outline every card.
+- **Wind.** A sway of the whole tree, growing with height, plus a leaf flutter (F1: `treeWind`, `treeFlutter`,
+  `treeWindDirDeg`). It runs on High and Medium; Low has still trees (`treeSway` in the quality preset).
+- **Instancing and detail levels.** Two batched meshes (bark, leaves) hold every tree. Each tree switches level by its
+  own distance, scaled by its height. Near: the full model. Middle (beyond 32 m x height factor): the packs' LOD2, or
+  for elm and spruce a level made here with 60% of the cards. Far (beyond 90 m x height factor): the packs' billboards
+  for maple and lilac. **Elm and spruce had no far version, so one is baked at build time**: the full tree is drawn
+  from two sides into the billboard texture array and shown on two crossed quads. That is 8 triangles instead of the
+  770 of the earlier thinned crown. Shrubs are hidden beyond 160 m. All three distances are in the F1 panel.
+- **Download:** trees.glb 1.6 MB, tree textures 0.4 MB (Low) to 1.9 MB (High). First load: Low 7.4 MB, Medium
+  21.1 MB, High 36.3 MB.
+
+### Numbers (High, bookmarks 1 to 5; headless software renderer, so counts only, no frame rates)
+| Bookmark | Draw calls before | after | Triangles before | after |
+| --- | --- | --- | --- | --- |
+| 1 Driver's seat | 221 | 202 | 1,667,114 | 2,563,669 |
+| 2 Chase, stop sign | 202 | 189 | 989,103 | 1,645,690 |
+| 3 Raised corner | 218 | 205 | 1,012,748 | 1,669,575 |
+| 4 School zone | 163 | 150 | 898,853 | 1,473,940 |
+| 5 Pull-over | 164 | 151 | 1,105,619 | 1,729,565 |
+
+Triangles count every pass: the main view, each shadow cascade, and on bookmark 1 the three mirrors. Draw calls fell by
+13 everywhere, because the placeholder balls were separate meshes. Before the far billboards were baked, bookmark 2 was
+at 3.22 million triangles; the elm and spruce far levels were most of that.
+
+### My critique
+- **Good:** the elms line both roads and close into a canopy over the street, like an older prairie neighbourhood.
+  Corners and signs are open. Leaf shadows dapple the road in bookmarks 2 and 4. I see no card edges or white fringes
+  in any shot, and the far rows join the near trees without a visible seam.
+- **One elm model.** Height, spread, turn and tint vary, but every boulevard tree has the same branch pattern. At
+  street level the repetition shows from about the fourth tree on. A second elm model would fix it; I have not looked
+  for one.
+- **The spruce is thin.** The pack's spruce is sparse and pine-like, not the dense blue-green spruce of Saskatoon front
+  yards. It is 12% of the fill and 40% of front-yard trees. Replacing it is the next asset to look for.
+- **Leaf edges are pixel-hard** in the shots. Alpha-to-coverage needs MSAA, and the headless renderer may not apply it,
+  so I cannot tell whether it works. Please look at a near crown against the sky on High.
+- **Detail levels pop.** There is no cross-fade between levels, and switching happens at 32 m and 90 m (x the height
+  factor), inside a 6% band. Watch for crowns changing while you drive.
+- **Billboards from above:** the far crossed quads look narrow and X-shaped from high up (the 60 m overhead). That is
+  not a driving view, but it shows in the orbit camera.
+- Crown tops facing the sky are a little pale and yellow next to their shaded undersides.
+- The block fills are a loose scatter of single trees on open lawn. They fill the skyline, but from the orbit camera
+  they read as a park, not back yards. They become real yards with the Saskatoon slice.
+- Not judged: wind (stills show nothing), frame rate.
+
+### What to judge
+1. **Frame rate on High** (F1 panel), driving the length of both streets. This stage added about 0.6 million
+   triangles per view, most of it in shadow cascades. If it falls short, `treeLodNear` and `treeLodFar` in F1 are
+   the first things to lower.
+2. **Wind:** sway and flutter on High and Medium; still on Low. Is it gentle enough? (`treeWind` 1, `treeFlutter` 1.)
+3. **Density:** too many trees, too few, or right? Leaf colour?
+4. **Popping** of detail levels while driving.
+5. **Leaf edges** on High, close up.
+6. Whether a second elm model and a denser spruce are worth looking for now or later.
+
+## R5 stage (b): houses (2026-12-03, accepted; stair fix done above)
+Shots: `docs/shots/r5b/`. "Before" is stage (a) with the fixes below; "after" has the houses. Same bookmarks, seed and
+preset (High).
+
+### Stage (a) fixes (commit f888bc6, done first, as asked)
+- **Distant paint:** anisotropic filtering at the GPU's maximum (asked for 16) on Medium and High for the road and
+  decal textures; 2 on Low. Decal atlas premultiplied with 2 px padding so mipmaps don't bleed, and a far-opacity
+  boost (sliders). The centre dashes now read from the driver's seat to about 150 m (bookmark 1).
+- **Wear:** wheel tracks 0.28, oil stripe 0.45, parking-lane edge 0.15, broken up at two scales. Visible from
+  the driver's seat in bookmarks 1 and 4. Sliders kept.
+- **Road ends:** roads run on to 900 m in 40 m tiles, lots and houses to 300 m, and the haze hides the far end. The
+  ground is tiled to 2000 m, which fixes a grass sheet that showed through the far road.
+- **Curb:** a 2 cm 45° bevel on the top edge, at no extra draw calls.
+- Corner pads and tar snakes are left as they were, as asked.
+
+### What was built
+- **Ten house shapes** from the House Asset Pack (lazercar, CC BY 4.0), **geometry only**. Its textures do not ship.
+  - Every part is repainted by one shader from a per-house palette:
+    - Walls: siding, stucco or brick.
+    - Accent band: brick or stone.
+    - Roof: shingles in 6 colours.
+    - Trim, door, glass and metal.
+  - The textures are four CC0 sets in one texture array: ambientCG WoodSiding009, Plaster001 and Bricks005, and Poly
+    Haven roof_slates_03. They are toned grey so each house can be tinted. 512 px on Low, 1024 px on Medium and High.
+  - Material, colour and roof are chosen from weighted Saskatoon-style schemes, seeded per lot.
+  - Shapes are mirrored left/right at random, so there are 20 footprints.
+  - Simplified to 23,309 triangles in total (the 0.23 MB `houses.glb`).
+- **Garages:**
+  - Lots whose driveway ends at the house get a pack model with a built-in garage lined up on the driveway, or a
+    plain model with a built garage attached.
+  - Lots whose driveway runs past the house get a detached garage at the back, single or double to match the
+    driveway, and either a carport house over the drive or a house beside it.
+  - Lane lots get a detached garage facing the lane, with a concrete apron.
+  - `npm run world` writes each lot's garage rectangle into the world JSON; the driveway runs on to the garage door.
+- **School:** a single-storey brick classroom wing with bands of windows, a taller gym, parapet caps, and a canopy
+  over the entrance on two posts. The flagpole is kept.
+- **Draw calls:** every house, garage and the school is one `BatchedMesh`, so one draw call per pass. Each camera,
+  shadow cascades included, culls the instances it cannot see.
+- **Sliders** (F1, render): house brightness, saturation, texture strength, normal strength, roughness, glass
+  roughness, glass reflection.
+- **Tests:** 196 in all. `tests/houseLayout.test.ts` has 8, read from the real model file:
+  - Every lot 12 m or wider gets a house.
+  - At least 6 models, with under 10% repeats next door.
+  - Side yards and the setback are kept.
+  - Houses stay clear of garages.
+  - Garage doors line up with driveways.
+  - Houses stay off through-driveways.
+  - Detached garages face the right way.
+  - A 6 m lot is left empty, as the failing case.
+
+  `tests/streetGeometry.test.ts` has 2 new ones: a driveway runs on to a detached garage, and a lane garage gets an
+  apron.
+
+### Numbers (High, bookmarks 1 to 5)
+| Bookmark | Draw calls before | after | Triangles before | after |
+| --- | --- | --- | --- | --- |
+| 1 driver's seat | 283 | 221 | 925,321 | 1,667,114 |
+| 2 chase | 246 | 202 | 570,428 | 989,103 |
+| 3 corner | 262 | 218 | 570,000 | 1,012,748 |
+| 4 school zone | 210 | 163 | 569,384 | 898,853 |
+| 5 pull-over | 204 | 164 | 570,208 | 1,105,619 |
+
+- **Draw calls fell by 40 to 60:** the batched houses replace the per-colour placeholder boxes.
+- **Triangles roughly doubled.** The counts include all four shadow cascades and, in bookmark 1, three mirrors, so
+  each house is counted several times. Simplifying the houses took bookmark 1 down from 2.13M.
+- **Download** on High is 32.9 MB (house textures 5.45 MB), Medium 17.7 MB, Low 5.2 MB.
+- **Frame rate:** not measured. It needs the F1 panel on the reference machine.
+
+### My critique
+- **The street reads as a 60s and 70s Saskatoon street.** Bungalows, split levels and ranches are mixed, with
+  siding, stucco and brick, garages on driveways and gable roofs in several colours.
+  - In bookmark 1 the houses run down both sides into the haze.
+  - The school reads as a school.
+- **The pack models are boxy and plain up close.**
+  - Flat walls, with no window trim depth on most of them.
+  - Eaves are thin.
+  - The windows are flat blue-grey panels: they show no sky reflection or curtains, so they read as painted on.
+  - The raised bilevel looks odd from the side: its lift shows as a tall bare wall.
+- **The siding texture is fine**, but its scale reads slightly large on the smaller houses.
+- **The school is a plain box.** It has no signage, no doors with frames, and no playground yet.
+- **The yards are bare grass:** no shrubs, fences, walks to the door or steps on most houses. Trees, shrubs and
+  furniture come in stages (c) and (d).
+- **The far lot S-E-20** (8.8 m wide, at 291 to 300 m) has no house because no model fits. It sits in the haze.
+- The trees are still placeholder balls (stage (c)).
+
+### What to judge
+1. **Frame rate on High** from the F1 panel in bookmarks 1 and 3, and on Low if you can. I need these numbers before
+   we revisit the draw-call limit.
+2. Whether the house mix, colours and roofs look like the area you have in mind. The F1 house sliders change
+   brightness and saturation live.
+3. Garages, carports and driveways: do they make sense as you drive past?
+4. The school building.
+
+## R5 stage (a): road mesh generator (2026-12-03, accepted with fixes, done above)
+Shots: `docs/shots/r5a/`, the five bookmarks before and after, and `extra-*.png` (`e2e/street.spec.ts`): kerb at a
+driveway, the corner ramps, the back lane entry, overhead, the driver's seat at the stop line.
+
+### What was built
+- **World data.** The road is 11 m between curbs (5.5 m each side: 3.5 m driving lane plus a parking lane), 6 m
+  corner radius, 15 cm curb with a 30 cm concrete gutter, 2.5 m grass boulevard, 1.5 m sidewalk. Stop line moved to
+  11.8 m from the centre, crosswalk 7.6 to 10.6 m, start at x 4.3 (0.3 m from the curb), signs on the boulevard.
+  66 lots (57 with driveways), 2 back lanes east of the north-south road, one school lot, block fill: written into the
+  world JSON by `npm run world` (`scripts/world-lots.mjs`) from the `lotPlan` section and committed. Driveways
+  are kept clear of corners, the start, the pull-over zone and signs; lane garages only where a lane exists.
+- **One curb line for rules and road.** `src/world/curbs.ts`: curb strikes, leaving the road and the pull-over gap
+  are measured against the same rounded curb the mesh is built along (corners included, which the old rule did not
+  do). The pedestrian waits 1.2 m past the curb, at the corner.
+- **Road mesh** (`src/render/streetGeometry.ts`, pure, tested in Node): asphalt strips and corner fillets, gutters,
+  curb faces and tops, boulevards, sidewalks with joints every 1.5 m, curbs lowered with concrete aprons at every
+  driveway, the lane entries and all eight crosswalk ramps, driveways into each lot to the setback, yards and back
+  lanes. No two surfaces overlap anywhere (a test checks a 0.7 m grid over 140 x 140 m).
+- **Wear and decals.** The asphalt shader lightens and polishes the wheel tracks, darkens an oil stripe down each
+  lane and dusts the parking lane, worked out from each vertex's place across its lane (sliders in F1). Decals, all in
+  one mesh and one canvas atlas: worn yellow dashed centre lines (3 m dash, 6 m gap), stop lines, ladder crosswalks,
+  tar-sealed transverse and lengthwise cracks, utility-cut patches, oil at the stop lines, grime in the gutters.
+  Drawn without depth writes and offset in depth, so they cannot flicker against the road.
+- Placeholder boxes and ball trees now stand on the lots (houses at the 7 m setback, a boulevard tree per lot clear
+  of driveways and posts). They are replaced in stages (b) and (c).
+- Bookmarks: 1's car moved to the new start curb, 3's car back behind the new stop line, 5's car and camera 1.85 m east
+  together. Cameras otherwise unchanged.
+- Tests: 186 (13 new in `tests/streetGeometry.test.ts`, 13 in `tests/world.test.ts`, 5 in
+  `tests/streetRules.test.ts`: pull over at the curb passes; stopping in the driving lane gets "too far from the
+  curb"; hugging the curb gets a curb strike; the parking lane does not). Recorded drive numbers moved slightly
+  (careful seed 2 waits longer at the stop sign; rolling seed 3 now also cuts off the pedestrian).
+
+### Numbers (High, bookmarks 1 to 5)
+| Bookmark | Draw calls before | after | Triangles before | after |
+| --- | --- | --- | --- | --- |
+| 1 driver's seat | 281 | 282 | 496,211 | 617,369 |
+| 2 chase | 248 | 246 | 310,992 | 387,132 |
+| 3 corner | 266 | 262 | 310,568 | 386,704 |
+| 4 school zone | 211 | 210 | 309,936 | 385,464 |
+| 5 pull-over | 213 | 205 | 310,604 | 386,300 |
+The street adds about 76,000 triangles and one draw call (the decals); everything else merges into the three
+existing surface materials. Bookmark 1 is still 18 under the budget of 300; houses, trees and furniture must be
+instanced from the start.
+
+### My critique
+- **Reads as a wide prairie residential street** in the overhead and chase shots: curbs, gutters, boulevards,
+  sidewalks round the corners, driveways across the sidewalk, a back lane.
+- **Wear is subtle to invisible at a distance.** Tracks and oil stripe show only up close; the asphalt still looks
+  newer than most Saskatoon streets. The sliders are there; the texture itself is the clean scan.
+- **Paint is legible but thin far away**; the dashes nearly vanish past about 60 m from the driver's seat.
+- **Corners are fully paved** where the two crosswalk ramps meet on each arc, a bigger concrete pad than most real
+  corners.
+- **Tar snakes are single dark lines**; up close they look drawn, not poured.
+- **The curb is a sharp box** (no rounded top edge); at grazing light it looks clean-cut.
+- **Ground beyond 160 m** is still the flat grass sheet, and the roads stop at the edge.
+- Houses and trees are still boxes and balls: stages (b) and (c).
+
+### What to judge
+1. Road width and parking lanes when driving; the curb as you pull out and pull over.
+2. Distant road markings from the driver's seat: legible? Any flicker?
+3. Whether you want the wear stronger (F1, "Lighting, shadows and effects", the wear and marking sliders).
+4. Corner pads and ramps.
+
+## R5 The street: decisions (2026-12-03)
+Plan approved by the user with my proposed defaults:
+- **Road width 11 m curb to curb**: a 3.5 m driving lane and about 2 m of parking on each side. Lane centres stay at
+  ±1.75 m, so the scripted drives keep their paths; the pull-over zone and road-edge rules read the new curb line,
+  with their tests updated first.
+- **Centre line**: a per-road setting (none, dashed yellow, solid yellow), dashed yellow on this layout. Most real
+  Saskatoon residential streets have none.
+- **Power poles in a back lane** behind one row of lots, visible between houses; street lights on the front street.
+- **Hydrants yellow.**
+- **Houses procedural** (1950s-60s bungalow, 1970s bi-level or split level, 1980s-2000s two-storey with front garage),
+  ambientCG materials, seeded per lot. The lazercar House Asset Pack only if it holds up close, and never with its own
+  textures. Paid-asset rule if both fail.
+- **Trees**: evolveduk elm and spruce, LOLIPOP maple and lilac packs, with flat-picture impostors for distance.
+- **Street lights, mailboxes (on the wall by the door, plus one community mailbox), garbage carts (black, blue, green)
+  and signs are made here.** Hydrant from Poly Haven (CC0), thinned; parked cars from the kiri '86, '94 and the
+  station wagon.
+- All six Sketchfab downloads are in `assets-src/models/`, including the power poles. Licences checked against
+  each model's page and `license.txt`; rows and credit lines are in `ASSETS.md`. Each credit goes into the game's
+  Credits in the stage its asset first ships.
 
 ## R1: what was built
 - **Stage 1, bookmarks.** Five fixed camera bookmarks in `src/render/bookmarks.ts` (`?shot=1` to `?shot=5`).
@@ -650,8 +1125,8 @@ calls blank. Headless e2e readings are software rendering and mean nothing (5 to
 None open. See `docs/BLOCKERS.md`.
 
 ## What the user needs to do
-0. **OK the R5 plan** (stages (a) to (e), downloads per stage), given in the session reply. Also watch distant road
-   markings for flicker from the driver's seat.
+0. **Judge R5 stage (a)** ("What to judge" in its section): drive it, pull out and pull over at the new curb, watch
+   distant markings for flicker. Then the go-ahead for stage (b), houses.
 1. Drive R2's car on each preset: steering wheel ratio, cabin brightness, lamps (H for headlights), mirror aim and any
    mirror judder on Medium and Low. Paste "Copy values" if you change any slider.
 2. Run `npm run dev`, press F1. Report the GPU line, and the fps and draw calls while driving on High.
@@ -661,7 +1136,6 @@ None open. See `docs/BLOCKERS.md`.
 5. Still useful: M1 stage A driving-feel notes, especially keyboard steering.
 
 ## Open inputs needed from the user
-- OK on the R5 plan.
 - Any flicker on distant road markings from the driver's seat.
 - Frame rates on the reference machine (F1 panel and Benchmark), now with the real car, lamps and mirrors; and
   with each mirror switched off.

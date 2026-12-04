@@ -27,6 +27,10 @@ export interface DriveResult {
 export interface DriveOptions {
   /** False: the careful driver does everything else right but never turns their head. Default true. */
   turnsHead?: boolean;
+  /** Where the careful driver keeps the car across the road (x, m). Default: the lane centre. */
+  laneX?: number;
+  /** Where the careful driver stops to pull over (x, m). Default: 0.35 m from the curb. */
+  pullOverX?: number;
 }
 
 /** Leave Park the way a player does: hold the brake for a tick, then press the gear key. */
@@ -35,9 +39,11 @@ export function selectDrive(s: SimState): void {
   if (!toggleGear(s)) throw new Error('could not leave Park');
 }
 
-export function runDrive(seed: number, mode: DriverMode, { turnsHead = true }: DriveOptions = {}): DriveResult {
+export function runDrive(seed: number, mode: DriverMode, options: DriveOptions = {}): DriveResult {
   const s = createSim({ seed, world: phase0World, rules: saskatchewan });
   const W = s.world;
+  const { turnsHead = true, laneX: cruiseX = W.road.laneOffset } = options;
+  const pullOverX = options.pullOverX ?? W.road.halfWidth - W.vehicle.width / 2 - 0.35;
   startSim(s);
   const inputs: Input[] = [];
   const gearPresses: number[] = [];
@@ -68,6 +74,8 @@ export function runDrive(seed: number, mode: DriverMode, { turnsHead = true }: D
       }
     } else if (mode === 'flatOut') {
       inp.throttle = 1;
+      // Pulls straight out into the lane (the parked cars ahead are solid) and keeps it; nothing else.
+      inp.steer = clampSteer((W.road.laneOffset - c.x) * 0.25 - c.h * 2);
     } else if (mode === 'rolling') {
       // Slows to about 6 km/h at the line, never stops, never signals or checks.
       let target = (fz > W.stopLineZ && fz < W.stopLineZ + 25)
@@ -78,7 +86,7 @@ export function runDrive(seed: number, mode: DriverMode, { turnsHead = true }: D
       if (target === 0) inp.brake = 0.6;
       else if (kmh < target - 1) inp.throttle = 0.6;
       else if (kmh > target + 1) inp.brake = 0.6;
-      inp.steer = clampSteer((1.75 - c.x) * 0.25 - c.h * 2);
+      inp.steer = clampSteer((W.road.laneOffset - c.x) * 0.25 - c.h * 2);
     } else if (s.t < 1.0) {
       // Careful driver: signal left and shoulder check for a second before moving.
       signal(-1);
@@ -86,7 +94,7 @@ export function runDrive(seed: number, mode: DriverMode, { turnsHead = true }: D
       inp.brake = 1;
     } else {
       let target = 45;
-      let laneX = 1.75;
+      let laneX = cruiseX;
       if (c.z < W.schoolZone.startZ + 30 && c.z > W.schoolZone.endZ) target = 27;
       if (s.stop.state !== 'done') {
         const d = fz - (W.stopLineZ + 0.8);
@@ -110,7 +118,7 @@ export function runDrive(seed: number, mode: DriverMode, { turnsHead = true }: D
       if (c.z < W.schoolZone.endZ - 2) {
         signal(1);
         inp.headYaw = c.z > -120 ? turn : 0;
-        laneX = 2.45;
+        laneX = pullOverX;
         const d = c.z - (-136);
         target = Math.max(0, Math.min(30, Math.sqrt(2 * 2 * Math.max(d, 0)) * 3.6));
         if (d < 0.5) target = 0;

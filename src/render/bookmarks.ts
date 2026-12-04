@@ -2,7 +2,10 @@
    Pure data: the page builds each one from `?shot=<id>`, and the e2e suite photographs them.
    Every bookmark uses seed 1 and a fixed number of sim ticks, so the same shot is repeatable.
 
-   Do not move a bookmark casually: before/after comparisons across milestones depend on them. */
+   Do not move a bookmark casually: before/after comparisons across milestones depend on them.
+   R5 stage (a) widened the road to 11 m between curbs and moved the stop line back 4.3 m: bookmark 1's car moved to
+   the new start curb (x 4.3), bookmark 3's car back behind the new stop line, and bookmark 5's car and camera 1.85 m
+   east together, to the new curb, so its framing is unchanged. Cameras are otherwise as they were. */
 
 import type { CameraMode } from './rig';
 
@@ -30,7 +33,7 @@ export const BOOKMARKS: readonly Bookmark[] = [
     id: 1,
     name: '1-drivers-seat',
     title: "Driver's seat at the start curb",
-    car: { x: 2.4, z: 120, h: 0 },
+    car: { x: 4.3, z: 120, h: 0 },
     camera: 'cockpit',
     preRollTicks: 60,
     settleTicks: 0,
@@ -48,7 +51,7 @@ export const BOOKMARKS: readonly Bookmark[] = [
     id: 3,
     name: '3-intersection-corner',
     title: 'Raised corner view of the intersection with cross traffic',
-    car: { x: 1.75, z: 12, h: 0 },
+    car: { x: 1.75, z: 15, h: 0 },
     camera: { position: [15, 9, 18], lookAt: [0, 0.5, -1], fov: 55 },
     preRollTicks: 1680,
     settleTicks: 0,
@@ -66,8 +69,8 @@ export const BOOKMARKS: readonly Bookmark[] = [
     id: 5,
     name: '5-car-three-quarter',
     title: 'Low three-quarter view of the car at the pull-over marker',
-    car: { x: 2.45, z: -135, h: 0 },
-    camera: { position: [-2.6, 1.0, -141.5], lookAt: [2.2, 0.75, -134.8], fov: 50 },
+    car: { x: 4.3, z: -135, h: 0 },
+    camera: { position: [-0.75, 1.0, -141.5], lookAt: [4.05, 0.75, -134.8], fov: 50 },
     preRollTicks: 60,
     settleTicks: 0,
   },

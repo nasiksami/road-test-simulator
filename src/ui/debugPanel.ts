@@ -40,6 +40,9 @@ export class DebugPanel {
   private readonly bench = el('pre', 'debugTelemetry debugBench');
   /** Set by the app: runs each quality preset in turn and reports the frame rate. */
   onBenchmark: () => void = () => {};
+  /** The last benchmark's results as one block of text, or null before a benchmark has finished. */
+  private results: string | null = null;
+  private readonly copyResults = el('button', '', 'Copy results');
   private readonly refreshers: (() => void)[] = [];
   private frames: { at: number; ms: number }[] = [];
   private lastFpsUpdate = 0;
@@ -119,7 +122,11 @@ export class DebugPanel {
     benchmark.type = 'button';
     benchmark.title = 'Measures the frame rate at Low, Medium and High (about 12 seconds), then puts your settings back';
     benchmark.addEventListener('click', () => this.onBenchmark());
-    buttons.append(copy, reset, benchmark, this.status);
+    this.copyResults.type = 'button';
+    this.copyResults.disabled = true;
+    this.copyResults.title = 'Copies the last benchmark: GPU, resolution, and per preset and view the frame rate, worst frame, draw calls and triangles';
+    this.copyResults.addEventListener('click', () => { if (this.results) void this.copyText(this.results); });
+    buttons.append(copy, reset, benchmark, this.copyResults, this.status);
     head.appendChild(buttons);
     this.bench.hidden = true;
     head.appendChild(this.bench);
@@ -185,6 +192,12 @@ export class DebugPanel {
     return row;
   }
 
+  /** Keep the finished benchmark's report for the Copy results button. */
+  setResults(text: string): void {
+    this.results = text;
+    this.copyResults.disabled = false;
+  }
+
   /** Show benchmark progress or results under the buttons. */
   setBenchmark(text: string): void {
     this.bench.textContent = text;
@@ -221,7 +234,10 @@ export class DebugPanel {
   }
 
   private async copy(): Promise<void> {
-    const text = JSON.stringify(this.tuning, null, 2);
+    await this.copyText(JSON.stringify(this.tuning, null, 2));
+  }
+
+  private async copyText(text: string): Promise<void> {
     try {
       await navigator.clipboard.writeText(text);
       this.say('Copied');

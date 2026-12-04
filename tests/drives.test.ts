@@ -9,7 +9,9 @@ import { runDrive, type DriverMode } from './drivers';
      - the flat-out driver gets an automatic fail
 
    The per-seed numbers under "recorded results" were re-recorded from the M1 vehicle model on
-   2026-12-02 (default tuning). They are a regression net: if a deliberate tuning change moves them,
+   2026-12-02 (default tuning), and again on 2026-12-03 for R5's wider road (11 m between curbs, stop line and
+   crosswalk moved back, pedestrian crossing 4 m further): careful seed 2 now waits longer at the stop sign
+   (51 s, was 39), seed 6 takes 39 s (was 38), and the rolling driver on seed 3 now also cuts off the pedestrian. They are a regression net: if a deliberate tuning change moves them,
    check the behaviours above still hold and record the new numbers. The M0 exact-parity table
    against reference/sim.js was retired when the vehicle model changed. */
 
@@ -60,16 +62,16 @@ describe('recorded results (M1 vehicle model, default tuning)', () => {
   const RECORDED: Record<DriverMode, Record<number, Recorded>> = {
     careful: {
       1: result(39, 'finished', 0, null, []),
-      2: result(39, 'finished', 0, null, []),
+      2: result(51, 'finished', 0, null, []),
       3: result(58, 'finished', 0, null, []),
       4: result(61, 'finished', 0, null, []),
       5: result(78, 'finished', 0, null, []),
-      6: result(38, 'finished', 0, null, []),
+      6: result(39, 'finished', 0, null, []),
     },
     rolling: {
       1: rollingClean,
       2: result(35, 'finished', 15, null, [...PULL_OUT, 'yield.pedestrian', 'stop.rolling', ...SLOPPY_PULL_OVER]),
-      3: rollingClean,
+      3: result(35, 'finished', 15, null, [...PULL_OUT, 'yield.pedestrian', 'stop.rolling', ...SLOPPY_PULL_OVER]),
       4: rollingClean,
       5: result(35, 'finished', 15, null, [...PULL_OUT, 'stop.rolling', 'yield.crossTraffic', ...SLOPPY_PULL_OVER]),
       6: rollingClean,

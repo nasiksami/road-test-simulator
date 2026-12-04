@@ -3,10 +3,10 @@ import type { Car, Direction, Pedestrian, SimState, Tick } from './types';
 const PLAN_DISTANCE = 50;     // m before the stop line at which the pedestrian is decided
 const APPEAR_CHANCE = 0.8;
 const EASTBOUND_CHANCE = 0.6;
-const START_X = 6.5;          // m from the centre line, on the sidewalk
+const START_BEYOND_CURB = 1.2; // m past the curb face: waiting at the corner ramp
 const WALK_SPEED = 1.35;      // m/s
 const MAX_WAIT = 2.2;         // s
-const GONE_X = 7;
+const GONE_BEYOND_CURB = 1.5;  // m past the far curb: off the road and removed
 
 /** True if the point is inside a box around the car: mf metres fore/aft, ms metres to each side. */
 export function nearCar(c: Car, tick: Tick, px: number, pz: number, mf: number, ms: number): boolean {
@@ -23,7 +23,7 @@ export function planPedestrian(s: SimState, tick: Tick): void {
   if (rng() < APPEAR_CHANCE) {
     const dir: Direction = rng() < EASTBOUND_CHANCE ? 1 : -1;
     const cw = s.world.crosswalk;
-    s.ped = { x: -START_X * dir, z: (cw.nearZ + cw.farZ) / 2, dir, v: WALK_SPEED, wait: rng() * MAX_WAIT, moving: false };
+    s.ped = { x: -(s.world.road.halfWidth + START_BEYOND_CURB) * dir, z: (cw.nearZ + cw.farZ) / 2, dir, v: WALK_SPEED, wait: rng() * MAX_WAIT, moving: false };
   }
 }
 
@@ -40,5 +40,5 @@ export function stepPedestrian(s: SimState, p: Pedestrian, tick: Tick): void {
 /** Remove the pedestrian once they are well clear on the far side. */
 export function retirePedestrian(s: SimState): void {
   const p = s.ped;
-  if (p && Math.abs(p.x) > GONE_X && p.x * p.dir > 0) s.ped = null;
+  if (p && Math.abs(p.x) > s.world.road.halfWidth + GONE_BEYOND_CURB && p.x * p.dir > 0) s.ped = null;
 }

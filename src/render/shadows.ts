@@ -29,6 +29,18 @@ export class Shadows {
     renderer.shadowMap.autoUpdate = false;
   }
 
+  /** Each cascade's shadow camera and the depth range along the view it covers (m), for objects that pick which
+      cascades to draw themselves into (the trees). Empty when shadows are off. */
+  cascadeInfo(): { cameras: THREE.Camera[]; ranges: Array<[number, number]> } {
+    const csm = this.csm;
+    if (!csm) return { cameras: [], ranges: [] };
+    const breaks = csm.breaks as number[];
+    return {
+      cameras: csm.lights.map((l) => l.shadow.camera),
+      ranges: csm.lights.map((_, i) => [(breaks[i - 1] ?? 0) * csm.maxFar, (breaks[i] ?? 1) * csm.maxFar]),
+    };
+  }
+
   /** True when the cascade lights are doing the sun's job (the plain sun light must then be off). */
   get active(): boolean {
     return this.csm !== null;
@@ -131,6 +143,8 @@ export class Shadows {
       light.color.copy(sunColor);
       light.shadow.bias = t.shadowBias * 1e-4;
       light.shadow.normalBias = t.shadowNormalBias;
+      // Below 1 the sky still reaches into the shade a little: road paint and curbs stay readable under trees.
+      light.shadow.intensity = t.shadowStrength;
     }
     const key = [csm.maxFar, t.cascade1End, t.cascade2End, t.cascade3End, t.cascadeSplitTwo, this.camera.fov, this.camera.aspect].join('/');
     if (key !== this.frustumKey) {

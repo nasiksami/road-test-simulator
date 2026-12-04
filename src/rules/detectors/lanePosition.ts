@@ -1,10 +1,11 @@
 import type { SimState, Tick } from '../../sim/types';
+import { curbClearance } from '../../world/curbs';
 import { record } from '../scoring';
 
-const OFF_ROAD_MARGIN = -3;     // m past the road edge: automatic fail
-const CURB_MARGIN = 0.65;       // m from the road edge to the car's centre: wheels are on the curb
+const OFF_ROAD_MARGIN = -3;     // m past the curb face: automatic fail
+const CURB_MARGIN = 0.65;       // m from the curb face to the car's centre: wheels are on the curb
 const CURB_TIME = 0.25;         // s
-const BOX_HALF = 5.5;           // inside the intersection there is no "wrong side"
+const BOX_MARGIN = 2;           // m beyond the cross street's curbs: inside this box there is no "wrong side"
 const WRONG_SIDE_OFFSET = 0.35; // m past the centre line
 const WRONG_SIDE_TIME = 0.8;    // s
 
@@ -12,9 +13,10 @@ const WRONG_SIDE_TIME = 0.8;    // s
 export function detectLanePosition(s: SimState, tick: Tick): void {
   const c = s.car;
   const half = s.world.road.halfWidth;
-  const mNS = half - Math.abs(c.x);   // margin to the edge of the north-south road
-  const mEW = half - Math.abs(c.z);   // margin to the edge of the east-west road
-  const margin = Math.max(mNS, mEW);
+  const mNS = half - Math.abs(c.x);   // which road the car is on, for the wrong-side check
+  const mEW = half - Math.abs(c.z);
+  // Distance to the curb itself, corners included: the same curb line the road mesh is built along.
+  const margin = curbClearance(s.world, c.x, c.z);
 
   if (margin < OFF_ROAD_MARGIN) {
     record(s, 'lane.leftRoadway');
@@ -32,7 +34,8 @@ export function detectLanePosition(s: SimState, tick: Tick): void {
     s.curbDone = false;
   }
 
-  const inBox = Math.abs(c.x) < BOX_HALF && Math.abs(c.z) < BOX_HALF;
+  const box = half + BOX_MARGIN;
+  const inBox = Math.abs(c.x) < box && Math.abs(c.z) < box;
   let wrongNow = false;
   if (!inBox) {
     const cosH = Math.cos(c.h), sinH = Math.sin(c.h);

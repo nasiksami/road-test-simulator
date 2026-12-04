@@ -7,10 +7,17 @@ import { Assets, Progress } from './assets';
 import type { Vec3 } from './bookmarks';
 import { PlayerCar } from './car';
 import { Environment, HDRI_SIZES } from './environment';
+import { Houses } from './houses';
+import { Trees } from './trees';
+import { Furniture } from './furniture';
+import { Parked } from './parked';
+import { Signs } from './signs';
 import { Mirrors, type MirrorName } from './mirrors';
 import { PostFx } from './postfx';
 import { CameraRig, type CameraMode, type Head } from './rig';
 import { buildScenery } from './scenery';
+import { setDecalQuality, updateDecals } from './street';
+import { curbClearance } from '../world/curbs';
 import { Shadows } from './shadows';
 import { Surfaces } from './surfaces';
 
@@ -34,6 +41,11 @@ export class View {
   private readonly assets: Assets;
   private readonly environment: Environment;
   private readonly surfaces: Surfaces;
+  private readonly houses: Houses;
+  private readonly trees: Trees;
+  private readonly signs: Signs;
+  private readonly furniture: Furniture;
+  private readonly parked: Parked;
   private textureSizes: readonly number[] = [];
   /** Texture size last asked for, or -1 before the first load. */
   private textureSize = -1;
@@ -57,6 +69,8 @@ export class View {
   get peekYaw(): number { return this.rig.peekYaw; }
   set peekYaw(value: number) { this.rig.peekYaw = value; }
   private width = 1;
+  /** Triangles drawn into the shadow maps this frame (counted round the shadow map's render call). */
+  private shadowTriangles = 0;
   private height = 1;
   private pixelRatio = 0;
   /** Sky size last asked for, or -1 before the first load. */
@@ -77,15 +91,27 @@ export class View {
     // One frame is several internal passes; count draw calls across all of them (reset in draw()).
     this.renderer.info.autoReset = false;
     this.camera.rotation.order = 'YXZ';
+    const shadowMap = this.renderer.shadowMap, info = this.renderer.info;
+    const renderShadows = shadowMap.render.bind(shadowMap);
+    shadowMap.render = (lights, scene, camera) => {
+      const before = info.render.triangles;
+      renderShadows(lights, scene, camera);
+      this.shadowTriangles += info.render.triangles - before;
+    };
 
     this.assets = new Assets(this.renderer);
     this.environment = new Environment(this.scene, this.assets);
     this.surfaces = new Surfaces(this.assets);
+    this.houses = new Houses(world);
+    this.trees = new Trees(world);
+    this.signs = new Signs(world);
+    this.furniture = new Furniture(world);
+    this.parked = new Parked(world);
     this.shadows = new Shadows(this.renderer, this.scene, this.camera);
     this.post = new PostFx(this.renderer, this.scene, this.camera, this.environment.overlay);
     this.mirrors = new Mirrors(this.renderer, this.scene);
 
-    this.scene.add(buildScenery(world));
+    this.scene.add(buildScenery(world), this.houses.group, this.trees.group, this.signs.group, this.furniture.group, this.parked.group);
     this.scene.add(this.player.group, this.pedestrian);
     this.shadows.register(this.scene);
     this.applyQuality();
@@ -98,14 +124,25 @@ export class View {
     this.textureSizes = manifest.textureSizes;
     this.skySize = this.quality.skySize;
     this.textureSize = this.quality.textureSize;
+    setDecalQuality(this.textureSize);
     const carSize = this.textureSizes[this.textureSize];
     const progress = new Progress(onProgress);
+    const treeProgress = progress.item(this.assets.modelBytes('trees') + this.assets.treeTextureBytes(this.textureSize));
     await Promise.all([
       this.environment.load(this.skySize, progress.item(this.assets.skyBytes(HDRI_SIZES[this.skySize] ?? '2k'))),
       this.surfaces.load(this.textureSize, this.textureSizes, progress),
       this.addCones(progress.item(this.assets.modelBytes('cone'))),
+      this.signs.load(this.assets, this.textureSize, progress.item(this.assets.signBytes(this.textureSize))),
+      this.parked.load(this.assets, progress.item(this.assets.modelBytes('parked'))),
       this.loadCar(this.textureSize, progress.item(this.assets.modelBytes('car', carSize))),
+      this.houses.load(this.assets, this.textureSize, progress.item(this.assets.modelBytes('houses') + this.assets.houseTextureBytes(this.textureSize))).then(() =>
+        // Trees are planted round the houses, so they wait for the house layout.
+        this.trees.load(this.assets, this.textureSize, this.houses.layout!, this.houses.models, treeProgress)),
     ]);
+    this.shadows.register(this.houses.group);
+    this.shadows.register(this.trees.group);
+    this.shadows.register(this.signs.group);
+    this.shadows.register(this.parked.group);
     onProgress(1);
   }
 
@@ -129,11 +166,13 @@ export class View {
     let source: THREE.Mesh | undefined;
     model.traverse((o) => { if (o instanceof THREE.Mesh) source ??= o; });
     if (!source) throw new Error('The cone model has no mesh');
-    const x = this.world.road.halfWidth + 0.35;
+    // On the boulevard grass, just behind the curb.
+    const x = this.world.road.halfWidth + this.world.road.curb.top + 0.45;
     const spots = [this.world.pullOver.nearZ, this.world.pullOver.farZ];
     const cones = new THREE.InstancedMesh(source.geometry, source.material, spots.length);
     const place = new THREE.Matrix4();
-    spots.forEach((z, i) => cones.setMatrixAt(i, place.makeTranslation(x, 0.14, z).multiply(source!.matrixWorld)));
+    const y = this.world.road.grassHeight;
+    spots.forEach((z, i) => cones.setMatrixAt(i, place.makeTranslation(x, y, z).multiply(source!.matrixWorld)));
     this.shadows.register(cones);
     this.scene.add(cones);
   }
@@ -146,10 +185,17 @@ export class View {
     return typeof name === 'string' ? name : 'unknown';
   }
 
-  /** Draw calls and triangles in the last frame, shadow and effect passes included. */
-  stats(): { calls: number; triangles: number; mirrors: Record<MirrorName, number> } {
+  /** The drawing buffer in device pixels, the canvas in CSS pixels, and the pixel ratio in use (for the benchmark). */
+  resolution(): { buffer: [number, number]; css: [number, number]; pixelRatio: number } {
+    const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    return { buffer: [size.x, size.y], css: [this.width, this.height], pixelRatio: this.renderer.getPixelRatio() };
+  }
+
+  /** Draw calls and triangles in the last frame, shadow and effect passes included; `shadowTriangles` is the part
+      drawn into the shadow maps. */
+  stats(): { calls: number; triangles: number; shadowTriangles: number; mirrors: Record<MirrorName, number> } {
     const { calls, triangles } = this.renderer.info.render;
-    return { calls, triangles, mirrors: this.mirrors.costs() };
+    return { calls, triangles, shadowTriangles: this.shadowTriangles, mirrors: this.mirrors.costs() };
   }
 
   /** Show or hide the player's car. For measuring what the car costs to draw; the game never hides it. */
@@ -215,8 +261,12 @@ export class View {
     }
     if (this.textureSize !== -1 && q.textureSize !== this.textureSize) {
       this.textureSize = q.textureSize;
+      setDecalQuality(q.textureSize);
       this.surfaces.load(q.textureSize, this.textureSizes).catch((err: unknown) => console.warn('Texture reload failed', err));
       this.loadCar(q.textureSize).catch((err: unknown) => console.warn('Car reload failed', err));
+      this.houses.loadTextures(this.assets, q.textureSize).catch((err: unknown) => console.warn('House texture reload failed', err));
+      this.trees.loadTextures(this.assets, q.textureSize).catch((err: unknown) => console.warn('Tree texture reload failed', err));
+      this.signs.loadTextures(this.assets, q.textureSize).catch((err: unknown) => console.warn('Sign atlas reload failed', err));
     }
   }
 
@@ -236,7 +286,9 @@ export class View {
     this.pedestrian.visible = ped !== null;
     if (ped) {
       const bob = ped.moving ? Math.abs(Math.sin(sim.t * 9)) * 0.05 : 0;
-      this.pedestrian.position.set(ped.x, bob, ped.z);
+      // Standing on the corner (past the curb) the pedestrian is up at sidewalk height.
+      const ground = curbClearance(this.world, ped.x, ped.z) < 0 ? this.world.road.curb.height : 0;
+      this.pedestrian.position.set(ped.x, ground + bob, ped.z);
     }
 
     if (options.fixed) {
@@ -263,8 +315,14 @@ export class View {
     this.environment.update(this.render, this.focus.set(c.x, 0, c.z), this.camera.position, this.shadows.active);
     this.shadows.update(this.render, this.environment.sunDirection, this.environment.sun.color);
     this.surfaces.update(this.render);
+    this.houses.update(this.render);
+    this.trees.update(this.render, this.quality, this.camera, sim.t, this.environment.sunDirection, this.shadows.cascadeInfo());
+    this.furniture.update(this.render, this.quality, this.camera);
+    this.parked.update(this.render, this.quality, this.camera);
+    updateDecals(this.render);
 
     this.renderer.info.reset();
+    this.shadowTriangles = 0;
     // Mirrors first, so their pictures are on the glass in this frame. They reuse last frame's shadow maps.
     this.scene.updateMatrixWorld();
     this.mirrors.render(inside ? this.camera.position : null, this.quality, this.car);

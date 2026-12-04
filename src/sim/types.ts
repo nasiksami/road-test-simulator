@@ -1,6 +1,7 @@
 import type { Tuning } from '../config/tuning';
 import type { RuleDef, RuleDetail, RuleId, RulePack } from '../rules/types';
 import type { World } from '../world/types';
+import type { ParkedCar } from '../world/parking';
 import type { Rng } from './rng';
 
 /** Player controls for one tick. Analogue values are clamped by the vehicle model. */
@@ -114,6 +115,8 @@ export interface RuleBook {
 
 export interface SimState {
   readonly world: World;
+  /** Cars parked at the curb (from the world's parking plan). Solid: driving into one is an automatic fail. */
+  readonly parked: readonly ParkedCar[];
   readonly rules: RuleBook;
   /** Live tuning values. The debug panel may change them between ticks. */
   readonly tuning: Tuning;

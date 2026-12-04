@@ -19,6 +19,7 @@ export const RULE_IDS = [
   'lane.leftRoadway',
   'collision.pedestrian',
   'collision.vehicle',
+  'collision.parked',
   'pullOver.noSignal',
   'pullOver.noShoulderCheck',
   'pullOver.farFromCurb',

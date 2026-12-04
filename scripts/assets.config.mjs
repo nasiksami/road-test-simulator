@@ -45,6 +45,149 @@ export const TEXTURES = {
   },
 };
 
+/** Wall and roof textures for the houses, built as one texture array per map (colour, normal, packed
+    occlusion/roughness/metalness) with one layer each, so every house shares one material (R5 stage (b)).
+    Houses are seen from 8 m and more, so the array stops at 1024 px: the High preset loads 1024 too.
+    `tone`: how the colour image is prepared for tinting (the game multiplies it by each house's colour):
+      'grey'  - colour removed, average brightness moved to `level` (siding, stucco, shingles take any paint colour)
+      'keep'  - colour kept, average brightness moved to `level` (brick keeps its mortar lines and its red)
+    `tileMetres`: wall or roof area one copy of the texture covers (measured from the image: see each note). */
+export const HOUSE_LAYERS = [
+  {
+    name: 'siding', tone: 'grey', level: 0.78,
+    tileMetres: 1.6,   // 8 lap boards per image; boards of 20 cm exposure, typical of 1970s siding
+    fetch: [ambientCg('WoodSiding009')],
+    color: 'textures/WoodSiding009/WoodSiding009_2K-PNG_Color.png',
+    normal: 'textures/WoodSiding009/WoodSiding009_2K-PNG_NormalGL.png',
+    occlusion: 'textures/WoodSiding009/WoodSiding009_2K-PNG_AmbientOcclusion.png',
+    roughness: 'textures/WoodSiding009/WoodSiding009_2K-PNG_Roughness.png',
+  },
+  {
+    name: 'stucco', tone: 'grey', level: 0.8,
+    tileMetres: 2,     // no scale given; a trowelled finish at 2 m reads right at house distance
+    fetch: [ambientCg('Plaster001')],
+    color: 'textures/Plaster001/Plaster001_2K-PNG_Color.png',
+    normal: 'textures/Plaster001/Plaster001_2K-PNG_NormalGL.png',
+    roughness: 'textures/Plaster001/Plaster001_2K-PNG_Roughness.png',
+  },
+  {
+    name: 'brick', tone: 'keep', level: 0.42,
+    tileMetres: 1.15,  // 15 courses per image at 65 mm brick and 10 mm mortar
+    fetch: [ambientCg('Bricks005')],
+    color: 'textures/Bricks005/Bricks005_2K-PNG_Color.png',
+    normal: 'textures/Bricks005/Bricks005_2K-PNG_NormalGL.png',
+    roughness: 'textures/Bricks005/Bricks005_2K-PNG_Roughness.png',
+  },
+  {
+    name: 'shingles', tone: 'grey', level: 0.5,
+    tileMetres: 3,     // the scan is 3 m across (Poly Haven); flat even tabs that read as asphalt shingles
+    fetch: [polyHaven('roof_slates_03', 'diff'), polyHaven('roof_slates_03', 'nor_gl'), polyHaven('roof_slates_03', 'arm')],
+    color: 'textures/roof_slates_03/roof_slates_03_diff_2k.png',
+    normal: 'textures/roof_slates_03/roof_slates_03_nor_gl_2k.png',
+    arm: 'textures/roof_slates_03/roof_slates_03_arm_2k.png',
+  },
+];
+/** Texture sizes built for the house array: Low gets the first, Medium and High the second. */
+export const HOUSE_TEXTURE_SIZES = [512, 1024];
+
+/** The house pack: 11 houses in one file, rebuilt as one mesh per house, in metres, front wall at z = 0 facing +z,
+    ground at y = 0, centred across. Textures and the pack's own materials are dropped: each triangle keeps only
+    which part of the house it is (`slots`), and the game paints and textures each part.
+    - `scale`: metres per unit. Measured from Cube.004's garage door, 1.17 x 0.90 units: a standard 9 x 7 ft door
+      (2.74 x 2.13 m) gives 2.35.
+    - `ground`: the pack's ground plane height, in units.
+    - per house: `name` the game uses; `front` the z (units) of the main front wall (or of the garage door, where
+      there is one), placed on the setback line; `garage` / `carport` the x span (units) of the built-in garage door
+      or carport slab, so a driveway can be lined up with it; `kinds` the lot kinds it may stand on; `lift` units
+      to raise it by. */
+export const HOUSE_PACK = {
+  source: 'models/house_asset_pack/scene.gltf',
+  scale: 2.35,
+  ground: -0.04,
+  simplify: 0.0005,   // greatest surface movement when merging needless triangles, as a share of each house's size
+  slots: { bricks: 'accent', panneling: 'cladding', shingles: 'roof', material: 'trim', glass: 'glass', iron: 'metal', Plaster17_6K: 'slab' },
+  dropMaterials: ['handle', 'black', 'Material'],   // door handles (463 triangles each), the ground plane, the 3D text labels
+  houses: {
+    'Cube': { name: 'cottage', front: 0.73, kinds: [] },   // 5.6 m wide: too small for any lot here; kept out
+    'Cube.001': { name: 'carport-ranch', front: 0.74, carport: [15.99, 17.14], kinds: ['bungalow'] },
+    'Cube.002': { name: 'porch-ell', front: -5.23, kinds: ['bungalow'] },
+    'Cube.003': { name: 'gable-ranch', front: -3.83, kinds: ['bungalow'] },
+    'Cube.004': { name: 'garage-ranch', front: -5.36, garage: [-4.35, -3.18], kinds: ['bungalow', 'bilevel'] },
+    'Cube.005': { name: 'split-carport', front: 1.12, carport: [9.96, 11.02], kinds: ['bilevel', 'twoStorey'] },
+    // Its garage sits 0.35 units below the ground, down a ramp: lifted so the garage floor meets a level driveway.
+    // Its front stair and the stepped wall beside it are sided like the house, which reads as a slanted stack of
+    // planks: anything of wall material standing more than 0.15 m in front of the front wall becomes concrete.
+    'Cube.006': { name: 'raised-bilevel', front: -0.24, lift: 0.35, garage: [2.82, 3.74], kinds: ['bilevel', 'twoStorey'],
+      reslot: [{ from: ['cladding', 'accent'], to: 'slab', frontOf: 0.15 }] },
+    'Cube.007': { name: 'double-ranch', front: -4.97, garage: [7.46, 9.44], kinds: ['bungalow', 'twoStorey'] },
+    'Cube.008': { name: 'long-ranch', front: -5.84, kinds: ['bungalow'] },
+    'Cube.009': { name: 'garage-split', front: 0.77, garage: [-3.90, -2.82], kinds: ['bilevel', 'twoStorey'] },
+    'Cube.010': { name: 'split-patio', front: 0.84, carport: [-9.61, -8.65], kinds: ['bilevel', 'twoStorey'] },
+  },
+};
+
+/** Trees and shrubs (R5 stage (c)), from four CC BY packs (ASSETS.md). All of them become one model file, one mesh per
+    species variant, detail level and part (`<variant>/<lod>/bark` and `<variant>/<lod>/leaves`), and three texture
+    arrays: bark colour, leaf cards (RGBA) and far billboards (RGBA). Each vertex carries `_LAYER`, its layer in the
+    bark array (bark) or in the leaf arrays (leaves: cards first, then billboards), so every tree in the street is one
+    bark and one leaf draw call per pass.
+    - `sources`: the pack files.
+    - `bark` / `cards`: texture layers, by source and material name. A card's `level` is the average brightness
+      (linear) its leaves are brought to, hue kept: the packs differ fourfold (the maple's clusters are near black next
+      to the elm's), so species would not match side by side. Billboards take the level of their source's card.
+    - `variants`: what is built. A pack variant takes the pack's own detail levels by node-name prefix (`levels`: the
+      part of each mesh name after the prefix); its billboard is a level too. A variant with `generated` levels is
+      thinned here: `bark` keeps that share of the bark triangles (meshoptimizer), `cards` keeps that share of the leaf
+      cards, each grown by `grow` about its middle so the crown stays as full. `{ billboard: true }` bakes a far level
+      for packs that have none: two crossed quads, each showing the full tree drawn from that side. `trunk` slims the
+      lower trunk (see slimTrunk in scripts/lib/trees.mjs): the elm's is as thick as an old tree's at any size.
+    - `bend`: how far leaf normals are turned outward from the crown's middle (0 = as the cards face, 1 = a ball),
+      which shades a crown as one soft mass instead of a noise of card facings. */
+export const TREE_PACK = {
+  sources: {
+    elm: 'models/elm_tree/scene.gltf',
+    spruce: 'models/spruce/scene.gltf',
+    maple: 'models/maple_trees_pack_lowpoly_game_ready_lods/scene.gltf',
+    lilac: 'models/lilac_bush_pack_12_vars_lods_game_ready/scene.gltf',
+  },
+  bark: [
+    { name: 'elm', source: 'elm', material: 'bark07_0Mat' },
+    { name: 'spruce', source: 'spruce', material: 'bark08_0Mat' },
+    { name: 'maple', source: 'maple', material: 'Bark_Mat' },
+    { name: 'lilac', source: 'lilac', material: 'Bark_mat' },
+  ],
+  cards: [
+    { name: 'elm', source: 'elm', material: 'elm_leaf_1Mat', level: 0.15 },
+    { name: 'spruce', source: 'spruce', material: 'spruce_branch_1Mat', level: 0.1 },
+    { name: 'spruce-twig', source: 'spruce', material: 'branch06_2Mat' },
+    { name: 'maple', source: 'maple', material: 'Cluster_Mat', level: 0.13 },
+    { name: 'lilac', source: 'lilac', material: 'Brunches_mat', level: 0.15 },
+  ],
+  bend: 0.7,
+  // Baked billboards: bark colour multiplier, as the bark shader applies it (tint 0.8, 0.72, 0.64 x brightness 0.75).
+  billboardBark: [0.6, 0.54, 0.48],
+  variants: {
+    elm: { source: 'elm', kind: 'elm', trunk: { slim: 0.7, from: 1.2, to: 3.2, radius: 0.7 }, generated: [{ bark: 1, cards: 1, grow: 1 }, { bark: 0.35, cards: 0.6, grow: 1.22 }, { billboard: true }] },
+    spruce: { source: 'spruce', kind: 'spruce', generated: [{ bark: 1, cards: 1, grow: 1 }, { bark: 0.25, cards: 0.6, grow: 1.2 }, { billboard: true }] },
+    'maple-l1': { source: 'maple', kind: 'maple', size: 'large', prefix: 'Acer_large_1_', levels: ['LOD1', 'LOD2', 'Billboard_LOD3'] },
+    'maple-l3': { source: 'maple', kind: 'maple', size: 'large', prefix: 'Acer_large_3_', levels: ['LOD1', 'LOD2', 'Billboard_LOD3'] },
+    'maple-m1': { source: 'maple', kind: 'maple', size: 'medium', prefix: 'Acer_medium_1_', levels: ['LOD1', 'LOD2', 'Billboard_LOD3'] },
+    'maple-m2': { source: 'maple', kind: 'maple', size: 'medium', prefix: 'Acer_medium_2_', levels: ['LOD1', 'LOD2', 'Billboard_LOD3'] },
+    'maple-m3': { source: 'maple', kind: 'maple', size: 'medium', prefix: 'Acer_medium_3_', levels: ['LOD1', 'LOD2', 'Billboard_LOD3'] },
+    'maple-s1': { source: 'maple', kind: 'maple', size: 'small', prefix: 'Acer_small_1_', levels: ['LOD0', 'LOD2', 'Billboard_LOD3'] },
+    'maple-s2': { source: 'maple', kind: 'maple', size: 'small', prefix: 'Acer_small_2_', levels: ['LOD0', 'LOD2', 'Billboard_LOD3'] },
+    'maple-s3': { source: 'maple', kind: 'maple', size: 'small', prefix: 'Acer_small_3_', levels: ['LOD0', 'LOD2', 'Billboard_LOD3'] },
+    'lilac-b1': { source: 'lilac', kind: 'lilac', size: 'large', prefix: 'Lilac_bush_1_', levels: ['LOD1', 'LOD2', 'LOD3'] },
+    'lilac-b2': { source: 'lilac', kind: 'lilac', size: 'large', prefix: 'Lilac_bush_2_', levels: ['LOD1', 'LOD2', 'LOD3'] },
+    'lilac-b3': { source: 'lilac', kind: 'lilac', size: 'large', prefix: 'Lilac_bush_3_', levels: ['LOD1', 'LOD2', 'LOD3'] },
+    'lilac-s1': { source: 'lilac', kind: 'lilac', size: 'small', prefix: 'Lilac_small_bush_1_', levels: ['LOD1', 'LOD2', 'LOD3'] },
+    'lilac-s2': { source: 'lilac', kind: 'lilac', size: 'small', prefix: 'Lilac_small_bush_2_', levels: ['LOD1', 'LOD2', 'LOD3'] },
+    'lilac-s3': { source: 'lilac', kind: 'lilac', size: 'small', prefix: 'Lilac_small_bush_3_', levels: ['LOD1', 'LOD2', 'LOD3'] },
+  },
+};
+/** Texture sizes per tree array: Low gets the first, Medium and High the last. Billboards are only seen far away. */
+export const TREE_TEXTURE_SIZES = { bark: [256, 512], cards: [512, 1024], billboards: [256, 512] };
+
 /** HDRI skies, fetched as they are. */
 export const HDRIS = {
   fetch: ['1k', '2k'].map((size) => ({
@@ -115,10 +258,10 @@ export const MODELS = {
         lamp: [
           // Outer red lenses: tail, brake, and the rear indicators (red, as on many North American cars: the amber
           // strips below sit inside the housing, hidden behind these lenses).
-          ['taillight-lens-l', [0.16, 0.004, 0.004], LAMP.tailLeft],
-          ['taillight-lens-r', [0.16, 0.004, 0.004], LAMP.tailRight],
+          ['taillight-lens-l', [0.42, 0.012, 0.01], LAMP.tailLeft],    // a clear red when off (it read dark grey at 0.16)
+          ['taillight-lens-r', [0.42, 0.012, 0.01], LAMP.tailRight],
           [/^taillight-led-02-[lr]$/, [0.1, 0.1, 0.1], LAMP.none],                  // reflectors behind the boot-lid lenses
-          [/^taillight-(lens-trunk|led)-[lr]$/, [0.035, 0.035, 0.04], LAMP.reverse],  // boot-lid lenses, now clear: reverse
+          [/^taillight-(lens-trunk|led)-[lr]$/, [0.42, 0.012, 0.01], LAMP.reverse],  // boot-lid lenses: red when off, white light when reversing
           [/^taillight-trim-top-[lr]$/, [0.2, 0.06, 0.004], LAMP.none],              // amber strips, hidden inside the housing
           ['headlights-led-l', [0.05, 0.05, 0.055], LAMP.left],                      // headlamp LED strips: front indicators
           ['headlights-led-r', [0.05, 0.05, 0.055], LAMP.right],
@@ -245,6 +388,58 @@ export const MODELS = {
     },
     // The badge sheet imitates real makers' logos and the plates carry US state names: neither is shipped.
     drop: ['Body_Badges', 'Numberplates_Rear', 'Numberplates_Front'],
+  },
+};
+
+/** Sign faces (R5 stage (d)): scripts/lib/signs.mjs draws them into one atlas per size. What they say comes from the
+    world file; the school zone's hours are not part of the rules yet, so they are set here. */
+export const SIGN_PACK = {
+  world: 'src/world/phase0-intersection.json',
+  schoolHours: '7:00 - 19:00',
+  sizes: [512, 1024],
+  pxPerMm: 0.42,
+  pad: 4,
+  preview: process.env.SIGN_PREVIEW ?? null,
+};
+
+/** Parked cars (R5 stage (d)): scripts/lib/parked.mjs flattens each into models/parked.glb at three detail levels.
+    rules: [pattern on "node name|material name", surface class or 'drop', optional fixed colour (sRGB hex)]; the first
+    match wins and every part must match one. Classes: paint (the parked car's own colour), glass, trim, metal, lens. */
+export const PARKED_PACK = {
+  output: 'models/parked.glb',
+  // Each level's share of the source triangles and the most the surface may move (fraction of the car's size).
+  levels: [{ ratio: 0.6, error: 0.002 }, { ratio: 0.16, error: 0.01 }, { ratio: 0.03, error: 0.1, sloppy: true }],
+  cars: {
+    kiri86: {
+      source: 'models/kiri_86/scene.gltf',
+      front: '+x',
+      rules: [
+        // The badge sheet imitates real makers' logos and the plates carry US state names: neither is shipped.
+        [/Body_Badges|Numberplates/, 'drop'],
+        [/_Interior_|Steering_Wheel/, 'drop'],
+        [/(Windshield|Rear_window|Body_Glass|Glass_Driver|Glass_Passenger)/, 'glass', '#1a1f25'],
+        [/Lights_and_Glass/, 'lens'],
+        [/Bodymat/, 'paint'],
+        [/RB1c_Tire|UCB_BOTTOM_GT/, 'trim'],
+      ],
+    },
+    wagon: {
+      source: 'models/generic_usaeu_station_wagon/scene.gltf',
+      front: '-z',
+      // The node names are not readable text, so the parts go by material. Its rims share the body's material:
+      // paint inside each wheel disc (measured from the tyres) is made silver.
+      wheels: [{ to: 'metal', colour: '#b7b8b5', y: 0.33, z: [-1.40, 1.28], r: 0.26, outside: 0.6 }],
+      rules: [
+        [/\|\.002$/, 'paint'],
+        [/\|\.003$/, 'lens', '#8e0f0b'],
+        [/\|\.00[47]$/, 'glass', '#1a1f25'],
+        // Bumpers, grille and window trim: plain dark-grey plastic, not chrome.
+        [/\|material$/, 'trim'],
+        [/\|Material$/, 'lens', '#d9d8d0'],
+        [/\|material_0$/, 'drop'],
+        [/\|\.00[16]$/, 'trim'],
+      ],
+    },
   },
 };
 

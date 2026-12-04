@@ -1,12 +1,19 @@
-# Checks every push and pull request. Deploys the static build to GitHub Pages from the default branch.
-# UNTESTED as of M0: there is no GitHub remote yet. In the repository settings, set Pages > Source to "GitHub Actions".
+# Builds the game and deploys it to GitHub Pages on every push to master (or by hand from the Actions tab).
+# One-time setup: repository Settings > Pages > Source: "GitHub Actions".
+# Deploy is gated on `npm run check` and `npm run build` only. The Playwright suite runs separately on pull requests
+# and manual runs, because it renders in software on GitHub's runners and takes a long time.
 name: Check and deploy
 
 on:
   push:
-    branches: [main, master]
+    branches: [master]
   pull_request:
   workflow_dispatch:
+    inputs:
+      e2e:
+        description: Also run the Playwright suite
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -16,7 +23,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,22 +34,16 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
-      - run: npm run e2e
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: e2e-screenshots
-          path: artifacts/
-          if-no-files-found: ignore
+      - name: Report the size of the build
+        run: du -sh dist dist/assets/* | sort -h
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'
         with:
           path: dist
 
   deploy:
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
-    needs: check
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    needs: build
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -53,3 +54,23 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  e2e:
+    if: github.event_name == 'pull_request' || inputs.e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-screenshots
+          path: artifacts/
+          if-no-files-found: ignore

@@ -220,6 +220,46 @@ export const TUNING_SPEC = {
     grassBrightness: p(1.45, 0.4, 2.5, 0.05, '×', 'Grass brightness'),
     grassSaturation: p(0.75, 0, 1.5, 0.05, '×', 'Grass colour saturation'),
     grassVariation: p(0.6, 0, 1, 0.05, '', 'Grass large-scale patchiness (hides the repeat)'),
+    // --- road wear and markings (R5). Wear is worked out across each lane from the road mesh, not painted on.
+    wearTrack: p(0.28, -0.4, 0.5, 0.01, '×', 'Wheel tracks lighter (+) or darker (-)'),
+    wearTrackPolish: p(0.15, 0, 0.5, 0.01, '', 'Wheel tracks polished (less rough)'),
+    wearOil: p(0.45, 0, 0.7, 0.01, '', 'Oil stripe down the middle of each lane'),
+    wearEdge: p(0.15, -0.2, 0.4, 0.01, '×', 'Parking lane and gutter edge dustier (+)'),
+    markingBrightness: p(0.9, 0.3, 1.5, 0.05, '×', 'Road paint and decal brightness'),
+    markingOpacity: p(1, 0.2, 1, 0.05, '', 'Road paint and decal opacity'),
+    markingFarBoost: p(1.5, 0, 4, 0.1, '×', 'Road paint opacity boost far away (offsets mipmap thinning)'),
+    markingFarStart: p(25, 5, 100, 1, 'm', 'Paint boost starts'),
+    markingFarFull: p(150, 30, 400, 5, 'm', 'Paint boost full'),
+    // --- houses (R5 stage (b)). One material for every house, garage and the school; colours come per house.
+    houseBrightness: p(1, 0.4, 2, 0.05, '×', 'House colours brightness'),
+    houseSaturation: p(1, 0, 1.6, 0.05, '×', 'House colours saturation'),
+    houseTexture: p(1, 0, 1.5, 0.05, '×', 'Wall and roof texture strength (0 = flat paint)'),
+    houseNormalStrength: p(1, 0, 3, 0.1, '×', 'Siding, brick and shingle bump strength'),
+    houseRoughness: p(1, 0.3, 1.5, 0.05, '×', 'House surfaces roughness'),
+    houseGlassRoughness: p(0.08, 0.02, 0.5, 0.01, '', 'Window glass roughness (lower = sharper reflections)'),
+    houseGlassReflection: p(0.6, 0, 1, 0.05, '', 'Window glass reflection of the sky (0 = dark, 1 = mirror)'),
+    // --- trees and shrubs (R5 stage (c)). One bark and one leaf material for all of them. Detail level by distance
+    // from the camera, scaled by each tree's size (a 20 m elm switches later than a 3 m lilac).
+    treeLodNear: p(32, 10, 120, 1, 'm', 'Trees: full detail out to (for a 10 m tree)'),
+    treeLodFar: p(90, 30, 300, 5, 'm', 'Trees: middle detail out to, then the far version'),
+    treeLodFade: p(8, 0, 30, 1, 'm', 'Trees: cross-fade between detail levels over (for a 10 m tree; 0 = snap)'),
+    treeRange: p(600, 100, 1200, 10, 'm', 'Trees drawn out to (beyond this, none at all)'),
+    treeShrubRange: p(160, 40, 600, 10, 'm', 'Shrubs and hedges drawn out to'),
+    treeWind: p(1, 0, 3, 0.05, '×', 'Trees: wind sway strength (needs "Tree sway" on in Quality)'),
+    treeFlutter: p(1, 0, 3, 0.05, '×', 'Trees: leaf flutter'),
+    treeWindDirDeg: p(250, 0, 360, 5, '°', 'Trees: wind from (compass bearing)'),
+    treeLeafBrightness: p(1, 0.3, 2, 0.05, '×', 'Leaves brightness'),
+    treeLeafSaturation: p(1, 0, 1.6, 0.05, '×', 'Leaves saturation'),
+    treeLeafDeepen: p(0.5, 0, 1, 0.05, '', 'Leaves: toward a deeper summer green (0 = as the textures are)'),
+    treeBarkBrightness: p(0.75, 0.3, 2, 0.05, '×', 'Bark brightness'),
+    treeAlphaCut: p(0.42, 0.1, 0.9, 0.01, '', 'Leaves: alpha cut-off (higher = thinner leaves)'),
+    treeMipAlpha: p(0.3, 0, 1, 0.05, '', 'Leaves: thicken alpha with distance (keeps far crowns full)'),
+    // --- parked cars and street furniture (R5 stage (d))
+    parkedLodNear: p(22, 5, 80, 1, 'm', 'Parked cars: full detail out to'),
+    parkedLodFar: p(60, 20, 200, 5, 'm', 'Parked cars: middle detail out to, then the far version'),
+    parkedPaintRoughness: p(0.32, 0.05, 1, 0.01, '', 'Parked cars: paint roughness'),
+    parkedGlassReflection: p(0.55, 0, 1, 0.05, '', 'Parked cars: how much sky the glass reflects'),
+    furnitureRange: p(170, 60, 400, 10, 'm', 'Street furniture drawn out to (lights, poles, fences, carts...)'),
     // --- shadows (R1). Distances are from the camera. Which cascades exist depends on the quality setting.
     shadowDistance: p(140, 40, 300, 5, 'm', 'Shadow distance (cascades)'),
     cascade1End: p(9, 2, 40, 0.5, 'm', 'Cascade 1 ends (sharpest, near the car)'),
@@ -229,6 +269,7 @@ export const TUNING_SPEC = {
     shadowDistanceSingle: p(70, 20, 200, 5, 'm', 'Shadow distance (single map)'),
     shadowBias: p(-2, -30, 30, 0.5, '×0.0001', 'Shadow bias'),
     shadowNormalBias: p(0.04, 0, 0.5, 0.01, 'm', 'Shadow normal bias'),
+    shadowStrength: p(0.82, 0.3, 1, 0.01, '', 'Shadow darkness (1 = all sunlight blocked; lower lets sky light into the shade)'),
     // --- post-processing (R1)
     aoIntensity: p(0.9, 0, 2, 0.05, '', 'Ambient occlusion strength'),
     aoRadius: p(0.8, 0.1, 4, 0.05, 'm', 'Ambient occlusion radius'),
@@ -265,6 +306,7 @@ export const TUNING_SPEC = {
     // --- lamps (R2 stage (c)). Brightness of a lit lens; bloom starts at 20 (by luminance, so a red lamp needs about
     // 5 times that, an amber one about 2 times). Tail and position lamps stay below it: they do not glow.
     lampTail: p(2.5, 0, 40, 0.5, '', 'Lamps: tail lamps (with the headlights)'),
+    lampTailIdle: p(0.08, 0, 1, 0.01, '', 'Lamps: tail lenses when off (daylight through the red lens)'),
     lampBrake: p(110, 0, 400, 5, '', 'Lamps: brake lamps'),
     lampReverse: p(40, 0, 200, 1, '', 'Lamps: reverse lamps'),
     lampIndicator: p(60, 0, 200, 1, '', 'Lamps: indicators'),
@@ -298,12 +340,14 @@ export const TUNING_SPEC = {
     skySize: choice(1, 'Sky image', SKY_SIZES),
     textureSize: choice(2, 'Textures', TEXTURE_SIZE_NAMES),
     headlightBeams: choice(1, 'Headlight beams light the road', OFF_ON),
+    treeSway: choice(1, 'Tree sway in the wind', OFF_ON),
     mirrorRear: choice(1, 'Rear-view mirror', OFF_ON),
     mirrorLeft: choice(1, 'Left door mirror', OFF_ON),
     mirrorRight: choice(1, 'Right door mirror', OFF_ON),
     mirrorSize: choice(2, 'Mirror resolution (width)', ['128 px', '256 px', '512 px']),
     mirrorRate: choice(0, 'Mirror update', ['Every frame', 'Every 2nd frame', 'Every 3rd frame']),
     maxPixelRatio: p(2, 0.5, 2, 0.25, '×', 'Resolution cap (device pixels per CSS pixel)'),
+    detailRange: p(1, 0.4, 1, 0.05, '×', 'Detail distance: scales how far trees, shrubs, furniture and parked-car detail reach'),
   },
 } as const satisfies Record<string, Record<string, ParamSpec>>;
 

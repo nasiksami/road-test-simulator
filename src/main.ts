@@ -12,6 +12,7 @@ import { byId } from './ui/dom';
 import { Hud } from './ui/hud';
 import { InputReader, type Action } from './ui/input';
 import { QualityControl } from './ui/qualityControl';
+import { benchReport } from './ui/benchReport';
 import { hideScoreSheet, showScoreSheet } from './ui/scoreSheet';
 import { phase0World } from './world';
 
@@ -21,7 +22,7 @@ import { phase0World } from './world';
 declare global {
   interface Window {
     /** Read-only handle for the Playwright scripted drive. Not an API. */
-    __rts?: { readonly sim: SimState; readonly draw: { calls: number; triangles: number; mirrors: Record<string, number> }; readonly quality: Readonly<Record<string, number>>; readonly relayClicks: number; readonly tuning: Readonly<Tuning>; showCar(visible: boolean): void; mouseLook(dx: number, dy: number): void; recentre(): void };
+    __rts?: { readonly sim: SimState; readonly draw: { calls: number; triangles: number; shadowTriangles: number; mirrors: Record<string, number> }; readonly quality: Readonly<Record<string, number>>; readonly relayClicks: number; readonly tuning: Readonly<Tuning>; showCar(visible: boolean): void; mouseLook(dx: number, dy: number): void; recentre(): void };
   }
 }
 
@@ -108,6 +109,8 @@ async function boot(): Promise<void> {
   const urlPreset = parsePreset(new URLSearchParams(window.location.search).get('quality'));
   const forced: PresetIndex | undefined = urlPreset ?? (bookmarkFromUrl() ? HIGH : undefined);
   const ui: { debug?: DebugPanel } = {};
+  /** The camera the benchmark is measuring from, while it runs. */
+  let benchCamera: CameraMode | null = null;
   // The graphics preset can be picked on the start card and on the pause screen; both show the same value.
   const qualitySelect = byId<HTMLSelectElement>('quality');
   const pauseQuality = byId<HTMLSelectElement>('pauseQuality');
@@ -126,6 +129,17 @@ async function boot(): Promise<void> {
     forced,
     onChange: showQuality,
     report: (text) => ui.debug?.setBenchmark(text),
+    // The benchmark looks from the driver's seat (straight ahead, mirrors as the preset has them) and from the near
+    // chase view, whatever the player was looking through, and puts the view back afterwards.
+    bench: {
+      show: (v) => { benchCamera = v === 'driver' ? 'cockpit' : 'chaseNear'; },
+      restore: () => { benchCamera = null; },
+      stats: () => view.stats(),
+    },
+    onResults: (results) => {
+      const r = view.resolution();
+      ui.debug?.setResults(benchReport(results, { gpu: view.gpuName(), buffer: r.buffer, css: r.css, pixelRatio: r.pixelRatio, when: new Date().toISOString().slice(0, 16).replace('T', ' ') }));
+    },
   });
   /** A quality value was changed by hand, in the menu or the panel. */
   const qualityEdited = (): void => {
@@ -351,7 +365,7 @@ async function boot(): Promise<void> {
       if (sim.phase !== 'driving') finish();
     }
     hud.update(sim);
-    view.draw(sim, paused ? { camera: 'orbit' } : { camera, head: input.headNow }, dt);
+    view.draw(sim, benchCamera ? { camera: benchCamera, head: { yaw: 0, pitch: 0 } } : paused ? { camera: 'orbit' } : { camera, head: input.headNow }, dt);
     qualityControl.frame(frameMs);
     panel.frame(now, frameMs, sim, input.telemetry, view.stats());
     requestAnimationFrame(frame);
