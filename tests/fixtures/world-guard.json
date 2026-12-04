@@ -1,0 +1,1798 @@
+{
+ "careful seed 1": {
+  "outcome": "finished",
+  "points": 0,
+  "autoFail": null,
+  "passed": true,
+  "t": 39.166667,
+  "events": [],
+  "ticks": 2350,
+  "trace": "fe037c2d",
+  "replay": true
+ },
+ "careful seed 2": {
+  "outcome": "finished",
+  "points": 0,
+  "autoFail": null,
+  "passed": true,
+  "t": 51.3,
+  "events": [],
+  "ticks": 3078,
+  "trace": "82066c33",
+  "replay": true
+ },
+ "careful seed 3": {
+  "outcome": "finished",
+  "points": 0,
+  "autoFail": null,
+  "passed": true,
+  "t": 58.133333,
+  "events": [],
+  "ticks": 3488,
+  "trace": "312b46ef",
+  "replay": true
+ },
+ "careful seed 4": {
+  "outcome": "finished",
+  "points": 0,
+  "autoFail": null,
+  "passed": true,
+  "t": 61.116667,
+  "events": [],
+  "ticks": 3667,
+  "trace": "df2cf927",
+  "replay": true
+ },
+ "careful seed 5": {
+  "outcome": "finished",
+  "points": 0,
+  "autoFail": null,
+  "passed": true,
+  "t": 78.233333,
+  "events": [],
+  "ticks": 4694,
+  "trace": "5763bb84",
+  "replay": true
+ },
+ "careful seed 6": {
+  "outcome": "finished",
+  "points": 0,
+  "autoFail": null,
+  "passed": true,
+  "t": 38.766667,
+  "events": [],
+  "ticks": 2326,
+  "trace": "d5075ee4",
+  "replay": true
+ },
+ "careful seed 7": {
+  "outcome": "finished",
+  "points": 0,
+  "autoFail": null,
+  "passed": true,
+  "t": 46.65,
+  "events": [],
+  "ticks": 2799,
+  "trace": "e57197ca",
+  "replay": true
+ },
+ "careful seed 8": {
+  "outcome": "finished",
+  "points": 0,
+  "autoFail": null,
+  "passed": true,
+  "t": 60.483333,
+  "events": [],
+  "ticks": 3629,
+  "trace": "c0e10283",
+  "replay": true
+ },
+ "careful seed 9": {
+  "outcome": "finished",
+  "points": 0,
+  "autoFail": null,
+  "passed": true,
+  "t": 65,
+  "events": [],
+  "ticks": 3900,
+  "trace": "1a7a96ac",
+  "replay": true
+ },
+ "careful seed 10": {
+  "outcome": "finished",
+  "points": 0,
+  "autoFail": null,
+  "passed": true,
+  "t": 92.05,
+  "events": [],
+  "ticks": 5523,
+  "trace": "57a8f3e2",
+  "replay": true
+ },
+ "careful seed 11": {
+  "outcome": "finished",
+  "points": 0,
+  "autoFail": null,
+  "passed": true,
+  "t": 40.95,
+  "events": [],
+  "ticks": 2457,
+  "trace": "f9c95b26",
+  "replay": true
+ },
+ "careful seed 12": {
+  "outcome": "finished",
+  "points": 0,
+  "autoFail": null,
+  "passed": true,
+  "t": 76,
+  "events": [],
+  "ticks": 4560,
+  "trace": "79a286c4",
+  "replay": true
+ },
+ "rolling seed 1": {
+  "outcome": "finished",
+  "points": 10,
+  "autoFail": null,
+  "passed": false,
+  "t": 35.316667,
+  "events": [
+   {
+    "ruleId": "pullOut.noSignal",
+    "label": "No left signal before pulling out",
+    "pts": 1,
+    "where": "Start",
+    "t": 0.3,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOut.noShoulderCheck",
+    "label": "No left shoulder check before pulling out",
+    "pts": 2,
+    "where": "Start",
+    "t": 0.3,
+    "auto": false
+   },
+   {
+    "ruleId": "stop.rolling",
+    "label": "Rolling stop at the stop sign",
+    "pts": 4,
+    "where": "Stop sign",
+    "t": 17.18333333333364,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.noSignal",
+    "label": "No right signal before pulling over",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.noShoulderCheck",
+    "label": "No right shoulder check before pulling over",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.farFromCurb",
+    "label": "Parked too far from the curb",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   }
+  ],
+  "ticks": 2119,
+  "trace": "484f6f35",
+  "replay": true
+ },
+ "rolling seed 2": {
+  "outcome": "finished",
+  "points": 15,
+  "autoFail": null,
+  "passed": false,
+  "t": 35.316667,
+  "events": [
+   {
+    "ruleId": "pullOut.noSignal",
+    "label": "No left signal before pulling out",
+    "pts": 1,
+    "where": "Start",
+    "t": 0.3,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOut.noShoulderCheck",
+    "label": "No left shoulder check before pulling out",
+    "pts": 2,
+    "where": "Start",
+    "t": 0.3,
+    "auto": false
+   },
+   {
+    "ruleId": "yield.pedestrian",
+    "label": "Did not yield to a pedestrian in the crosswalk",
+    "pts": 5,
+    "where": "Crosswalk",
+    "t": 16.01666666666704,
+    "auto": false
+   },
+   {
+    "ruleId": "stop.rolling",
+    "label": "Rolling stop at the stop sign",
+    "pts": 4,
+    "where": "Stop sign",
+    "t": 17.18333333333364,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.noSignal",
+    "label": "No right signal before pulling over",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.noShoulderCheck",
+    "label": "No right shoulder check before pulling over",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.farFromCurb",
+    "label": "Parked too far from the curb",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   }
+  ],
+  "ticks": 2119,
+  "trace": "5b5e09d7",
+  "replay": true
+ },
+ "rolling seed 3": {
+  "outcome": "finished",
+  "points": 15,
+  "autoFail": null,
+  "passed": false,
+  "t": 35.316667,
+  "events": [
+   {
+    "ruleId": "pullOut.noSignal",
+    "label": "No left signal before pulling out",
+    "pts": 1,
+    "where": "Start",
+    "t": 0.3,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOut.noShoulderCheck",
+    "label": "No left shoulder check before pulling out",
+    "pts": 2,
+    "where": "Start",
+    "t": 0.3,
+    "auto": false
+   },
+   {
+    "ruleId": "yield.pedestrian",
+    "label": "Did not yield to a pedestrian in the crosswalk",
+    "pts": 5,
+    "where": "Crosswalk",
+    "t": 16.01666666666704,
+    "auto": false
+   },
+   {
+    "ruleId": "stop.rolling",
+    "label": "Rolling stop at the stop sign",
+    "pts": 4,
+    "where": "Stop sign",
+    "t": 17.18333333333364,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.noSignal",
+    "label": "No right signal before pulling over",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.noShoulderCheck",
+    "label": "No right shoulder check before pulling over",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.farFromCurb",
+    "label": "Parked too far from the curb",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   }
+  ],
+  "ticks": 2119,
+  "trace": "0a40e646",
+  "replay": true
+ },
+ "rolling seed 4": {
+  "outcome": "finished",
+  "points": 10,
+  "autoFail": null,
+  "passed": false,
+  "t": 35.316667,
+  "events": [
+   {
+    "ruleId": "pullOut.noSignal",
+    "label": "No left signal before pulling out",
+    "pts": 1,
+    "where": "Start",
+    "t": 0.3,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOut.noShoulderCheck",
+    "label": "No left shoulder check before pulling out",
+    "pts": 2,
+    "where": "Start",
+    "t": 0.3,
+    "auto": false
+   },
+   {
+    "ruleId": "stop.rolling",
+    "label": "Rolling stop at the stop sign",
+    "pts": 4,
+    "where": "Stop sign",
+    "t": 17.18333333333364,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.noSignal",
+    "label": "No right signal before pulling over",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.noShoulderCheck",
+    "label": "No right shoulder check before pulling over",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.farFromCurb",
+    "label": "Parked too far from the curb",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   }
+  ],
+  "ticks": 2119,
+  "trace": "7b12c3e0",
+  "replay": true
+ },
+ "rolling seed 5": {
+  "outcome": "finished",
+  "points": 15,
+  "autoFail": null,
+  "passed": false,
+  "t": 35.316667,
+  "events": [
+   {
+    "ruleId": "pullOut.noSignal",
+    "label": "No left signal before pulling out",
+    "pts": 1,
+    "where": "Start",
+    "t": 0.3,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOut.noShoulderCheck",
+    "label": "No left shoulder check before pulling out",
+    "pts": 2,
+    "where": "Start",
+    "t": 0.3,
+    "auto": false
+   },
+   {
+    "ruleId": "stop.rolling",
+    "label": "Rolling stop at the stop sign",
+    "pts": 4,
+    "where": "Stop sign",
+    "t": 17.18333333333364,
+    "auto": false
+   },
+   {
+    "ruleId": "yield.crossTraffic",
+    "label": "Did not yield to cross traffic: another driver had to brake hard",
+    "pts": 5,
+    "where": "Intersection",
+    "t": 18.016666666666925,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.noSignal",
+    "label": "No right signal before pulling over",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.noShoulderCheck",
+    "label": "No right shoulder check before pulling over",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.farFromCurb",
+    "label": "Parked too far from the curb",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   }
+  ],
+  "ticks": 2119,
+  "trace": "5503b5ea",
+  "replay": true
+ },
+ "rolling seed 6": {
+  "outcome": "finished",
+  "points": 10,
+  "autoFail": null,
+  "passed": false,
+  "t": 35.316667,
+  "events": [
+   {
+    "ruleId": "pullOut.noSignal",
+    "label": "No left signal before pulling out",
+    "pts": 1,
+    "where": "Start",
+    "t": 0.3,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOut.noShoulderCheck",
+    "label": "No left shoulder check before pulling out",
+    "pts": 2,
+    "where": "Start",
+    "t": 0.3,
+    "auto": false
+   },
+   {
+    "ruleId": "stop.rolling",
+    "label": "Rolling stop at the stop sign",
+    "pts": 4,
+    "where": "Stop sign",
+    "t": 17.18333333333364,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.noSignal",
+    "label": "No right signal before pulling over",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.noShoulderCheck",
+    "label": "No right shoulder check before pulling over",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.farFromCurb",
+    "label": "Parked too far from the curb",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   }
+  ],
+  "ticks": 2119,
+  "trace": "b6c0e34e",
+  "replay": true
+ },
+ "rolling seed 7": {
+  "outcome": "finished",
+  "points": 10,
+  "autoFail": null,
+  "passed": false,
+  "t": 35.316667,
+  "events": [
+   {
+    "ruleId": "pullOut.noSignal",
+    "label": "No left signal before pulling out",
+    "pts": 1,
+    "where": "Start",
+    "t": 0.3,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOut.noShoulderCheck",
+    "label": "No left shoulder check before pulling out",
+    "pts": 2,
+    "where": "Start",
+    "t": 0.3,
+    "auto": false
+   },
+   {
+    "ruleId": "stop.rolling",
+    "label": "Rolling stop at the stop sign",
+    "pts": 4,
+    "where": "Stop sign",
+    "t": 17.18333333333364,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.noSignal",
+    "label": "No right signal before pulling over",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.noShoulderCheck",
+    "label": "No right shoulder check before pulling over",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.farFromCurb",
+    "label": "Parked too far from the curb",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   }
+  ],
+  "ticks": 2119,
+  "trace": "33e609a1",
+  "replay": true
+ },
+ "rolling seed 8": {
+  "outcome": "failed",
+  "points": 17,
+  "autoFail": "Collision with another vehicle",
+  "passed": false,
+  "t": 18.133333,
+  "events": [
+   {
+    "ruleId": "pullOut.noSignal",
+    "label": "No left signal before pulling out",
+    "pts": 1,
+    "where": "Start",
+    "t": 0.3,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOut.noShoulderCheck",
+    "label": "No left shoulder check before pulling out",
+    "pts": 2,
+    "where": "Start",
+    "t": 0.3,
+    "auto": false
+   },
+   {
+    "ruleId": "yield.pedestrian",
+    "label": "Did not yield to a pedestrian in the crosswalk",
+    "pts": 5,
+    "where": "Crosswalk",
+    "t": 16.01666666666704,
+    "auto": false
+   },
+   {
+    "ruleId": "stop.rolling",
+    "label": "Rolling stop at the stop sign",
+    "pts": 4,
+    "where": "Stop sign",
+    "t": 17.18333333333364,
+    "auto": false
+   },
+   {
+    "ruleId": "yield.crossTraffic",
+    "label": "Did not yield to cross traffic: another driver had to brake hard",
+    "pts": 5,
+    "where": "Intersection",
+    "t": 18.016666666666925,
+    "auto": false
+   },
+   {
+    "ruleId": "collision.vehicle",
+    "label": "Collision with another vehicle",
+    "pts": null,
+    "where": "Intersection",
+    "t": 18.133333333333585,
+    "auto": true
+   }
+  ],
+  "ticks": 1088,
+  "trace": "457fdd26",
+  "replay": true
+ },
+ "rolling seed 9": {
+  "outcome": "finished",
+  "points": 20,
+  "autoFail": null,
+  "passed": false,
+  "t": 35.316667,
+  "events": [
+   {
+    "ruleId": "pullOut.noSignal",
+    "label": "No left signal before pulling out",
+    "pts": 1,
+    "where": "Start",
+    "t": 0.3,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOut.noShoulderCheck",
+    "label": "No left shoulder check before pulling out",
+    "pts": 2,
+    "where": "Start",
+    "t": 0.3,
+    "auto": false
+   },
+   {
+    "ruleId": "yield.pedestrian",
+    "label": "Did not yield to a pedestrian in the crosswalk",
+    "pts": 5,
+    "where": "Crosswalk",
+    "t": 16.01666666666704,
+    "auto": false
+   },
+   {
+    "ruleId": "stop.rolling",
+    "label": "Rolling stop at the stop sign",
+    "pts": 4,
+    "where": "Stop sign",
+    "t": 17.18333333333364,
+    "auto": false
+   },
+   {
+    "ruleId": "yield.crossTraffic",
+    "label": "Did not yield to cross traffic: another driver had to brake hard",
+    "pts": 5,
+    "where": "Intersection",
+    "t": 18.016666666666925,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.noSignal",
+    "label": "No right signal before pulling over",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.noShoulderCheck",
+    "label": "No right shoulder check before pulling over",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.farFromCurb",
+    "label": "Parked too far from the curb",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   }
+  ],
+  "ticks": 2119,
+  "trace": "b3866e06",
+  "replay": true
+ },
+ "rolling seed 10": {
+  "outcome": "finished",
+  "points": 20,
+  "autoFail": null,
+  "passed": false,
+  "t": 35.316667,
+  "events": [
+   {
+    "ruleId": "pullOut.noSignal",
+    "label": "No left signal before pulling out",
+    "pts": 1,
+    "where": "Start",
+    "t": 0.3,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOut.noShoulderCheck",
+    "label": "No left shoulder check before pulling out",
+    "pts": 2,
+    "where": "Start",
+    "t": 0.3,
+    "auto": false
+   },
+   {
+    "ruleId": "yield.pedestrian",
+    "label": "Did not yield to a pedestrian in the crosswalk",
+    "pts": 5,
+    "where": "Crosswalk",
+    "t": 16.01666666666704,
+    "auto": false
+   },
+   {
+    "ruleId": "stop.rolling",
+    "label": "Rolling stop at the stop sign",
+    "pts": 4,
+    "where": "Stop sign",
+    "t": 17.18333333333364,
+    "auto": false
+   },
+   {
+    "ruleId": "yield.crossTraffic",
+    "label": "Did not yield to cross traffic: another driver had to brake hard",
+    "pts": 5,
+    "where": "Intersection",
+    "t": 18.016666666666925,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.noSignal",
+    "label": "No right signal before pulling over",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.noShoulderCheck",
+    "label": "No right shoulder check before pulling over",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.farFromCurb",
+    "label": "Parked too far from the curb",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   }
+  ],
+  "ticks": 2119,
+  "trace": "b6527a39",
+  "replay": true
+ },
+ "rolling seed 11": {
+  "outcome": "finished",
+  "points": 15,
+  "autoFail": null,
+  "passed": false,
+  "t": 35.316667,
+  "events": [
+   {
+    "ruleId": "pullOut.noSignal",
+    "label": "No left signal before pulling out",
+    "pts": 1,
+    "where": "Start",
+    "t": 0.3,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOut.noShoulderCheck",
+    "label": "No left shoulder check before pulling out",
+    "pts": 2,
+    "where": "Start",
+    "t": 0.3,
+    "auto": false
+   },
+   {
+    "ruleId": "yield.pedestrian",
+    "label": "Did not yield to a pedestrian in the crosswalk",
+    "pts": 5,
+    "where": "Crosswalk",
+    "t": 16.01666666666704,
+    "auto": false
+   },
+   {
+    "ruleId": "stop.rolling",
+    "label": "Rolling stop at the stop sign",
+    "pts": 4,
+    "where": "Stop sign",
+    "t": 17.18333333333364,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.noSignal",
+    "label": "No right signal before pulling over",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.noShoulderCheck",
+    "label": "No right shoulder check before pulling over",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.farFromCurb",
+    "label": "Parked too far from the curb",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   }
+  ],
+  "ticks": 2119,
+  "trace": "03d43a80",
+  "replay": true
+ },
+ "rolling seed 12": {
+  "outcome": "finished",
+  "points": 10,
+  "autoFail": null,
+  "passed": false,
+  "t": 35.316667,
+  "events": [
+   {
+    "ruleId": "pullOut.noSignal",
+    "label": "No left signal before pulling out",
+    "pts": 1,
+    "where": "Start",
+    "t": 0.3,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOut.noShoulderCheck",
+    "label": "No left shoulder check before pulling out",
+    "pts": 2,
+    "where": "Start",
+    "t": 0.3,
+    "auto": false
+   },
+   {
+    "ruleId": "stop.rolling",
+    "label": "Rolling stop at the stop sign",
+    "pts": 4,
+    "where": "Stop sign",
+    "t": 17.18333333333364,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.noSignal",
+    "label": "No right signal before pulling over",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.noShoulderCheck",
+    "label": "No right shoulder check before pulling over",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.farFromCurb",
+    "label": "Parked too far from the curb",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   }
+  ],
+  "ticks": 2119,
+  "trace": "56b46283",
+  "replay": true
+ },
+ "flatOut seed 1": {
+  "outcome": "failed",
+  "points": 7,
+  "autoFail": "Excessive speed: 80 km/h in a 50 km/h zone",
+  "passed": false,
+  "t": 7.483333,
+  "events": [
+   {
+    "ruleId": "pullOut.noSignal",
+    "label": "No left signal before pulling out",
+    "pts": 1,
+    "where": "Start",
+    "t": 0.2333333333333333,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOut.noShoulderCheck",
+    "label": "No left shoulder check before pulling out",
+    "pts": 2,
+    "where": "Start",
+    "t": 0.2333333333333333,
+    "auto": false
+   },
+   {
+    "ruleId": "speed.excessive",
+    "label": "Excessive speed: 80 km/h in a 50 km/h zone",
+    "pts": null,
+    "where": "Stop sign approach",
+    "t": 7.483333333333312,
+    "auto": true,
+    "detail": {
+     "kmh": 80,
+     "limit": 50
+    }
+   },
+   {
+    "ruleId": "speed.major",
+    "label": "Speeding: reached 80 km/h in a 50 km/h zone",
+    "pts": 4,
+    "where": "Start",
+    "t": 7.483333333333312,
+    "auto": false,
+    "detail": {
+     "kmh": 80,
+     "limit": 50
+    }
+   }
+  ],
+  "ticks": 449,
+  "trace": "13d948b5",
+  "replay": true
+ },
+ "flatOut seed 2": {
+  "outcome": "failed",
+  "points": 7,
+  "autoFail": "Excessive speed: 80 km/h in a 50 km/h zone",
+  "passed": false,
+  "t": 7.483333,
+  "events": [
+   {
+    "ruleId": "pullOut.noSignal",
+    "label": "No left signal before pulling out",
+    "pts": 1,
+    "where": "Start",
+    "t": 0.2333333333333333,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOut.noShoulderCheck",
+    "label": "No left shoulder check before pulling out",
+    "pts": 2,
+    "where": "Start",
+    "t": 0.2333333333333333,
+    "auto": false
+   },
+   {
+    "ruleId": "speed.excessive",
+    "label": "Excessive speed: 80 km/h in a 50 km/h zone",
+    "pts": null,
+    "where": "Stop sign approach",
+    "t": 7.483333333333312,
+    "auto": true,
+    "detail": {
+     "kmh": 80,
+     "limit": 50
+    }
+   },
+   {
+    "ruleId": "speed.major",
+    "label": "Speeding: reached 80 km/h in a 50 km/h zone",
+    "pts": 4,
+    "where": "Start",
+    "t": 7.483333333333312,
+    "auto": false,
+    "detail": {
+     "kmh": 80,
+     "limit": 50
+    }
+   }
+  ],
+  "ticks": 449,
+  "trace": "ad264ad5",
+  "replay": true
+ },
+ "flatOut seed 3": {
+  "outcome": "failed",
+  "points": 7,
+  "autoFail": "Excessive speed: 80 km/h in a 50 km/h zone",
+  "passed": false,
+  "t": 7.483333,
+  "events": [
+   {
+    "ruleId": "pullOut.noSignal",
+    "label": "No left signal before pulling out",
+    "pts": 1,
+    "where": "Start",
+    "t": 0.2333333333333333,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOut.noShoulderCheck",
+    "label": "No left shoulder check before pulling out",
+    "pts": 2,
+    "where": "Start",
+    "t": 0.2333333333333333,
+    "auto": false
+   },
+   {
+    "ruleId": "speed.excessive",
+    "label": "Excessive speed: 80 km/h in a 50 km/h zone",
+    "pts": null,
+    "where": "Stop sign approach",
+    "t": 7.483333333333312,
+    "auto": true,
+    "detail": {
+     "kmh": 80,
+     "limit": 50
+    }
+   },
+   {
+    "ruleId": "speed.major",
+    "label": "Speeding: reached 80 km/h in a 50 km/h zone",
+    "pts": 4,
+    "where": "Start",
+    "t": 7.483333333333312,
+    "auto": false,
+    "detail": {
+     "kmh": 80,
+     "limit": 50
+    }
+   }
+  ],
+  "ticks": 449,
+  "trace": "21f77424",
+  "replay": true
+ },
+ "flatOut seed 4": {
+  "outcome": "failed",
+  "points": 7,
+  "autoFail": "Excessive speed: 80 km/h in a 50 km/h zone",
+  "passed": false,
+  "t": 7.483333,
+  "events": [
+   {
+    "ruleId": "pullOut.noSignal",
+    "label": "No left signal before pulling out",
+    "pts": 1,
+    "where": "Start",
+    "t": 0.2333333333333333,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOut.noShoulderCheck",
+    "label": "No left shoulder check before pulling out",
+    "pts": 2,
+    "where": "Start",
+    "t": 0.2333333333333333,
+    "auto": false
+   },
+   {
+    "ruleId": "speed.excessive",
+    "label": "Excessive speed: 80 km/h in a 50 km/h zone",
+    "pts": null,
+    "where": "Stop sign approach",
+    "t": 7.483333333333312,
+    "auto": true,
+    "detail": {
+     "kmh": 80,
+     "limit": 50
+    }
+   },
+   {
+    "ruleId": "speed.major",
+    "label": "Speeding: reached 80 km/h in a 50 km/h zone",
+    "pts": 4,
+    "where": "Start",
+    "t": 7.483333333333312,
+    "auto": false,
+    "detail": {
+     "kmh": 80,
+     "limit": 50
+    }
+   }
+  ],
+  "ticks": 449,
+  "trace": "0f1cbbe7",
+  "replay": true
+ },
+ "flatOut seed 5": {
+  "outcome": "failed",
+  "points": 7,
+  "autoFail": "Excessive speed: 80 km/h in a 50 km/h zone",
+  "passed": false,
+  "t": 7.483333,
+  "events": [
+   {
+    "ruleId": "pullOut.noSignal",
+    "label": "No left signal before pulling out",
+    "pts": 1,
+    "where": "Start",
+    "t": 0.2333333333333333,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOut.noShoulderCheck",
+    "label": "No left shoulder check before pulling out",
+    "pts": 2,
+    "where": "Start",
+    "t": 0.2333333333333333,
+    "auto": false
+   },
+   {
+    "ruleId": "speed.excessive",
+    "label": "Excessive speed: 80 km/h in a 50 km/h zone",
+    "pts": null,
+    "where": "Stop sign approach",
+    "t": 7.483333333333312,
+    "auto": true,
+    "detail": {
+     "kmh": 80,
+     "limit": 50
+    }
+   },
+   {
+    "ruleId": "speed.major",
+    "label": "Speeding: reached 80 km/h in a 50 km/h zone",
+    "pts": 4,
+    "where": "Start",
+    "t": 7.483333333333312,
+    "auto": false,
+    "detail": {
+     "kmh": 80,
+     "limit": 50
+    }
+   }
+  ],
+  "ticks": 449,
+  "trace": "a9f06636",
+  "replay": true
+ },
+ "flatOut seed 6": {
+  "outcome": "failed",
+  "points": 7,
+  "autoFail": "Excessive speed: 80 km/h in a 50 km/h zone",
+  "passed": false,
+  "t": 7.483333,
+  "events": [
+   {
+    "ruleId": "pullOut.noSignal",
+    "label": "No left signal before pulling out",
+    "pts": 1,
+    "where": "Start",
+    "t": 0.2333333333333333,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOut.noShoulderCheck",
+    "label": "No left shoulder check before pulling out",
+    "pts": 2,
+    "where": "Start",
+    "t": 0.2333333333333333,
+    "auto": false
+   },
+   {
+    "ruleId": "speed.excessive",
+    "label": "Excessive speed: 80 km/h in a 50 km/h zone",
+    "pts": null,
+    "where": "Stop sign approach",
+    "t": 7.483333333333312,
+    "auto": true,
+    "detail": {
+     "kmh": 80,
+     "limit": 50
+    }
+   },
+   {
+    "ruleId": "speed.major",
+    "label": "Speeding: reached 80 km/h in a 50 km/h zone",
+    "pts": 4,
+    "where": "Start",
+    "t": 7.483333333333312,
+    "auto": false,
+    "detail": {
+     "kmh": 80,
+     "limit": 50
+    }
+   }
+  ],
+  "ticks": 449,
+  "trace": "4a95b23b",
+  "replay": true
+ },
+ "flatOut seed 7": {
+  "outcome": "failed",
+  "points": 7,
+  "autoFail": "Excessive speed: 80 km/h in a 50 km/h zone",
+  "passed": false,
+  "t": 7.483333,
+  "events": [
+   {
+    "ruleId": "pullOut.noSignal",
+    "label": "No left signal before pulling out",
+    "pts": 1,
+    "where": "Start",
+    "t": 0.2333333333333333,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOut.noShoulderCheck",
+    "label": "No left shoulder check before pulling out",
+    "pts": 2,
+    "where": "Start",
+    "t": 0.2333333333333333,
+    "auto": false
+   },
+   {
+    "ruleId": "speed.excessive",
+    "label": "Excessive speed: 80 km/h in a 50 km/h zone",
+    "pts": null,
+    "where": "Stop sign approach",
+    "t": 7.483333333333312,
+    "auto": true,
+    "detail": {
+     "kmh": 80,
+     "limit": 50
+    }
+   },
+   {
+    "ruleId": "speed.major",
+    "label": "Speeding: reached 80 km/h in a 50 km/h zone",
+    "pts": 4,
+    "where": "Start",
+    "t": 7.483333333333312,
+    "auto": false,
+    "detail": {
+     "kmh": 80,
+     "limit": 50
+    }
+   }
+  ],
+  "ticks": 449,
+  "trace": "c7ac403c",
+  "replay": true
+ },
+ "flatOut seed 8": {
+  "outcome": "failed",
+  "points": 7,
+  "autoFail": "Excessive speed: 80 km/h in a 50 km/h zone",
+  "passed": false,
+  "t": 7.483333,
+  "events": [
+   {
+    "ruleId": "pullOut.noSignal",
+    "label": "No left signal before pulling out",
+    "pts": 1,
+    "where": "Start",
+    "t": 0.2333333333333333,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOut.noShoulderCheck",
+    "label": "No left shoulder check before pulling out",
+    "pts": 2,
+    "where": "Start",
+    "t": 0.2333333333333333,
+    "auto": false
+   },
+   {
+    "ruleId": "speed.excessive",
+    "label": "Excessive speed: 80 km/h in a 50 km/h zone",
+    "pts": null,
+    "where": "Stop sign approach",
+    "t": 7.483333333333312,
+    "auto": true,
+    "detail": {
+     "kmh": 80,
+     "limit": 50
+    }
+   },
+   {
+    "ruleId": "speed.major",
+    "label": "Speeding: reached 80 km/h in a 50 km/h zone",
+    "pts": 4,
+    "where": "Start",
+    "t": 7.483333333333312,
+    "auto": false,
+    "detail": {
+     "kmh": 80,
+     "limit": 50
+    }
+   }
+  ],
+  "ticks": 449,
+  "trace": "221e55c8",
+  "replay": true
+ },
+ "flatOut seed 9": {
+  "outcome": "failed",
+  "points": 7,
+  "autoFail": "Excessive speed: 80 km/h in a 50 km/h zone",
+  "passed": false,
+  "t": 7.483333,
+  "events": [
+   {
+    "ruleId": "pullOut.noSignal",
+    "label": "No left signal before pulling out",
+    "pts": 1,
+    "where": "Start",
+    "t": 0.2333333333333333,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOut.noShoulderCheck",
+    "label": "No left shoulder check before pulling out",
+    "pts": 2,
+    "where": "Start",
+    "t": 0.2333333333333333,
+    "auto": false
+   },
+   {
+    "ruleId": "speed.excessive",
+    "label": "Excessive speed: 80 km/h in a 50 km/h zone",
+    "pts": null,
+    "where": "Stop sign approach",
+    "t": 7.483333333333312,
+    "auto": true,
+    "detail": {
+     "kmh": 80,
+     "limit": 50
+    }
+   },
+   {
+    "ruleId": "speed.major",
+    "label": "Speeding: reached 80 km/h in a 50 km/h zone",
+    "pts": 4,
+    "where": "Start",
+    "t": 7.483333333333312,
+    "auto": false,
+    "detail": {
+     "kmh": 80,
+     "limit": 50
+    }
+   }
+  ],
+  "ticks": 449,
+  "trace": "5ecaa9f5",
+  "replay": true
+ },
+ "flatOut seed 10": {
+  "outcome": "failed",
+  "points": 7,
+  "autoFail": "Excessive speed: 80 km/h in a 50 km/h zone",
+  "passed": false,
+  "t": 7.483333,
+  "events": [
+   {
+    "ruleId": "pullOut.noSignal",
+    "label": "No left signal before pulling out",
+    "pts": 1,
+    "where": "Start",
+    "t": 0.2333333333333333,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOut.noShoulderCheck",
+    "label": "No left shoulder check before pulling out",
+    "pts": 2,
+    "where": "Start",
+    "t": 0.2333333333333333,
+    "auto": false
+   },
+   {
+    "ruleId": "speed.excessive",
+    "label": "Excessive speed: 80 km/h in a 50 km/h zone",
+    "pts": null,
+    "where": "Stop sign approach",
+    "t": 7.483333333333312,
+    "auto": true,
+    "detail": {
+     "kmh": 80,
+     "limit": 50
+    }
+   },
+   {
+    "ruleId": "speed.major",
+    "label": "Speeding: reached 80 km/h in a 50 km/h zone",
+    "pts": 4,
+    "where": "Start",
+    "t": 7.483333333333312,
+    "auto": false,
+    "detail": {
+     "kmh": 80,
+     "limit": 50
+    }
+   }
+  ],
+  "ticks": 449,
+  "trace": "6119c94f",
+  "replay": true
+ },
+ "flatOut seed 11": {
+  "outcome": "failed",
+  "points": 7,
+  "autoFail": "Excessive speed: 80 km/h in a 50 km/h zone",
+  "passed": false,
+  "t": 7.483333,
+  "events": [
+   {
+    "ruleId": "pullOut.noSignal",
+    "label": "No left signal before pulling out",
+    "pts": 1,
+    "where": "Start",
+    "t": 0.2333333333333333,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOut.noShoulderCheck",
+    "label": "No left shoulder check before pulling out",
+    "pts": 2,
+    "where": "Start",
+    "t": 0.2333333333333333,
+    "auto": false
+   },
+   {
+    "ruleId": "speed.excessive",
+    "label": "Excessive speed: 80 km/h in a 50 km/h zone",
+    "pts": null,
+    "where": "Stop sign approach",
+    "t": 7.483333333333312,
+    "auto": true,
+    "detail": {
+     "kmh": 80,
+     "limit": 50
+    }
+   },
+   {
+    "ruleId": "speed.major",
+    "label": "Speeding: reached 80 km/h in a 50 km/h zone",
+    "pts": 4,
+    "where": "Start",
+    "t": 7.483333333333312,
+    "auto": false,
+    "detail": {
+     "kmh": 80,
+     "limit": 50
+    }
+   }
+  ],
+  "ticks": 449,
+  "trace": "29fc6b1e",
+  "replay": true
+ },
+ "flatOut seed 12": {
+  "outcome": "failed",
+  "points": 7,
+  "autoFail": "Excessive speed: 80 km/h in a 50 km/h zone",
+  "passed": false,
+  "t": 7.483333,
+  "events": [
+   {
+    "ruleId": "pullOut.noSignal",
+    "label": "No left signal before pulling out",
+    "pts": 1,
+    "where": "Start",
+    "t": 0.2333333333333333,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOut.noShoulderCheck",
+    "label": "No left shoulder check before pulling out",
+    "pts": 2,
+    "where": "Start",
+    "t": 0.2333333333333333,
+    "auto": false
+   },
+   {
+    "ruleId": "speed.excessive",
+    "label": "Excessive speed: 80 km/h in a 50 km/h zone",
+    "pts": null,
+    "where": "Stop sign approach",
+    "t": 7.483333333333312,
+    "auto": true,
+    "detail": {
+     "kmh": 80,
+     "limit": 50
+    }
+   },
+   {
+    "ruleId": "speed.major",
+    "label": "Speeding: reached 80 km/h in a 50 km/h zone",
+    "pts": 4,
+    "where": "Start",
+    "t": 7.483333333333312,
+    "auto": false,
+    "detail": {
+     "kmh": 80,
+     "limit": 50
+    }
+   }
+  ],
+  "ticks": 449,
+  "trace": "04af463e",
+  "replay": true
+ },
+ "careful, no head turns, seed 1": {
+  "outcome": "finished",
+  "points": 3,
+  "autoFail": null,
+  "passed": true,
+  "t": 39.166667,
+  "events": [
+   {
+    "ruleId": "pullOut.noShoulderCheck",
+    "label": "No left shoulder check before pulling out",
+    "pts": 2,
+    "where": "Start",
+    "t": 1.266666666666667,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.noShoulderCheck",
+    "label": "No right shoulder check before pulling over",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 39.166666666665726,
+    "auto": false
+   }
+  ],
+  "ticks": 2350,
+  "trace": "8e479b01",
+  "replay": true
+ },
+ "careful, no head turns, seed 2": {
+  "outcome": "finished",
+  "points": 3,
+  "autoFail": null,
+  "passed": true,
+  "t": 51.3,
+  "events": [
+   {
+    "ruleId": "pullOut.noShoulderCheck",
+    "label": "No left shoulder check before pulling out",
+    "pts": 2,
+    "where": "Start",
+    "t": 1.266666666666667,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.noShoulderCheck",
+    "label": "No right shoulder check before pulling over",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 51.29999999999837,
+    "auto": false
+   }
+  ],
+  "ticks": 3078,
+  "trace": "58d905dd",
+  "replay": true
+ },
+ "careful, no head turns, seed 3": {
+  "outcome": "finished",
+  "points": 3,
+  "autoFail": null,
+  "passed": true,
+  "t": 58.133333,
+  "events": [
+   {
+    "ruleId": "pullOut.noShoulderCheck",
+    "label": "No left shoulder check before pulling out",
+    "pts": 2,
+    "where": "Start",
+    "t": 1.266666666666667,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.noShoulderCheck",
+    "label": "No right shoulder check before pulling over",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 58.133333333331315,
+    "auto": false
+   }
+  ],
+  "ticks": 3488,
+  "trace": "e7cee6f5",
+  "replay": true
+ },
+ "careful, no head turns, seed 4": {
+  "outcome": "finished",
+  "points": 3,
+  "autoFail": null,
+  "passed": true,
+  "t": 61.116667,
+  "events": [
+   {
+    "ruleId": "pullOut.noShoulderCheck",
+    "label": "No left shoulder check before pulling out",
+    "pts": 2,
+    "where": "Start",
+    "t": 1.266666666666667,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.noShoulderCheck",
+    "label": "No right shoulder check before pulling over",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 61.11666666666448,
+    "auto": false
+   }
+  ],
+  "ticks": 3667,
+  "trace": "184b0e24",
+  "replay": true
+ },
+ "careful, no head turns, seed 5": {
+  "outcome": "finished",
+  "points": 3,
+  "autoFail": null,
+  "passed": true,
+  "t": 78.233333,
+  "events": [
+   {
+    "ruleId": "pullOut.noShoulderCheck",
+    "label": "No left shoulder check before pulling out",
+    "pts": 2,
+    "where": "Start",
+    "t": 1.266666666666667,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.noShoulderCheck",
+    "label": "No right shoulder check before pulling over",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 78.23333333333018,
+    "auto": false
+   }
+  ],
+  "ticks": 4694,
+  "trace": "e77839a4",
+  "replay": true
+ },
+ "careful, no head turns, seed 6": {
+  "outcome": "finished",
+  "points": 3,
+  "autoFail": null,
+  "passed": true,
+  "t": 38.766667,
+  "events": [
+   {
+    "ruleId": "pullOut.noShoulderCheck",
+    "label": "No left shoulder check before pulling out",
+    "pts": 2,
+    "where": "Start",
+    "t": 1.266666666666667,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.noShoulderCheck",
+    "label": "No right shoulder check before pulling over",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 38.76666666666575,
+    "auto": false
+   }
+  ],
+  "ticks": 2326,
+  "trace": "c6313ff6",
+  "replay": true
+ },
+ "careful in the parking lane": {
+  "outcome": "failed",
+  "points": 0,
+  "autoFail": "Struck a parked vehicle",
+  "passed": false,
+  "t": 4.316667,
+  "events": [
+   {
+    "ruleId": "collision.parked",
+    "label": "Struck a parked vehicle",
+    "pts": null,
+    "where": "Start",
+    "t": 4.316666666666657,
+    "auto": true
+   }
+  ],
+  "ticks": 259,
+  "trace": "05d8eb32",
+  "replay": true
+ },
+ "careful, pulls over far out": {
+  "outcome": "finished",
+  "points": 1,
+  "autoFail": null,
+  "passed": true,
+  "t": 39.15,
+  "events": [
+   {
+    "ruleId": "pullOver.farFromCurb",
+    "label": "Parked too far from the curb",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 39.14999999999906,
+    "auto": false
+   }
+  ],
+  "ticks": 2349,
+  "trace": "3d9885c2",
+  "replay": true
+ },
+ "careful, hugging the curb": {
+  "outcome": "failed",
+  "points": 3,
+  "autoFail": "Struck a parked vehicle",
+  "passed": false,
+  "t": 4.316667,
+  "events": [
+   {
+    "ruleId": "lane.curb",
+    "label": "Wheels over the curb",
+    "pts": 3,
+    "where": "Start",
+    "t": 4.016666666666658,
+    "auto": false
+   },
+   {
+    "ruleId": "collision.parked",
+    "label": "Struck a parked vehicle",
+    "pts": null,
+    "where": "Start",
+    "t": 4.316666666666657,
+    "auto": true
+   }
+  ],
+  "ticks": 259,
+  "trace": "65a98388",
+  "replay": true
+ },
+ "careful, near the curb": {
+  "outcome": "failed",
+  "points": 0,
+  "autoFail": "Struck a parked vehicle",
+  "passed": false,
+  "t": 4.316667,
+  "events": [
+   {
+    "ruleId": "collision.parked",
+    "label": "Struck a parked vehicle",
+    "pts": null,
+    "where": "Start",
+    "t": 4.316666666666657,
+    "auto": true
+   }
+  ],
+  "ticks": 259,
+  "trace": "9ea72887",
+  "replay": true
+ }
+}
