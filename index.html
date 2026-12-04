@@ -65,6 +65,7 @@
     <label class="option" for="pauseQuality">
       <span>Graphics</span>
       <select id="pauseQuality"></select>
+      <small class="gpu-line" id="pauseGpuLine"></small>
     </label>
     <div class="cta">
       <button type="button" class="go" id="resumeBtn">Resume</button>
@@ -111,11 +112,12 @@
     <label class="option" for="quality">
       <span>Graphics</span>
       <select id="quality">
-        <option value="0">Low: integrated graphics</option>
-        <option value="1">Medium: older graphics card</option>
-        <option value="2">High: recent graphics card</option>
+        <option value="0">Low: built-in (integrated) graphics, 60 fps</option>
+        <option value="1">Medium: graphics card (RTX 3050 Ti class), 60 fps</option>
+        <option value="2">High: optional, for stronger cards</option>
         <option value="3" disabled>Custom (set in the F1 panel)</option>
       </select>
+      <small class="gpu-line" id="gpuLine"></small>
     </label>
     <div class="cta">
       <button type="button" class="go" id="startBtn">Start the test</button>

@@ -4,12 +4,12 @@ import type { P2 } from '../world/sight';
 import type { Grid } from '../world/types';
 
 /* The lane graph drawn over the road (R6 stage (a)): a debug view, off by default, switched in the F1 panel
-   ("Lane graph overlay"). One line mesh, built the first time it is shown:
+   ("Lane graph overlay"). Built the first time it is shown:
      white   street lanes and back lanes (pink: in the school zone)   yellow  turning paths through the intersections
-     grey    driveway, parking and lane-mouth stubs   cyan    pedestrian paths (crosswalks brighter)
+     grey    driveway, parking and lane-mouth stubs   cyan    pedestrian paths, 0.35 m ribbons (crosswalks brighter)
      red     conflict points (crosses)            bars    holds: red stop line, orange crosswalk, green signal
    Each vehicle path has an arrowhead at its middle, pointing the way traffic goes. It casts no shadow and reads the
-   world only. */
+   world only. Two draw calls while shown: the lines and the people's ribbons. */
 
 const COLOURS = {
   lane: new THREE.Color('#f2f2f2'), school: new THREE.Color('#ff9ed2'), backLane: new THREE.Color('#d9d9d9'), turn: new THREE.Color('#ffd21f'),
@@ -19,6 +19,8 @@ const COLOURS = {
 };
 /** Heights of the lines: above the curbs, sidewalks and back lanes (up to 0.15 m), so none hides under them. */
 const ROAD_Y = 0.2;
+/** Width of the people's path ribbons (m). */
+const PED_WIDTH = 0.35;
 
 export class LaneOverlay {
   readonly group = new THREE.Group();
@@ -80,13 +82,33 @@ export class LaneOverlay {
         for (const w of [0, 0.08]) seg([bx + across[0] * 1.4 - ((b[0] - a[0]) / l) * w, bz + across[1] * 1.4 - ((b[1] - a[1]) / l) * w], [bx - across[0] * 1.4 - ((b[0] - a[0]) / l) * w, bz - across[1] * 1.4 - ((b[1] - a[1]) / l) * w], ROAD_Y + 0.01, c);
       });
     }
-    for (const e of graph.ped.edges) line(e.points, pedY, e.kind === 'crosswalk' ? COLOURS.crosswalk : COLOURS.ped);
+    // People's paths are flat ribbons, not lines: WebGL draws every line one pixel wide, which was hard to see from high up.
+    const rPos: number[] = [], rCol: number[] = [];
+    const ribbon = (pts: P2[], y: number, c: THREE.Color): void => {
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1]!, b = pts[i]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (l < 1e-6) continue;
+        const nx = (-(b[1] - a[1]) / l) * (PED_WIDTH / 2), nz = ((b[0] - a[0]) / l) * (PED_WIDTH / 2);
+        const quad: P2[] = [[a[0] + nx, a[1] + nz], [a[0] - nx, a[1] - nz], [b[0] - nx, b[1] - nz], [a[0] + nx, a[1] + nz], [b[0] - nx, b[1] - nz], [b[0] + nx, b[1] + nz]];
+        for (const [x, z] of quad) { rPos.push(x, y, z); rCol.push(c.r, c.g, c.b); }
+      }
+    };
+    for (const e of graph.ped.edges) ribbon(e.points, pedY, e.kind === 'crosswalk' ? COLOURS.crosswalk : COLOURS.ped);
+    if (rPos.length) {
+      const rg = new THREE.BufferGeometry();
+      rg.setAttribute('position', new THREE.Float32BufferAttribute(rPos, 3));
+      rg.setAttribute('color', new THREE.Float32BufferAttribute(rCol, 3));
+      const ribbons = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide }));
+      ribbons.renderOrder = 3;
+      ribbons.frustumCulled = false;
+      this.group.add(ribbons);
+    }
     const cross = (x: number, z: number, y: number, r: number, c: THREE.Color): void => {
       seg([x - r, z - r], [x + r, z + r], y, c);
       seg([x - r, z + r], [x + r, z - r], y, c);
     };
     for (const c of graph.conflicts) cross(c.x, c.z, ROAD_Y + 0.02, 0.35, COLOURS.conflict);
-    for (const c of graph.pedConflicts) cross(c.x, c.z, ROAD_Y + 0.02, 0.2, COLOURS.pedConflict);
+    for (const c of graph.pedConflicts) cross(c.x, c.z, pedY + 0.02, 0.2, COLOURS.pedConflict);   // above the ribbons
 
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));

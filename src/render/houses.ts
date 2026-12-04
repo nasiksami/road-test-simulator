@@ -100,11 +100,14 @@ const FRAGMENT_COLOUR = /* glsl */ `
 float hLayer = floor( vHouseTint.a + 0.5 );
 float hUse = step( -0.5, hLayer );
 int hl = int( max( hLayer, 0.0 ) );
+// Pick the layer's tiling and brightness with a one-hot mask rather than indexing the vec4 by hl: ANGLE on Direct3D
+// emulates dynamic indexing of a vector, slowly (chrome://gpu warned about it twice). The result is identical.
+vec4 hPick = vec4( equal( ivec4( hl ), ivec4( 0, 1, 2, 3 ) ) );
 vec3 hN = normalize( vHouseNormal );
 vec3 hE = abs( hN.y ) > 0.999 ? vec3( 1.0, 0.0, 0.0 ) : normalize( vec3( hN.z, 0.0, -hN.x ) );
 vec3 hS = cross( hN, hE );
-vec3 hTc = vec3( vec2( dot( vHouseWorld, hE ), -dot( vHouseWorld, hS ) ) * houseTile[ hl ], float( hl ) );
-vec3 hTex = mix( vec3( houseLevel[ hl ] ), texture( houseColor, hTc ).rgb, houseLook.x );
+vec3 hTc = vec3( vec2( dot( vHouseWorld, hE ), -dot( vHouseWorld, hS ) ) * dot( houseTile, hPick ), float( hl ) );
+vec3 hTex = mix( vec3( dot( houseLevel, hPick ) ), texture( houseColor, hTc ).rgb, houseLook.x );
 vec3 hOrm = mix( vec3( 1.0 ), texture( houseOrm, hTc ).rgb, hUse );
 vec3 hBump = mix( vec3( 0.0, 0.0, 1.0 ), texture( houseNormal, hTc ).xyz * 2.0 - 1.0, hUse );
 vec3 hTint = mix( vec3( dot( vHouseTint.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ), vHouseTint.rgb, houseLook.w ) * houseExtra.x;

@@ -258,6 +258,7 @@ export const TUNING_SPEC = {
     treeLeafSaturation: p(1, 0, 1.6, 0.05, '×', 'Leaves saturation'),
     treeLeafDeepen: p(0.5, 0, 1, 0.05, '', 'Leaves: toward a deeper summer green (0 = as the textures are)'),
     treeBarkBrightness: p(0.75, 0.3, 2, 0.05, '×', 'Bark brightness'),
+    leafPrepass: choice(1, 'Leaves: depth pre-pass, each pixel lit once (off under MSAA)', OFF_ON),
     treeAlphaCut: p(0.42, 0.1, 0.9, 0.01, '', 'Leaves: alpha cut-off (higher = thinner leaves)'),
     treeMipAlpha: p(0.3, 0, 1, 0.05, '', 'Leaves: thicken alpha with distance (keeps far crowns full)'),
     // --- parked cars and street furniture (R5 stage (d))

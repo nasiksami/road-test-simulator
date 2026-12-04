@@ -1,5 +1,5 @@
 import './ui/styles.css';
-import { CUSTOM, HIGH, applyPreset, matchingPreset, parsePreset, type PresetIndex } from './config/quality';
+import { CUSTOM, HIGH, applyPreset, gpuClass, gpuLabel, matchingPreset, parsePreset, type PresetIndex } from './config/quality';
 import { BOOKMARK_SEED, findBookmark, type Bookmark } from './render/bookmarks';
 import type { Tuning } from './config/tuning';
 import { CAMERA_MODES, CAMERA_NAMES, type CameraMode } from './render/rig';
@@ -118,10 +118,17 @@ async function boot(): Promise<void> {
   const pauseQuality = byId<HTMLSelectElement>('pauseQuality');
   pauseQuality.replaceChildren(...[...qualitySelect.options].map((o) => o.cloneNode(true)));
   let qualitySeen = '';
+  // Which adapter the game's own WebGL context draws on, its class, and the preset in use, on both cards.
+  const gpu = view.gpuName(), gpuKind = gpuClass(gpu);
+  const presetNames = ['Low', 'Medium', 'High', 'Custom'];
   const showQuality = (): void => {
     qualitySeen = JSON.stringify(tuning.quality);
     qualitySelect.value = String(tuning.quality.preset);
     pauseQuality.value = qualitySelect.value;
+    const line = `Drawing on: ${gpu} (${gpuKind}). Preset: ${presetNames[tuning.quality.preset] ?? '?'}.` +
+      (gpuKind === 'integrated' ? ' If this computer also has a graphics card, set the browser to "High performance" in Windows Settings, System, Display, Graphics, then restart the browser.' : '');
+    byId('gpuLine').textContent = line;
+    byId('pauseGpuLine').textContent = line;
     ui.debug?.refresh();
     ui.debug?.save();
   };
@@ -140,7 +147,7 @@ async function boot(): Promise<void> {
     },
     onResults: (results) => {
       const r = view.resolution();
-      ui.debug?.setResults(benchReport(results, { gpu: view.gpuName(), buffer: r.buffer, css: r.css, pixelRatio: r.pixelRatio, when: new Date().toISOString().slice(0, 16).replace('T', ' ') }));
+      ui.debug?.setResults(benchReport(results, { gpu: gpuLabel(view.gpuName()), buffer: r.buffer, css: r.css, pixelRatio: r.pixelRatio, when: new Date().toISOString().slice(0, 16).replace('T', ' ') }));
     },
   });
   /** A quality value was changed by hand, in the menu or the panel. */
@@ -213,7 +220,7 @@ async function boot(): Promise<void> {
   const syncMouseMode = (): void => {
     mouseMode.value = String(tuning.input.mouseMode);
   };
-  const panel = new DebugPanel(stage, tuning, () => { syncMouseMode(); qualityEdited(); }, view.gpuName());
+  const panel = new DebugPanel(stage, tuning, () => { syncMouseMode(); qualityEdited(); }, gpuLabel(view.gpuName()));
   panel.onBenchmark = () => qualityControl.startBenchmark();
   ui.debug = panel;
   showQuality();

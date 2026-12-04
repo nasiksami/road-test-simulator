@@ -4,8 +4,11 @@ import type { SimState } from '../sim/types';
 
 /* The instrument panel in the binnacle, drawn on a canvas from the sim's state: speedometer (km/h), tachometer,
    fuel and temperature gauges, the gear selector letters, indicator arrows and warning lamps.
-   Everything is drawn here, so no picture files are needed. Only the canvas is redrawn, and only when something
-   on it has visibly changed. */
+   Everything is drawn here, so no picture files are needed.
+   The needles, their hubs and the indicator arrows are drawn by the gauge material's shader from uniforms, not on the
+   canvas: re-uploading the canvas (with its mipmaps) cost about 6.5 ms of GPU time per upload on integrated graphics,
+   and the needles move almost every frame. The canvas holds the dial faces and is redrawn only when the gear, the
+   low-beam tell-tale, the bulb check or a temperature segment changes. */
 
 const W = 1024;
 const H = 368;
@@ -27,6 +30,13 @@ const DIM = '#5b6168';
 const RED = '#ff3b30';
 const AMBER = '#ffae1a';
 const GREEN = '#36d35f';
+
+/** Needle angle for a value (radians, counter-clockwise from 3 o'clock, as `polar` takes it). */
+const needleAngle = (v: number, max: number): number => SWEEP_START - (Math.min(max, Math.max(0, v)) / max) * SWEEP;
+
+/** Dial geometry on the canvas, shared with the shader: radius, centre height, speedometer and tachometer centres. */
+const DIAL = { r: 166, cy: 186, left: 262, right: 762 } as const;
+const ARROW_Y = 40, ARROW_LEFT_X = 470, ARROW_RIGHT_X = 554;
 
 export interface InstrumentInput {
   kmh: number;
@@ -62,6 +72,15 @@ export class Instruments {
   private readonly canvas = document.createElement('canvas');
   private readonly g: CanvasRenderingContext2D;
   private key = '';
+  /** Read by the gauge shader every frame: needle angles (speedometer, tachometer) and arrows lit (left, right). */
+  readonly uniforms = {
+    gaugeNeedles: { value: new THREE.Vector2(SWEEP_START, SWEEP_START) },
+    gaugeArrows: { value: new THREE.Vector2() },
+    gaugeNeedleColour: { value: new THREE.Color('#ff5a1f') },
+    gaugeHubColour: { value: new THREE.Color('#1c2026') },
+    // An arrow's off colour over its lit colour, per channel (linear).
+    gaugeArrowDim: { value: new THREE.Vector3() },
+  };
 
   constructor() {
     this.canvas.width = W;
@@ -73,12 +92,23 @@ export class Instruments {
     this.texture.colorSpace = THREE.SRGBColorSpace;
     this.texture.flipY = false;   // the model's texture coordinates run down the picture, as glTF's do
     this.texture.anisotropy = 4;
+    const on = new THREE.Color(GREEN), off = new THREE.Color('#0f2a17');
+    this.uniforms.gaugeArrowDim.value.set(off.r / on.r, off.g / on.g, off.b / on.b);
+  }
+
+  /** Shader addition for the gauge face's material (emissive map = this texture): needles, hubs, arrows. */
+  patch(shader: { uniforms: Record<string, unknown>; fragmentShader: string }): void {
+    Object.assign(shader.uniforms, this.uniforms);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${GAUGE_DECLARE}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${GAUGE_FRAGMENT}`);
   }
 
   /** Redraw if anything visible changed. */
   update(s: InstrumentInput): void {
-    // Needles to a fifth of a degree are as fine as the panel can show at this size.
-    const key = [Math.round(s.kmh * 4), Math.round(s.rpm / 10), s.gear, s.left, s.right, s.lowBeam, s.bulbCheck, Math.round(s.temp * 100)].join();
+    this.uniforms.gaugeNeedles.value.set(needleAngle(s.kmh, SPEEDO_MAX), needleAngle(s.rpm, TACHO_MAX));
+    this.uniforms.gaugeArrows.value.set(s.left || s.bulbCheck ? 1 : 0, s.right || s.bulbCheck ? 1 : 0);
+    const key = [s.gear, s.lowBeam, s.bulbCheck, barSegments(s.temp), s.redline].join();
     if (key === this.key) return;
     this.key = key;
     this.draw(s);
@@ -95,9 +125,9 @@ export class Instruments {
     g.fillRect(0, 0, W, H);
 
     // Speedometer left, tachometer right; fuel and temperature sit in the gap at the bottom of each dial.
-    const r = 166, cy = 186, left = 262, right = 762;
-    dial(g, left, cy, r, SPEEDO_MAX, 20, 10, s.kmh, null, (v) => String(v));
-    dial(g, right, cy, r, TACHO_MAX, 1000, 500, s.rpm, s.redline, (v) => String(v / 1000));
+    const { r, cy, left, right } = DIAL;
+    dial(g, left, cy, r, SPEEDO_MAX, 20, 10, null, (v) => String(v));
+    dial(g, right, cy, r, TACHO_MAX, 1000, 500, s.redline, (v) => String(v / 1000));
     label(g, left, cy + 46, 'km/h', 26);
     label(g, right, cy + 46, 'x1000 r/min', 22);
     barGauge(g, left, cy + 112, 'E', 'F', FUEL, FUEL < 0.15);
@@ -117,9 +147,9 @@ export class Instruments {
       g.fillText(letter, x, y);
     });
 
-    // Indicator arrows above the gear letters.
-    arrow(g, 470, 40, -1, s.left || s.bulbCheck ? GREEN : '#0f2a17');
-    arrow(g, 554, 40, 1, s.right || s.bulbCheck ? GREEN : '#0f2a17');
+    // Indicator arrows above the gear letters, drawn lit: the shader dims an arrow while it is off.
+    arrow(g, ARROW_LEFT_X, ARROW_Y, -1, GREEN);
+    arrow(g, ARROW_RIGHT_X, ARROW_Y, 1, GREEN);
     // Low-beam tell-tale between them.
     lowBeamLamp(g, 512, 40, s.lowBeam || s.bulbCheck ? GREEN : '#0f2a17');
 
@@ -133,14 +163,58 @@ export class Instruments {
   }
 }
 
+/** How many of a bar gauge's segments are lit. */
+function barSegments(value: number, segments = 8): number {
+  return Math.round(Math.min(1, Math.max(0, value)) * segments);
+}
+
+/* The gauge shader works in canvas pixels (the texture's v runs down the picture, as the canvas's y does). Each needle
+   runs from 22 px behind the hub to 12 px short of the rim, 6 px wide with round ends, under a 16 px hub. Coverage
+   is spread over one screen pixel, so a far needle thins out the way a mipmapped one did. */
+const GAUGE_DECLARE = /* glsl */ `
+uniform vec2 gaugeNeedles;
+uniform vec2 gaugeArrows;
+uniform vec3 gaugeNeedleColour;
+uniform vec3 gaugeHubColour;
+uniform vec3 gaugeArrowDim;
+float gaugeSegment( vec2 p, vec2 a, vec2 b ) {
+  vec2 pa = p - a, ba = b - a;
+  return length( pa - ba * clamp( dot( pa, ba ) / dot( ba, ba ), 0.0, 1.0 ) );
+}
+vec3 gaugeNeedle( vec3 colour, vec2 p, vec2 centre, float angle, float px ) {
+  vec2 u = vec2( cos( angle ), -sin( angle ) );
+  float d = gaugeSegment( p, centre - u * 22.0, centre + u * ${(DIAL.r - 12).toFixed(1)} );
+  colour = mix( colour, gaugeNeedleColour, clamp( ( 3.0 - d ) / px + 0.5, 0.0, 1.0 ) );
+  return mix( colour, gaugeHubColour, clamp( ( 16.0 - length( p - centre ) ) / px + 0.5, 0.0, 1.0 ) );
+}
+vec3 gaugeArrow( vec3 colour, vec2 p, vec2 centre, float lit ) {
+  // Green pixels inside the arrow's box are the arrow (drawn lit); dim them while it is off.
+  bool inBox = all( lessThan( abs( p - centre ), vec2( 26.0, 22.0 ) ) );
+  bool green = colour.g > colour.r * 1.5 && colour.g > colour.b * 1.5;
+  return inBox && green ? colour * mix( gaugeArrowDim, vec3( 1.0 ), lit ) : colour;
+}
+`;
+const GAUGE_FRAGMENT = /* glsl */ `
+{
+  vec2 gp = vEmissiveMapUv * vec2( ${W.toFixed(1)}, ${H.toFixed(1)} );
+  float px = max( length( fwidth( gp ) ), 1.0 );
+  vec3 c = totalEmissiveRadiance;
+  c = gaugeArrow( c, gp, vec2( ${ARROW_LEFT_X.toFixed(1)}, ${ARROW_Y.toFixed(1)} ), gaugeArrows.x );
+  c = gaugeArrow( c, gp, vec2( ${ARROW_RIGHT_X.toFixed(1)}, ${ARROW_Y.toFixed(1)} ), gaugeArrows.y );
+  c = gaugeNeedle( c, gp, vec2( ${DIAL.left.toFixed(1)}, ${DIAL.cy.toFixed(1)} ), gaugeNeedles.x, px );
+  c = gaugeNeedle( c, gp, vec2( ${DIAL.right.toFixed(1)}, ${DIAL.cy.toFixed(1)} ), gaugeNeedles.y, px );
+  totalEmissiveRadiance = c;
+}
+`;
+
 function polar(cx: number, cy: number, radius: number, a: number): [number, number] {
   return [cx + Math.cos(a) * radius, cy - Math.sin(a) * radius];
 }
 
-/** A round dial: ticks, numbers, an optional red zone from `red`, and the needle at `value`. */
+/** A round dial face: ticks, numbers and an optional red zone from `red`. The needle is drawn by the shader. */
 function dial(g: CanvasRenderingContext2D, cx: number, cy: number, r: number, max: number, major: number, minor: number,
-  value: number, red: number | null, text: (v: number) => string): void {
-  const angle = (v: number): number => SWEEP_START - (Math.min(max, Math.max(0, v)) / max) * SWEEP;
+  red: number | null, text: (v: number) => string): void {
+  const angle = (v: number): number => needleAngle(v, max);
   g.fillStyle = '#0b0d10';
   g.beginPath();
   g.arc(cx, cy, r + 6, 0, Math.PI * 2);
@@ -175,22 +249,6 @@ function dial(g: CanvasRenderingContext2D, cx: number, cy: number, r: number, ma
       g.fillText(text(v), tx, ty);
     }
   }
-  // Needle and hub.
-  const a = angle(value);
-  const [nx, ny] = polar(cx, cy, r - 12, a);
-  const [bx, by] = polar(cx, cy, 22, a + Math.PI);
-  g.strokeStyle = '#ff5a1f';
-  g.lineWidth = 6;
-  g.lineCap = 'round';
-  g.beginPath();
-  g.moveTo(bx, by);
-  g.lineTo(nx, ny);
-  g.stroke();
-  g.lineCap = 'butt';
-  g.fillStyle = '#1c2026';
-  g.beginPath();
-  g.arc(cx, cy, 16, 0, Math.PI * 2);
-  g.fill();
 }
 
 function label(g: CanvasRenderingContext2D, x: number, y: number, text: string, size: number): void {
@@ -225,7 +283,7 @@ function lowBeamLamp(g: CanvasRenderingContext2D, cx: number, cy: number, color:
 /** A short level bar from `low` (left) to `high` (right), filled to `value`. */
 function barGauge(g: CanvasRenderingContext2D, cx: number, cy: number, low: string, high: string, value: number, warn: boolean): void {
   const segments = 8, w = 112, h = 12, gap = 3;
-  const lit = Math.round(Math.min(1, Math.max(0, value)) * segments);
+  const lit = barSegments(value, segments);
   const seg = (w - gap * (segments - 1)) / segments;
   for (let i = 0; i < segments; i++) {
     g.fillStyle = i < lit ? (warn ? RED : INK) : '#22262b';

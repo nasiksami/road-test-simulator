@@ -39,13 +39,16 @@ Planning lives in `docs/`. Read `docs/SPEC.md` and `docs/STATUS.md` before start
 - `docs/shots/` is committed. `artifacts/` is scratch output and stays git-ignored.
 
 ## Performance budget
-Reference machine: Windows laptop, 16 GB RAM, NVIDIA RTX 3050 Ti (4 GB). It must also run on integrated graphics at the low preset.
+Reference machine: Windows laptop, 16 GB RAM, NVIDIA RTX 3050 Ti (4 GB) and a built-in AMD Radeon (Ryzen APU). Low must hold 60 fps on the AMD chip, Medium 60 fps on the RTX.
 
 | Preset | Target hardware | Target | Features |
 | --- | --- | --- | --- |
-| High | RTX 3050 Ti, 1080p | 60 fps | cascaded shadows, ambient occlusion, bloom, 3 mirrors, 2K textures, full traffic |
-| Medium | older dedicated GPU | 60 fps | 2 shadow cascades, 1K textures, mirrors at half rate |
-| Low | integrated graphics | 30 fps+ | single shadow map or blob shadows, no post-processing, rear-view mirror only, 512 px textures |
+| Low (main target) | the laptop's built-in AMD Radeon (Ryzen APU) | 60 fps | single shadow map or blob shadows, no post-processing, rear-view mirror only, 512 px textures |
+| Medium (main target) | RTX 3050 Ti, 1080p | 60 fps | 2 shadow cascades, 1K textures, mirrors at half rate |
+| High (optional, not a target) | stronger dedicated GPU | best effort | cascaded shadows, ambient occlusion, bloom, 3 mirrors, 2K textures, full traffic |
+
+Decision (user, 2026-12-04): Low and Medium are the main targets; High stays as an option but is not a target.
+The game picks its first preset from the GPU its own WebGL context reports: integrated starts on Low, discrete on Medium.
 
 - First load under 60 MB on High, under 25 MB on Low.
 - Draw calls under 300 on High: instance repeated objects and merge static geometry.

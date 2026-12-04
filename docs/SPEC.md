@@ -4,7 +4,7 @@ Decision (2026-12-02): stay on Three.js + TypeScript in the browser. No engine s
 Goal: get as close to the original City Car Driving (2016) as this stack allows, using free assets.
 Paid assets only at a documented blocker (see "Paid-asset rule").
 
-Reference machine: Windows laptop, 16 GB RAM, NVIDIA RTX 3050 Ti (4 GB). Also must run on integrated graphics at a low preset.
+Reference machine: Windows laptop, 16 GB RAM, NVIDIA RTX 3050 Ti (4 GB) and a built-in AMD Radeon (Ryzen APU). Low must hold 60 fps on the AMD chip, Medium 60 fps on the RTX.
 
 ## What is already done and stays
 - M0 scaffold: Vite, TypeScript, Vitest, Playwright, rule logic and score sheet. Tests: careful driver scores 0 and passes,
@@ -28,9 +28,12 @@ Driving 2016. City size, animation polish and damage modelling will not.
 ## Performance budget
 | Preset | Target hardware | Target | Features |
 | --- | --- | --- | --- |
-| High | RTX 3050 Ti, 1080p | 60 fps | cascaded shadows, ambient occlusion, bloom, 3 mirrors, 2K textures, full traffic |
-| Medium | older dedicated GPU | 60 fps | 2 shadow cascades, 1K textures, mirrors at half rate |
-| Low | integrated graphics | 30 fps+ | single shadow map or blob shadows, no post-processing, rear-view mirror only, 512 px textures |
+| Low (main target) | the laptop's built-in AMD Radeon (Ryzen APU) | 60 fps | single shadow map or blob shadows, no post-processing, rear-view mirror only, 512 px textures |
+| Medium (main target) | RTX 3050 Ti, 1080p | 60 fps | 2 shadow cascades, 1K textures, mirrors at half rate |
+| High (optional, not a target) | stronger dedicated GPU | best effort | cascaded shadows, ambient occlusion, bloom, 3 mirrors, 2K textures, full traffic |
+
+Decision (user, 2026-12-04): Low and Medium are the main targets; High stays as an option but is not a target.
+The game picks its first preset from the GPU its own WebGL context reports: integrated starts on Low, discrete on Medium.
 First load under 60 MB on High, under 25 MB on Low. Draw calls under 300 on High (instancing, merged static geometry).
 
 ## Free asset sources (check each licence on the asset's own page and record it in ASSETS.md)

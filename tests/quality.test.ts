@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CUSTOM, HIGH, LOW, MEDIUM, QUALITY_PRESETS, applyPreset, matchingPreset, parsePreset, presetAfterMeasuring, presetForGpu,
+  CUSTOM, HIGH, LOW, MEDIUM, QUALITY_PRESETS, applyPreset, matchingPreset, parsePreset, presetAfterMeasuring, presetForGpu, gpuClass,
 } from '../src/config/quality';
 import { TUNING_SPEC, defaultTuning, type ParamSpec } from '../src/config/tuning';
 
@@ -49,13 +49,13 @@ describe('quality presets', () => {
 
 describe('first-run detection', () => {
   it.each([
-    ['ANGLE (NVIDIA, NVIDIA GeForce RTX 3050 Ti Laptop GPU Direct3D11 vs_5_0 ps_5_0, D3D11)', HIGH],
-    ['ANGLE (AMD, AMD Radeon RX 6600 XT Direct3D11 vs_5_0 ps_5_0, D3D11)', HIGH],
-    ['ANGLE (Intel, Intel(R) Arc(TM) A750 Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)', HIGH],
+    ['ANGLE (NVIDIA, NVIDIA GeForce RTX 3050 Ti Laptop GPU Direct3D11 vs_5_0 ps_5_0, D3D11)', MEDIUM],
+    ['ANGLE (AMD, AMD Radeon RX 6600 XT Direct3D11 vs_5_0 ps_5_0, D3D11)', MEDIUM],
+    ['ANGLE (Intel, Intel(R) Arc(TM) A750 Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)', MEDIUM],
     ['ANGLE (NVIDIA, NVIDIA GeForce GTX 1050 Direct3D11 vs_5_0 ps_5_0, D3D11)', MEDIUM],
     ['ANGLE (NVIDIA, NVIDIA GeForce MX150 Direct3D11 vs_5_0 ps_5_0, D3D11)', MEDIUM],
     ['Apple M1', MEDIUM],
-    ['Apple M2 Pro', HIGH],
+    ['Apple M2 Pro', MEDIUM],
     ['ANGLE (Intel, Intel(R) Iris(R) Xe Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)', LOW],
     ['ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11 vs_5_0 ps_5_0, D3D11)', LOW],
     ['ANGLE (AMD, AMD Radeon(TM) Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)', LOW],
@@ -65,11 +65,23 @@ describe('first-run detection', () => {
     expect(presetForGpu(name)).toBe(expected);
   });
 
+  it.each([
+    ['ANGLE (NVIDIA, NVIDIA GeForce RTX 3050 Ti Laptop GPU Direct3D11 vs_5_0 ps_5_0, D3D11)', 'discrete'],
+    ['ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001681) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'integrated'],
+    ['ANGLE (AMD, AMD Radeon RX 6600 XT Direct3D11 vs_5_0 ps_5_0, D3D11)', 'discrete'],
+    ['ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11 vs_5_0 ps_5_0, D3D11)', 'integrated'],
+    ['ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)', 'software'],
+    ['unknown', 'unknown'],
+  ])('classifies %s', (name, expected) => {
+    expect(gpuClass(name)).toBe(expected);
+  });
+
   it('steps down one preset when the measured frame rate misses the target, and never below Low', () => {
     expect(presetAfterMeasuring(HIGH, 60)).toBe(HIGH);
     expect(presetAfterMeasuring(HIGH, 52)).toBe(HIGH);     // within 15% of 60
     expect(presetAfterMeasuring(HIGH, 40)).toBe(MEDIUM);
     expect(presetAfterMeasuring(MEDIUM, 30)).toBe(LOW);
+    expect(presetAfterMeasuring(MEDIUM, 55)).toBe(MEDIUM);
     expect(presetAfterMeasuring(LOW, 5)).toBe(LOW);
   });
 });
