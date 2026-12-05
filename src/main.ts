@@ -22,7 +22,7 @@ import { phase0World } from './world';
 declare global {
   interface Window {
     /** Read-only handle for the Playwright scripted drive. Not an API. */
-    __rts?: { readonly sim: SimState; readonly draw: { calls: number; triangles: number; shadowTriangles: number; mirrors: Record<string, number> }; readonly quality: Readonly<Record<string, number>>; readonly relayClicks: number; readonly tuning: Readonly<Tuning>; showCar(visible: boolean): void; mouseLook(dx: number, dy: number): void; recentre(): void };
+    __rts?: { readonly sim: SimState; readonly draw: { calls: number; triangles: number; shadowTriangles: number; mirrors: Record<string, number> }; readonly quality: Readonly<Record<string, number>>; readonly relayClicks: number; readonly tuning: Readonly<Tuning>; showCar(visible: boolean): void; mouseLook(dx: number, dy: number): void; recentre(): void; advance(seconds: number): number; manual(on: boolean): void };
   }
 }
 
@@ -315,7 +315,26 @@ async function boot(): Promise<void> {
 
   // Development only: lets a debugging script reach the renderer and scene from the browser console.
   if (import.meta.env.DEV) (window as unknown as { __view: unknown }).__view = view;
-  window.__rts = { get sim() { return sim; }, get draw() { return view.stats(); }, quality: tuning.quality, get relayClicks() { return relay.clicks; }, showCar: (visible) => view.showPlayer(visible), tuning, mouseLook: (dx, dy) => input.mouseLook(dx, dy), recentre: () => input.recentre() };
+  window.__rts = { get sim() { return sim; }, get draw() { return view.stats(); }, quality: tuning.quality, get relayClicks() { return relay.clicks; }, showCar: (visible) => view.showPlayer(visible), tuning, mouseLook: (dx, dy) => input.mouseLook(dx, dy), recentre: () => input.recentre(), advance, manual: (on) => { manualStep = on; } };
+
+  /** Test hook: run the sim forward now, in the same fixed steps as the frame loop and with the live input (held keys,
+      head), without waiting for frames. Software rendering in headless Chromium draws a frame every few seconds, and
+      the loop caps each frame at 0.1 s of sim time, so waiting on frames there runs at a twentieth of real time.
+      Refused while paused or outside a drive, so it cannot hide a pause bug. Returns the sim time reached. */
+  /** Test hook: while on, the frame loop draws but does not step the sim; only advance() moves it, so a scripted drive
+      gets exactly the sim time it asks for between its key presses. */
+  let manualStep = false;
+  function advance(seconds: number): number {
+    if (paused || sim.phase !== 'driving') throw new Error(`advance: not driving (${paused ? 'paused' : sim.phase})`);
+    const ticks = Math.round(seconds / FIXED_DT);
+    for (let i = 0; i < ticks && sim.phase === 'driving'; i++) {
+      input.updateHead(FIXED_DT);
+      step(sim, input.read(Math.abs(sim.car.v) * MS_TO_KMH, FIXED_DT), FIXED_DT);
+      relay.update(sim);
+    }
+    if (sim.phase !== 'driving') finish();
+    return sim.t;
+  }
 
   const bookmark = bookmarkFromUrl();
   if (bookmark) {
@@ -360,7 +379,7 @@ async function boot(): Promise<void> {
     last = now;
     if (paused) {
       input.pollPad();
-    } else if (sim.phase === 'driving') {
+    } else if (sim.phase === 'driving' && !manualStep) {
       input.updateHead(dt);
       acc += dt;
       let n = 0;
