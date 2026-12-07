@@ -1,9 +1,12 @@
 /* World data shared by the simulation, the rules and the renderer.
    Units: metres and radians. x = east, z = south, heading 0 = north, positive = clockwise.
 
-   Limitation: this describes one four-way layout (a north-south road with a stop sign, crossing an east-west
-   through road at the origin). The cross-section, the lots and everything along the streets are data; the
-   four-way shape itself is assumed. A general road graph replaces it with the Saskatoon slice. */
+   The town (`Grid`, R6 stage (a0)) is one north-south main street crossed by a list of east-west streets. Each
+   crossing is an `Intersection` with its own control (stop signs now, lights in stage (e)), cross-section, signs and
+   lots. Every layout module still works on one intersection at a time: `World` is one intersection's neighbourhood in
+   its own frame (the intersection at the origin), exactly the shape the R5 code was written for. `src/world/grid.ts`
+   builds each intersection's World, and joins the results at the seams between neighbourhoods. A general road graph
+   replaces this with the Saskatoon slice. */
 
 /** Canadian-style signs (TAC manual shapes and colours). max50: maximum speed (the town limit, `speedLimitKmh`).
     school: school zone (fluorescent yellow-green pentagon) over a white tab with the zone's limit and hours; the
@@ -18,8 +21,11 @@ export interface WorldSign {
   /** Size of the main plate (m). */
   width: number;
   height: number;
-  /** True if the sign face points south, toward a northbound driver. */
+  /** True if the sign face points south, toward a northbound driver. Signs on the cross streets give `face` instead. */
   faceSouth: boolean;
+  /** Which way the face looks, for signs read by drivers on an east-west street ('east': read by westbound drivers).
+      When set it wins over `faceSouth`. */
+  face?: Facing;
   /** No-parking signs: which way the zone runs, as the driver facing the sign sees it. */
   arrow?: 'left' | 'right' | 'both';
   /** Street name blades on top of this sign's post, one for each road. */
@@ -62,7 +68,64 @@ export interface Lot extends Rect {
   garageRect: Rect | null;
 }
 
-export type CentreLine = 'none' | 'dashedYellow' | 'solidYellow';
+export type CentreLine = 'none' | 'dashedYellow' | 'solidYellow' | 'doubleYellow';
+
+/** A cross street's own cross-section where it differs from the main street's (a collector): the fields given replace
+    the main street's. `lanes`: driving lanes each way (lane centres at laneOffset, laneOffset + laneWidth, ...).
+    `parking`: whether cars park at its curbs. */
+export interface CrossRoad {
+  halfWidth: number;
+  laneOffset: number;
+  lanes: number;
+  laneWidth: number;
+  centreLine: CentreLine;
+  parking: boolean;
+}
+
+/** How an intersection is controlled. twoWayStop: stop signs on the `stop` road's approaches, the other road goes
+    through. allWayStop: every approach stops. (Signals arrive in R6 stage (e).) */
+export type IntersectionControl = { kind: 'twoWayStop'; stop: 'ns' | 'ew' } | { kind: 'allWayStop' };
+
+/** Where one neighbourhood hands over to the next, as world z: `road` for the road surface, paint, back lanes and
+    block fills; `east` and `west` for each side's lots, curb, boulevard and everything along it. The side seams fall
+    on a lot line. */
+export interface Seam {
+  road: number;
+  east: number;
+  west: number;
+}
+
+/** One intersection of the main street with a cross street, in its own frame (centre at x 0, z 0; `z` places it in
+    the town). Written by `npm run world`, except where noted. */
+export interface Intersection {
+  id: string;
+  /** World z of the intersection centre. */
+  z: number;
+  /** The cross street's name (on the corner blades). */
+  street: string;
+  control: IntersectionControl;
+  /** The cross street's cross-section if it differs from the main street's. */
+  crossRoad?: CrossRoad;
+  /** Distance of the stop lines from the centre: on the main street's approaches, and on the cross street's (default:
+      the same). */
+  stopLineZ: number;
+  stopLineX?: number;
+  /** The crossings: across the main street (from farZ to nearZ m from the centre) and across the cross street
+      (`crosswalkEw`, default the same distances). `marked`: the roads whose crossings are painted. */
+  crosswalk: { nearZ: number; farZ: number; marked: Array<'ns' | 'ew'> };
+  crosswalkEw?: { near: number; far: number };
+  signs: WorldSign[];
+  /** No-parking stretches and community mailboxes, along this intersection's streets (its own frame). */
+  noParking: ParkingPlan['noParking'];
+  mailboxes: FurniturePlan['mailboxes'];
+  /** Land kept free of houses for another use (the strip mall at the collector, built in stage (e)). */
+  reserved?: Array<Rect & { use: string }>;
+  lots: Lot[];
+  lanes: Rect[];
+  fills: Rect[];
+  /** Seams with the next intersection north and south (null at the ends of the town). */
+  seams: { north: Seam | null; south: Seam | null };
+}
 
 export interface RoadCrossSection {
   /** Centre line to the curb face. One driving lane and a parking lane each way. */
@@ -208,15 +271,28 @@ export interface ParkingPlan {
   noParking: Array<{ road: 'ns' | 'ew'; side: 1 | -1; from: number; to: number }>;
 }
 
+/** One intersection's neighbourhood in its own frame: the intersection at the origin, the main street along z and the
+    cross street along x. Every layout module takes this. For the road test's intersection it is the town's own frame
+    (that intersection sits at z 0), so the simulation and the rules read it directly. */
 export interface World {
   id: string;
   road: RoadCrossSection;
-  /** z of the northbound stop line. */
+  /** The cross street's cross-section where it differs from `road` (see `crossRoadOf`). */
+  crossRoad?: CrossRoad;
+  /** Stop control here. Absent: a two-way stop on the main street (the R5 layout). */
+  control?: IntersectionControl;
+  /** z of the northbound stop line (distance of the main street's stop lines from the centre). `stopLineX`: the
+      cross street's, if it has any (default the same). */
   stopLineZ: number;
+  stopLineX?: number;
+  crosswalkEw?: { near: number; far: number };
+  reserved?: Array<Rect & { use: string }>;
   /** The crossings on every leg, from farZ to nearZ m from the intersection centre. `marked`: the roads whose
       crossings are painted (the others are unmarked crossings at the corner). */
   crosswalk: { nearZ: number; farZ: number; marked: Array<'ns' | 'ew'> };
   speedLimitKmh: number;
+  /** How the lane graph is built (R6 stage (a)). */
+  trafficPlan: TrafficPlan;
   schoolZone: { startZ: number; endZ: number; halfWidth: number; limitKmh: number };
   pullOver: { nearZ: number; farZ: number };
   start: { x: number; z: number; heading: number; pullOutZoneMinZ: number };
@@ -235,4 +311,50 @@ export interface World {
   lanes: Rect[];
   /** The rest of each block: back yards of the next streets. */
   fills: Rect[];
+}
+
+/** An intersection of the town with its own World and where it sits. */
+export interface GridIntersection {
+  id: string;
+  z: number;
+  street: string;
+  /** This intersection's neighbourhood in its own frame (add `z` for world coordinates). */
+  local: World;
+  /** The signs standing at this intersection, in its own frame (`local.signs` also lists the neighbours', so trees and
+      posts keep clear of them). */
+  signs: WorldSign[];
+  seams: { north: Seam | null; south: Seam | null };
+}
+
+/** The whole town. It is also the road test intersection's World (the simulation and the rules read the test route
+    there); everything that covers the whole town (drawing, parked cars, curbs) goes through `intersections`. */
+export interface Grid extends World {
+  route: string;
+  intersections: GridIntersection[];
+}
+
+/** The world file: the town-wide plans and the main street, then the intersections. */
+/** The lane graph's numbers (src/world/laneGraph.ts). `curveLateralAccel`: sideways acceleration a turn's curve speed
+    allows (m/s²). `backLaneSpeedKmh`, `stubSpeedKmh`: speeds in the back lanes, and in and out of driveways, lane
+    mouths and parking spaces. `join`: how far along the street a turn out of a driveway or lane meets its lane (m).
+    `driveDepth`: where a driveway's path starts, from the property line (m). `parkingJoin`: the same as `join` for a
+    parking space. `cars`: the moving-car models the renderer has (sizes measured by `npm run assets`; a test checks
+    they match models/traffic.glb). `colours`: their paint (sRGB hex). A car's model and colour follow from its id. */
+export interface TrafficPlan {
+  curveLateralAccel: number;
+  backLaneSpeedKmh: number;
+  stubSpeedKmh: number;
+  join: number;
+  driveDepth: number;
+  parkingJoin: number;
+  cars: Array<{ id: string; length: number; width: number }>;
+  colours: string[];
+}
+
+export interface TownFile extends Omit<World, 'stopLineZ' | 'crosswalk' | 'signs' | 'lots' | 'lanes' | 'fills' | 'streets' | 'parkingPlan' | 'furniturePlan'> {
+  route: string;
+  streets: { ns: string; blade: string; bladeText: string };
+  parkingPlan: Omit<ParkingPlan, 'noParking'>;
+  furniturePlan: Omit<FurniturePlan, 'mailboxes'>;
+  intersections: Intersection[];
 }

@@ -1,6 +1,7 @@
 # Status
 
-Last updated: 2026-12-03 (R5 stage (d) accepted, its two fixes done; stage (e) part one built: Copy results in the F1 panel and the Low preset checked. Waiting for the user's pasted benchmark before any change to detail distances or budgets.)
+Last updated: 2026-12-07 (R6 stage (c2) built: right of way with the player, gap acceptance, queues, parking moves,
+difficulty. Stopped before stage (c3).)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -14,12 +15,700 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | R2 The car | Real car model, wheels, interior, lights, three mirrors | Done. All four stages accepted by the user, merged into master. Generic Sedan (scaled to 0.9) as the player's car; the Kiri '86 is kept for traffic in R6. **Frame rate on the reference machine still not reported.** |
 | R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | Done. All three stages accepted, merged into master. Smaller HUD in the bonnet view too (the user's last fix). **Frame rate on the reference machine still not reported.** |
 | R4 Sound | Engine loops by rpm and load, tyres, wind, indicator, horn, ambience | Not started |
-| R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | **In progress.** Done before R4 by the user's decision. Branch `r5-street`, stages (a) to (e), a stop after each. Stage (a) road mesh accepted, with fixes done. Stages (b) houses, (c) trees and (d) street furniture, parked cars and signs accepted, with fixes done. **Stage (e) performance pass: part one built, waiting for the user's benchmark.** |
-| R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | Not started |
+| R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | Done. Declared complete by the user, merged into master and deployed. Stage (e) part one (Copy results, Low preset) shipped; **the benchmark was never pasted**, so detail distances and budgets were not tuned. |
+| R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | (a0), (a), (b) and (c1) accepted. **Stage (c2) built, waiting for your look; (c3) not started.** Branch `r6-life`. Plan approved: `docs/R6-PLAN.md`. |
 | R7 Atmosphere | Time of day, night, rain, snow, grip by conditions | Not started |
 | Later | Rules and score sheet v2 with replay, Saskatoon slice from OpenStreetMap, parking | Not started |
 
 R2 was built in four stages with a stop after each; all four were accepted.
+
+## R6 stage (c2): intersection etiquette, the player, gap acceptance, parking moves, difficulty (2026-12-07; stopped here, (c3) not started)
+Built on `r6-life` on top of the accepted (c1). The (c1) follow-ups are done as part of it.
+
+**Your note "Also from my drive: [delete this line, or add what you noticed]" came through unfilled.** I took it as
+nothing more to add. If you did notice something, send it with your look at this stage.
+
+### What was built
+- **One right-of-way judgement for the AI and the examiner** (`src/sim/rightOfWay.ts`).
+  - Who goes first at a stop, whether a car is ahead of the player, and whether the player may go are all decided in
+    one place.
+  - The AI yields by it and the `yield.crossTraffic` detector faults by it, so they can't disagree.
+  - The fault's label is now "Did not yield the right of way to another driver". The points are unchanged and still
+    placeholders.
+- **Your three rules for a player who takes a right of way they don't have:**
+  1. **The AI never causes a collision.** The swept-path check now predicts where the player will be (their velocity,
+     up to 2 s on), so a player moving into the path counts before they are in it.
+     - A car does **not** brake for a player closing on it from behind. That would only bring the contact on, and
+       keeping clear is the follower's job. I found this while taking the shots (details under "Found and fixed").
+  2. **A car still on its approach** brakes hard, up to the grip limit (7.5 m/s²). A car that had taken its turn but
+     is still behind its line gives the turn up if it can still stop. The player gets the yield fault.
+  3. **A car past its line keeps clearing the box.** It does not slow politely or reverse, and brakes only at the last
+     moment (its stopping distance plus 1 m) if the player physically blocks it. The player still gets the fault.
+- **All-way stop:**
+  - first to stop goes first;
+  - when two stop together, the car on the right goes;
+  - a stand-off is broken after `deadlockWait` (3 s, plus up to 2 s from the seed).
+  - A car standing at its line with no room past the box doesn't hold priority. That fixed a gridlock on HARVEST.
+- **Gap acceptance** (follow-up 2):
+  - each driver needs a gap between 4.0 and 6.0 s, set per driver from the seeded random stream;
+  - left turns add 0.5 s;
+  - after 5 s of waiting, the needed gap shrinks by 0.1 s per second, never below 4.0 s.
+  - Never a crash: see the tests.
+- **Density and queues** (follow-up 3):
+  - Difficulty (Easy / Normal / Busy) sets the share of the preset's car count (0.6 / 0.85 / 1.0);
+  - it also sets the chance that a new car brings 1 to 3 more behind it (0.25 / 0.55 / 0.75). That's what makes
+    queues.
+  - It stays within the Low and Medium counts. It's on the start menu (Traffic) and in F1.
+- **Small driver habits** on Normal (12 % of drivers) and Busy (25 %): a late or missing signal, 5 to 8 km/h over, a
+  slow rolling stop, stopping a little past the line, a hesitant start. None of them ever causes a crash.
+- **Parking moves:**
+  - a parked car sometimes signals and pulls out into a gap (about every 40 s);
+  - a new car sometimes parks in a free space (8 %).
+  - The parked list is live sim state and stays solid. A space's way in and out must be clear of taken spaces, and no
+    taken space's way in or out may pass over it.
+- **Indicators** (follow-up 1):
+  - the lit lens glow is raised to 4 (`trafficIndicatorGlow`);
+  - a soft amber glow, 0.5 m across, is drawn over each lit lens, front and rear (`trafficFlareSize`, `trafficFlare`).
+    It always faces the camera and is one extra draw call for all cars together.
+- **Bookmark 3** (follow-up 4): its moment moves from 28 s to 18.5 s (1110 pre-roll ticks), so cross traffic is in
+  view again.
+- **AI overlay** (follow-up 5): planned paths are now ribbons like the people's paths:
+  - a dashed route ribbon 0.4 m wide;
+  - a car outline 0.15 m wide;
+  - a bar at the front.
+  - Green means going, red means holding, grey means parked.
+- **Screenshot URL:** a new `go=N` puts the player in Drive and gives full throttle for N ticks, for staged
+  pull-outs.
+
+### Found and fixed while taking the shots
+- **Indicator glows were in the wrong place.** The glow was positioned with the last wheel's (spinning) matrix instead
+  of the body's, so it showed up in the middle of the bonnet or the tailgate. It now sits on the lens.
+  - I also made the lens finder sturdier: it splits clusters by side of the car and takes the median.
+- **A car braked in front of a player closing on it from behind.**
+  - The case: seed 1, at 13 s. A player floors it out of WILLOW, behind a car turning right off PRAIRIE into the same
+    lane.
+  - The player's predicted path ran through that car into its own path, so it braked at the grip limit.
+  - It now doesn't. The player still runs into it, because they never brake; that's their collision.
+  - This also changes one recording: the flat-out driver on seed 5 now gets the same speed fail as every other seed,
+    instead of running into a car. Both are automatic fails.
+
+### Tests (`npm run check`: typecheck, lint, 397 tests, all pass)
+- **Rule 1:**
+  - a player who rolls through every stop and right of way in the town at 15 km/h, in Busy traffic with habits on, is
+    never hit (seeds 1 and 2, all 28 ways in crossed);
+  - a car does not brake for a player closing from behind. Without the fix this fails at −7.5 m/s².
+- **Rule 2:**
+  - a through car 50 m off brakes hard (between −4 and −7.5 m/s²) when the player pulls out, and the player is
+    faulted;
+  - the same pull-out with the car 110 m off is not a fault and the car barely brakes (the case that must not fault);
+  - a car that took the box but is still behind its line holds back, and the player is faulted.
+- **Rule 3:**
+  - a car past its line clears the box, and the player driving in on it is faulted;
+  - at the all-way stop, a left-turner with the player stopped in its path brakes only at the last moment, never
+    reverses, stops within 3 m without contact, then clears once the player has gone. The player is faulted.
+- **Gap acceptance never causes a crash:** soaks on Easy and Busy over several seeds show no overlaps and no stuck
+  cars.
+- **The careful driver scores 0 on every seed:**
+  - 6 seeds in `drives.test.ts` (new times 50, 43, 42, 53, 80, 44 s, since it now waits behind queues);
+  - 12 cases in the world guard.
+- **Queues and waits** (400 s soaks, Normal):
+
+| Seed | Queues of 2+ | Longest | Stop wait p90 | Longest wait |
+| --- | --- | --- | --- | --- |
+| 1 | 28 | 5 | 5.2 s | 15.0 s |
+| 2 | 26 | 3 | 5.6 s | 31.5 s |
+| 3 | 23 | 5 | 3.0 s | 26.3 s |
+| 4 | 32 | 4 | 2.9 s | 12.8 s |
+
+  The longest waits, 26 and 31 s, are left turns across busy PRAIRIE ST. The 90th-percentile wait (p90) is under
+  6 s, so the 15 s two-way-stop waits of (c1) are gone for most drivers.
+- **Recordings re-made deliberately** (`drives.test.ts`, `tests/fixtures/world-guard.json`, each with a dated note):
+  - the careful driver: clean everywhere, with new times;
+  - the rolling driver now also cuts off cross traffic on several seeds;
+  - the flat-out driver: the same speed fail on every seed.
+
+### Sim cost per tick (whole sim, Node, this machine)
+| Cars | Preset | µs per tick | Share of a 16.7 ms frame |
+| --- | --- | --- | --- |
+| 11 | Low | 84 | 0.5 % |
+| 15 | Medium | 207 | 1.2 % |
+| 25 | High | 319 | 1.9 % |
+| 30 | the pool | 438 | 2.6 % |
+
+Medium went from 157 to 207 µs per tick. The gap and right-of-way checks run each tick for every car waiting at a line.
+
+### What to compare in the F1 benchmark (you run it)
+- Low on the AMD chip and Medium on the RTX, as before: fps and the frame-time line.
+- There is one new draw call: the indicator glows, all cars together. The AI overlay (off unless you turn it on) is one
+  mesh.
+- Then try Busy on Low. It's the full preset count with more bunching. If Low drops below 60, tell me the number.
+
+### Shots (`docs/shots/r6c2/`, headless, seed 1)
+- `hard-stop-pull-out.png`: taken from behind car 23, a pickup westbound on PRAIRIE.
+  - The player (red) is pulling out of WILLOW across its lane, 21 m ahead.
+  - The pickup is at 4.4 m/s, braking at 6 m/s², down from 8.6 m/s. Both brake lamps are lit and its left indicator
+    glows.
+  - It stops short; the player is faulted a moment later.
+- `car-clearing-box.png`: the player has driven into the box while car 8, a beige sedan turning left, is clearing it.
+  Car 8 keeps going at 4.5 m/s and passes in front; the player gets `yield.crossTraffic`.
+- `queue-stop-line.png`: about 226 s in, northbound PRAIRIE at WILLOW, looking south from above the corner. The head car
+  is at the line with its indicator lit and three or four behind it.
+  - It's hard to read: the cars parked along the east curb sit right next to the queue, and only the lit indicators and
+    headlights show which cars are queued.
+- `indicators-30m-front.png` and `indicators-30m-rear.png`: car 8 at the southbound line, signalling left, seen from
+  30 m in front and 30 m behind (40° view, 720 px high). Both lit lenses read as clear amber dots.
+  - The front one is small: about 6 px across at this distance.
+  - Behind it, the pickup shows its rear left indicator clearly.
+- `3-intersection-corner-before.png` / `-after.png`: bookmark 3. Before, the box was empty. After, a pickup turns
+  through the box with its right indicator glowing, a sedan crosses westbound, and four cars wait or come on the far
+  approaches.
+- `ai-overlay-before.png` / `-after.png`: before, 1-pixel lines. After, ribbons that read at this height: green dashes
+  for the cars going, red for the one holding, and the player's route in cyan.
+
+### Falls short
+- **The indicator glow is tied to sim time and to each car's phase.** A frozen screenshot catches it lit only about
+  half the time; I picked lit moments.
+- **At 30 m the front glow is small** (6 px at 720p, 40° view). It's brighter than before but not large. If it still
+  doesn't read when you drive, raise `trafficFlareSize` (0.5 m now) or `trafficFlare` (1.6) in F1 and tell me the
+  value.
+- **The queue shot is busy.** Parked cars next to the queue make it hard to see which cars are queued.
+- **Two waits of 26 to 31 s** for a left turn across PRAIRIE on seeds 2 and 3. That's realistic in a busy stretch, but
+  longer than the rest.
+- **The "player behind" exemption** applies whenever the player is behind the car and heading within 60° of it. If
+  you drive up beside a car and cut in sharply, it is judged by the normal swept path, not this exemption.
+
+### What to watch while driving
+- **Indicators** (feel, I can't judge it): can you see the front indicators of cars waiting across the intersection,
+  about 30 m away, in daylight? And the rear ones of the car ahead in a queue?
+- **AI braking** (feel): pull out in front of a car on PRAIRIE.
+  - It should brake hard but stay smooth: no reversing, no stopping dead from 50 km/h in a car length.
+  - Then drive into the box while a car is already crossing. It should carry on and clear, not stop politely.
+- **Waiting at a two-way stop:** cars should go after a 4 to 6 s gap, sooner when they've waited a while. Tell me if
+  any still sit there too long, or if any pull out too boldly.
+- **Queues:** 2 to 4 cars at a stop line should be common. Try Busy from the start menu.
+- **Parking:** now and then a parked car signals and pulls out, and a car pulls into a free space.
+
+## R6 stage (c1): traffic AI on the lane graph (2026-12-07; accepted by the user the same day)
+Step 1 (the e2e waits) is committed on its own (`3476788`). boot, head and pause now step the sim through a test
+hook (`__rts.advance`) instead of waiting on frames. Run alone, all three pass: boot 3.8 min, head 6.8 min, pause
+16 min on the software renderer. They check the same things as before.
+
+### What was built
+- **Where it lives:** `src/sim/traffic.ts` and `src/sim/trafficMap.ts`. Pure sim: fixed 60 Hz, its own seeded
+  random stream (`aiRng`), no Three.js; the ESLint purity rule passes. Replays from seed plus input log still match
+  (worldGuard checks all 46 scripted drives tick by tick).
+- **Routes:** each car drives lane edges and turning paths from a town edge to a town edge. At each intersection it
+  goes straight (55 %), right (22.5 %) or left (22.5 %).
+- **Speed:** each driver's speed is the limit less up to 7 %. Cars slow ahead of turns to the lane graph's turn
+  speeds, and in the school zone.
+- **Following:** IDM.
+  - Gap: 2 s at speed, 2 m standing.
+  - Acceleration: 1.5 m/s² (2.0 from a stop). Comfortable braking 2.2 m/s², at most 7.5.
+  - Jerk is limited to 3 m/s³, so stops and starts are smooth. In the soak, less than 0.2 % of ticks brake harder
+    than comfortable.
+  - It also sweeps the path ahead for other cars, the player and the pedestrian.
+- **Stop signs:** a full stop with the front bumper behind the line, for 1 s plus up to 0.8 s by driver. Then the
+  car goes when the way is clear. **Crosswalk holds:** it waits for the pedestrian.
+- **Who goes (a cautious stand-in until (c2)):**
+  - Through traffic before cars from a stop.
+  - First stopped, first to go.
+  - Gaps: 7 s straight, 6.5 s right, 7.5 s left.
+  - It never enters a conflicting path that another car has taken, nor a box with no room on the far side.
+- **The player at the same intersection** (your rules from this session):
+  - A player who stopped first goes first. If they then sit still for 4 s, the AI takes it as being waved on.
+  - A car that has taken the intersection but is still behind its line holds back when the player moves off.
+  - A car over its line clears the intersection. It does not slow or yield for the player there; it stops only short
+    of actually driving into the player's car.
+  - A player who enters while such a car is in the box gets `yield.crossTraffic`, scored under the existing rule.
+- **Indicators:** on 30 m before a turn (or while waiting at its line), off once round it.
+- **The car models:** pitch, roll, brake lamps and indicators come from the sim's real acceleration, lateral
+  acceleration and signal (`aiInput`), not from guesses.
+- **Spawning:**
+  - Cars spawn at town edges more than 120 m from the player.
+  - At the start they fill the roads at least 50 m from the player.
+  - They despawn when they reach their edge.
+  - A watchdog removes a car stood still 90 s out of sight; it never fired in any test.
+- **Count by preset:** Low 10, Medium 16, High 24 (F1 panel, Traffic AI). The count is read at the start of each
+  test.
+- **F1 panel, "Traffic AI: planned paths and states":** each car's next 60 m as a dashed line, and its outline,
+  coloured by state:
+  - green: cruising;
+  - cyan: following;
+  - orange: slowing for a line or a gap;
+  - red: holding;
+  - violet: turning.
+
+  `&ai=1` in the URL turns it on.
+
+### Not as planned / left for (c2)
+- **Not covered:**
+  - Back lanes, driveways and parking.
+  - Proper all-way-stop etiquette: only first-come-first-go and through-before-stop are done, with no "car on the
+    right" rule.
+  - Yielding to the player by the rules' own right-of-way judgement.
+- **Your rule clashes with the plan for (c2):** the plan says the AI brakes hard when the player takes a right of
+  way they don't have. Your rule from this session says a car past its line clears and does not dodge. I followed
+  your rule. (c2) needs to settle which applies where.
+- **Soak length:** 400 s per seed, not the plan's 10 minutes, because a test ends at 420 s.
+  - High count: 8 seeds.
+  - Low and Medium counts: 2 seeds each.
+  - The standstill limit is 45 s, not 30 s. At a busy two-way stop, a car waiting for a 7.5 s gap can wait longer
+    than 30 s.
+
+### Tests (`npm run check`: typecheck, lint, 375 tests, all pass; the five bookmark shots pass)
+- **Overlap and stuck checks:** over 8 seeds × 400 s at 24 cars, plus 4 runs at 10 and 16 cars:
+  - no two cars ever overlap, and nothing goes NaN;
+  - no car is stuck;
+  - every car leaves at an edge;
+  - the count holds.
+- **Stop lines:** obeyed every time (full stop behind the line).
+- **Smoothness:** braking never beyond 7.5 m/s², hard braking rare, signals on at least 2 s before every turn.
+- **Determinism:** the same seed gives the same traffic; another seed gives different traffic.
+- **Each checker fails on a broken case:** overlapping cars, and a car rolling through a stop line.
+- **Queue behind the player:** cars queue behind the player parked in their lane and stop 0.8 to 6 m short.
+- **The two cases you asked for:**
+  - a car behind its line holds back when the player moves off (with the rule switched off, this test fails);
+  - a car past its line clears without slowing, and the player who drives in on it gets `yield.crossTraffic`.
+- **Recorded results, re-recorded deliberately** (`drives.test.ts` and the worldGuard fixture; reasons in each
+  file's header). The two scripted cross-traffic cars are gone, and the traffic draws on its own random stream:
+  - the careful driver is still clean on every seed; only its wait at the stop sign changed;
+  - the flat-out driver fails the same way;
+  - the rolling driver's pedestrian and cross-traffic marks moved between seeds;
+  - rolling seed 8 used to end in a collision with the old scripted car (which could not brake) and no longer does.
+
+### Sim cost per tick (whole sim, Node, this machine)
+| Cars | Preset | µs per tick | Share of a 16.7 ms frame |
+| --- | --- | --- | --- |
+| 10 | Low | 78 | 0.5 % |
+| 16 | Medium | 157 | 0.9 % |
+| 24 | High | 267 | 1.6 % |
+| 32 | most the panel allows | 406 | 2.4 % |
+
+### What to compare in the F1 benchmark (you run it)
+- **What to run:**
+  - Low on the AMD chip and Medium on the RTX, as last time: fps, and the frame-time line, sim ms in particular.
+  - Then the same with the traffic count set to 0 in the F1 panel. That is the cost of the traffic.
+- **What to expect:**
+  - The sim should add well under 1 ms a frame.
+  - Drawing costs more than the sim. Before (c1) there were only the two scripted cars; now there are 10 on Low and
+    16 on Medium, each a full car model with lamps (see the draw-call counts in the bookmark log).
+  - If Low drops below 60, try 6 cars and tell me.
+
+### Shots (`docs/shots/r6c1/`)
+- `traffic-prairie.png`: PRAIRIE from a raised corner. One car is mid left turn and another mid right turn, while
+  parked cars line the cross street.
+- `traffic-aspen.png`: ASPEN, an all-way stop. A car crosses the box while two wait at the far stop line and one
+  comes from the east.
+- `traffic-signal-turn.png`: from behind the left-turning car. Its rear left indicator is lit amber.
+- `traffic-queue-stop-line.png`: three cars nose to tail at the southbound WILLOW stop line on PRAIRIE, waiting for
+  through traffic on PRAIRIE.
+- `traffic-ai-overlay.png`: the F1 overlay over the lane graph. The two turning cars are outlined in violet, with
+  their dashed paths.
+- Bookmarks `1` to `5`, `-before` and `-after`. The before set is stage (b)'s after set: nothing drawn changed
+  between them.
+- The traffic shots use bookmark 3 with `&pre=<ticks>`, a new screenshot-only URL option that runs to another moment
+  of seed 1. The player's car stays at the start curb.
+- **Found and fixed:** the first bookmark 3 after shot had a traffic car inside the player's car. A bookmark puts the
+  player's car down by hand after the pre-roll, and an AI car was standing on that spot. Bookmarks now take away any
+  traffic car where the player's car lands; this is screenshot code only, not the sim.
+- **Bookmark 3 has lost its cross traffic.** Its timing was set for the two old scripted cars, and at that tick the AI
+  cars are elsewhere. I left the bookmark as it is (bookmarks are not moved casually); `traffic-prairie.png` is the
+  view with traffic. Say if you want its moment moved.
+
+| Bookmark (High, software renderer, counts only) | Draw calls (b) → (c1) | Triangles (b) → (c1) |
+| --- | --- | --- |
+| 1 Driver's seat | 182 → 188 | 2.47 M → 2.51 M |
+| 2 Chase at the stop sign | 143 → 144 | 1.83 M → 1.92 M |
+| 3 Raised corner | 132 → 131 | 1.65 M → 1.62 M |
+| 4 School zone | 133 → 137 | 1.39 M → 1.42 M |
+| 5 Pull-over | 129 → 135 | 1.26 M → 1.30 M |
+
+All traffic is still one merged mesh, so the 24 cars add almost no draw calls.
+
+### Falls short
+- In daylight the indicator is visible but not bright at 20 m. In the queue shot the front indicators can't be seen
+  at all from that angle.
+- The overlay's dashed paths are thin, one pixel wide, and fade at a distance. They read best close up.
+- Traffic is still light for a town this size: with 24 cars, queues of three are rare (one in 400 s on seed 1).
+- The AI waits a long time at a two-way stop for a 7 s gap (up to about 15 s in the queue shot). It is
+  cautious by design ("if in doubt, wait") and will feel timid.
+
+### What to watch while driving
+1. **Smoothness:** cars ahead of you should brake early and smoothly, and pull away gently. Brake lamps should come
+   on as they slow, not only when stopped.
+2. **Indicators:** they should come on about 30 m before a turn and go off after it.
+3. **Stop signs:** cars should stop fully behind the line, pause about 1 to 2 s, then go.
+4. **The PRAIRIE face-off:**
+   - Stop at your line, then go. A car waiting opposite should let you through.
+   - Wait 4 s or more without moving and it should go. If you move off just as it starts, it should stop again if
+     it has not yet crossed its line.
+   - Once it is over its line, driving in front of it costs you `yield.crossTraffic`.
+5. **Lean:** cars leaning in turns and nosing down when braking should look natural, not exaggerated.
+6. **Spawning:** no car should pop in or out where you can see it.
+7. **Frame rate:** see the benchmark section above.
+
+## R6 stage (b) fixes (2026-12-04, after the user's look)
+The user accepted stage (b) with fixes. Done in this order:
+
+### Browsers: audit of today's launches
+- Every launch went through Playwright's `chromium.launch()`, which makes a fresh temporary profile and deletes it on close.
+  - Headless: the bundled Chromium (e2e and every screenshot).
+  - Headed, for the GPU benchmarks (bench, gputime, gpuwarn, menu, gauges, trace, prof, carmats, dbgdrive): `channel: 'chrome'`. That is your installed Chrome program, but with a throwaway profile, never yours.
+- Never used: `launchPersistentContext`, `--user-data-dir`, Brave, or your own Chrome profile (logins, cookies, history).
+- No leftover temporary profiles were found afterwards.
+- The three rules are now in CLAUDE.md under "Browsers":
+  - your own profiles are never used;
+  - I ask before opening a visible window;
+  - you run the frame-rate benchmarks yourself.
+
+### Fixes
+1. **Kiri '86 front plate:** the dark inner bumper behind the dropped plate is now painted the body colour (parked and traffic). It reads as a slightly lighter patch of bumper, because it faces a little more upward than the rest.
+2. **Wagon grille:** the bars are recoloured grey trim (parked and traffic). Slats show, and the grille stands apart from the black lower bumper.
+   - **No sheen.** The glossy surface (the lens class) is not drawn from behind, so the inside showed between the bars. Metal reflected the road and went black.
+   - The grille sits in the car's own shade: a pure magenta test colour came out about a third as bright. So the source colour is near-white (#d0d4da) to read as dark grey. Facing the sun it will look lighter.
+3. **Low savings:** none applied. The four "further savings" in the performance section stay as they are.
+4. **Pickup: Doutrive '78** (CC BY 4.0: its `license.txt` plus Sketchfab's public record; the same author as the Kiri cars).
+   - Dropped, as with the Kiri cars: badges, plates and interior.
+   - It has no front indicators, so it signals with its rear blinkers only.
+   - The tailgate's plate recess is painted the body colour, the same fix as the Kiri '86.
+   - The ASSETS.md row and the credit line, in ASSETS.md and in the in-game Credits, are added.
+   - The model rotation is now 4 (`trafficPlan.cars`).
+   - Size 4.70 × 1.75 m. Body 12,078 / 4,300 / 688 triangles.
+   - traffic.glb 0.42 → 0.68 MB.
+   - First load: Low 8.6 MB, Medium 22.3 MB, High 37.5 MB.
+5. **The boot, head and pause e2e tests, rerun alone** (the dev, preview and old comparison servers were all stopped first; one worker): **all three still fail, as before R6.**
+   - boot: the start button is not enabled within its 5 s wait (loading in software takes longer).
+   - head and pause: the 60 s waits for sim time run out, because the sim runs far below real time on the software renderer.
+   - It is the test machine. The specs need longer waits or direct sim stepping, which is a separate job, not done.
+
+### Build tool
+`repaint` in the car specs: `{ match, box (source frame), cls, colour? }`. It moves the triangles inside a box to another surface class and colour. The build fails if a repaint catches nothing.
+
+### Shots (`docs/shots/r6b/`)
+- `traffic-four-models.png`: the wagon (nearest), the pickup beside it, then the Kiri '94 (red) and the Kiri '86 (dark) farther up the lane.
+- `traffic-pickup-rear.png`: the tailgate with the plate recess filled.
+- `traffic-kiri86-bumper-fixed.png`: the silver Kiri '86 from the front.
+- `traffic-wagon-grille-fixed.png` and `-crop.png`: the white wagon's grille.
+
+### Falls short
+- The grille has no sheen, and the slat edges are faint in deep shade.
+- The Kiri '86 plate patch is a shade lighter than the bumper round it.
+- The pickup:
+  - a faint outline of the plate recess is still visible;
+  - a small light mark sits on its front fender (a side marker or a moulding, not a badge);
+  - a few dark marks on the tailgate.
+- The pickup and the Kiri cars are all older designs. The street is still a bit retro.
+
+### What to judge
+1. The four shots above.
+2. Drive and look for the pickup in cross traffic: its rear blinkers and brake lights.
+
+## R6 stage (b): traffic car models (2026-12-04, accepted with the fixes above)
+The box cars are gone. Moving traffic is drawn with real models: the Kiri '86, the Kiri '94 and the station wagon.
+
+### What was built
+- **`models/traffic.glb`** (0.42 MB), built by `scripts/lib/traffic.mjs` (`npm run assets`):
+  - the three cars, same parts dropped as the parked cars (badges, plates, interiors, textures);
+  - the four wheels cut out and stored once per side, centred on the axle, at two detail levels;
+  - three body levels; the far one keeps the wheels baked in;
+  - every lamp its own surface class: head, indicators left and right, tail and brake left and right, reverse. The wagon's red rear lenses are brake light and indicator in one (North American style). The wagon's clear front lenses have their outer ends made indicators.
+  - each car's size and four wheel centres go into the manifest; `tests/trafficModels.test.ts` checks them against the world file.
+- **`src/render/traffic.ts`**: one BatchedMesh for all traffic, a pool of 32 cars, each car 5 instances (body and four wheels). One draw call per pass however many cars there are.
+  - Detail by distance: full detail with separate wheels to `trafficLodNear` (25 m), middle detail to `trafficLodFar` (70 m), then the far body with its wheels baked in. Both are scaled by the preset's detail distance.
+  - Wheels spin by distance travelled over their radius, and the front pair steers.
+  - The body pitches under braking and acceleration, and rolls in turns. It eases in and is capped at 0.05 rad.
+  - Lamps: the brake, indicator, reverse and lights bits ride in the instance colour's alpha. Indicators blink at 1.5 Hz, each car at its own phase. Daytime running lamps glow faintly all the time.
+  - Paint from `trafficPlan.colours` (8 colours) by the sim's hue. Model by id, in turn, so any three cars in a row are all different.
+- **`src/render/trafficPose.ts`** (pure, `tests/trafficPose.test.ts`, 7 tests): wheel spin, pitch and roll, lamp bits, blink timing. Tests that should fail are there too: wrong roll sign, a heading wrapping through ±π, a jolt on the first frame.
+- **Tunables (F1, Lighting...):** `trafficLodNear`, `trafficLodFar`, `trafficHeadGlow` 0.6, `trafficLampGlow` 1.4, `trafficTailGlow` 0.5, `trafficPitch` 0.006 and `trafficRoll` 0.008 rad per m/s², `trafficTiltEase` 6 /s, `trafficMaxTilt` 0.05 rad.
+- **World file:** `trafficPlan.cars` (the three models and sizes) and `trafficPlan.colours`.
+- **Screenshot props** (`&prop=`) are now traffic models.
+
+### Found and fixed on the way (parked cars too)
+- **See-through cars.** The wagon's source body has open gaps:
+  - round the grille;
+  - at the lower corners of both bumpers;
+  - above a rear wheel arch.
+  - Through them you saw the far wheel (it looked like a stray fifth wheel behind the bumper) or the house behind. The parked wagons have had this since R5.
+  - Fix: both car materials are drawn two-sided, with the inside dark and dull, so a gap reads as the inside of a car. Glass and lamp lenses seen from behind are still not drawn, because some lamp covers face inward and would black out the lamp. See `docs/shots/r6b/traffic-wagon-rear-see-through-before/after.png`.
+- **Inside-out triangles.** Some source parts (lamp lenses, a rear bumper) were wound against their own normals. The build now turns each such triangle round, for parked and traffic cars alike. The parked wagon's middle level went from 3,022 to 3,527 triangles.
+
+### Not as planned
+- **The peg pedestrian stays.** The plan says to delete it with the box cars. But the scored pedestrian at the PRAIRIE crosswalk needs something to see until real people arrive in (c3) and (d). Deleting it now would leave an invisible pedestrian you can be marked for.
+- **No new per-car lamp texture.** Lamp bits ride in the alpha of the instance colour texture the BatchedMesh already has. Same result, one texture fewer.
+- **Pitch and roll come from the renderer**, from frame-to-frame speed and heading. The Phase 0 cross traffic has no acceleration in the sim. Stage (c) can feed the sim's own numbers through the same `PoseInput`.
+- **No pickup yet.** It needs a download with a login (below).
+
+### Pickup truck: please download
+- **Doutrive '78 – Low poly model** by Daniel Zhabotinsky (the Kiri cars' author, so it goes through the same pipeline):
+  - https://sketchfab.com/3d-models/doutrive-78-low-poly-model-30700a84311c4bea9ef722f0773ce92a
+  - CC Attribution (CC BY 4.0), downloadable, about 24.6k triangles, a light pickup with no maker named.
+- **Steps:**
+  1. Click "Download 3D Model" and pick **glTF** (the converted zip, original textures).
+  2. Unzip it so the file sits at `assets-src/models/doutrive_78/scene.gltf`.
+  3. I check the `license.txt` inside the download, add the rules, rebuild and add the credit line.
+- **Other options looked at:**
+  - Kenney Car Kit (CC0): stylised, background only.
+  - A "Blue pickup": NonCommercial, so excluded.
+  - A Chevrolet C10: branded, so excluded.
+
+### Numbers (High, headless software renderer, so counts only)
+| Bookmark | Draw calls before → after | Triangles before → after | Changed pixels (>24 levels) |
+| --- | --- | --- | --- |
+| 1 Driver's seat | 182 → 182 | 2.467 M → 2.472 M | 0.04% (noise) |
+| 2 Chase at the stop sign | 164 → **143** | 1.804 M → 1.829 M | 0.21% (parked wagon's underside) |
+| 3 Raised corner | 179 → **132** | 1.533 M → 1.654 M | 2.2% (the two crossing cars) |
+| 4 School zone | 133 → 133 | 1.387 M → 1.391 M | 0.04% (noise) |
+| 5 Pull-over | 129 → 129 | 1.255 M → 1.255 M | 0.03% (noise) |
+
+**AMD Low, real GPU, vsync, same scripted drive as the performance section:** 82–84 fps while driving, 95th-percentile frame 13.5 ms, under 1% of frames over 16.7 ms. That is the same as after the performance work (79–81 fps): the traffic and the two-sided car materials cost nothing measurable there.
+
+Each box car was several meshes, each drawn again in every shadow cascade. Now all traffic is one mesh. A near car is about 10k triangles per pass (body plus four wheels), and a far one about 0.6k.
+
+### Tests
+- `npm run check`: 330 tests pass.
+- e2e: the five bookmark shots pass. views and street pass.
+- **boot, head and pause fail, and failed before R6 too.** I ran boot at the stage (a) commit and at the end of R5: same failure.
+  - Headless Chromium here draws in software. Loading takes about 8.5 s against the test's 5 s wait, and the sim then runs far below real time, so the 60 s waits for sim time run out.
+  - It is the test machine, not the game: the same build loads in 2.7 s in a plain headless script, and the real GPU runs at 80+ fps.
+  - Fixing the specs (longer waits, or stepping the sim directly) is a separate job. I have not changed them.
+
+### My critique (`docs/shots/r6b/`)
+- **Bookmark 3:** the two box cars are a silver Kiri '94 (westbound, north lane) and a green Kiri '86 (eastbound, south lane). They sit right in their lanes, with shadows. They read as cars, not placeholders. Other bookmarks: unchanged, except the parked wagon's underside in bookmark 2.
+- **`traffic-three-models.png`:** all three models side by side, with DRLs on.
+- **`traffic-lamps-brake-right-reverse.png`:** taken with a temporary hack that lit every prop's lamps (since removed). The Kiri '86 shows red brake lights both sides, amber right indicator and white reverse. At the first strength (2.5) the tone mapping turned the red orange, so the default is now pure red at 1.4.
+- **Falls short:**
+  - The Kiri '86 has a black rectangle on its front bumper where the plate was removed.
+  - The wagon's grille is now a flat black hole: better than see-through, still not a grille.
+  - From very low behind a wagon, the underside is a flat black slab.
+  - Only 3 models. Two of them are 1980s Japanese sedans, so the street looks a bit retro until the pickup and something newer come in.
+  - Lamps are flat emissive, with no lens flare. Bloom (High only) gives a little glow.
+  - I could not watch wheels spin or bodies lean in a still. The pose maths is tested; please watch it while driving.
+
+### What to judge
+1. `docs/shots/r6b/3-intersection-corner-before/after.png` and the `traffic-*.png` close-ups. Do the cars look right? Are the lamp colours right?
+2. Drive to PRAIRIE and watch the cross traffic. Do the wheels turn the right way? Are the brake lights clearly visible when a car slows? Is the body dip too much, too little or right? (`trafficPitch` / `trafficRoll` in F1.)
+3. Download the pickup (above) if you want it in the mix.
+
+## Performance: Low smooth on the AMD chip (2026-12-04, before stage (b); measured on the reference machine)
+The user asked for Low and Medium to be benchmarked on this laptop and Low made smooth on the AMD chip, with fps before and after.
+
+**Method:**
+- Chrome (headed, real GPU) driven by Playwright, pinned to one GPU with `--use-adapter-luid`.
+- Screen: 1920×1080 at 125%, 144 Hz, plugged in, vsync on.
+- A scripted drive away from the start curb, with GPU time per frame from `EXT_disjoint_timer_query_webgl2`.
+
+| While driving | Before | After |
+| --- | --- | --- |
+| **AMD Radeon (built-in), Low: fps** | 60–62 | **79–81** |
+| AMD Low: frames over 16.7 ms | 28% | about 1% |
+| AMD Low: 95th-percentile frame | 28 ms | 13.9 ms |
+| AMD Low: GPU per frame, mean / 90th / 99th percentile | 14.8 / 19.8 / 22.3 ms | 10.8 / 11.6 / 16.9 ms |
+| **RTX 3050 Ti, Medium: fps** | 97–98 | **about 115** |
+| RTX Medium: frames over 16.7 ms | 10–12% | under 1% |
+| RTX Medium: GPU per frame, mean / 90th percentile | 10.0 / 16.4 ms | 8.8 / 9.7 ms |
+
+**What caused the lag:**
+- The gauge cluster re-uploaded its whole canvas texture, with mipmaps, every time a needle moved. That was nearly every frame while driving, and once a second as the temperature warmed: about 6.5 ms of GPU on the AMD chip each time.
+- Now the needles, hubs and indicator arrows are drawn in the shader. The canvas is redrawn only when the gear, lamps, temperature segment or redline change.
+- A depth pre-pass for leaves (each pixel lit once) saved about 1.9 ms more.
+- Stage (a0) itself did not change Low's frame time; a build from before (a0) measured the same.
+- Medium or High on the AMD chip cost 53–58 ms and 81–86 ms of GPU per frame. That is the lag you feel if one of those presets was saved while Chrome was on the AMD chip.
+
+**Further savings on Low, not applied (each is a visible trade, your call):**
+- shadows off: −2.2 ms;
+- render scale 0.85: about −2.1 ms;
+- detail distance 0.45: −0.7 ms;
+- clear coat off: −0.25 ms.
+
+**Also done:**
+- The menu, the pause menu, F1 and the benchmark report show the GPU Chrome is drawing on, labelled integrated or discrete. Integrated starts on Low and discrete on Medium.
+- The chrome://gpu warning about dynamic indexing came from the house shader. Fixed: 6 warnings → 0.
+- CLAUDE.md and the spec now say Low (AMD) and Medium (RTX) are the 60 fps targets; High is optional.
+- The bookmark shots before and after this work differ by under 0.04% of pixels (noise): the changes are invisible.
+
+**To make Chrome use the RTX:** Windows Settings › System › Display › Graphics › Google Chrome › Options › High performance. Then restart Chrome. The menu line should say "(discrete)".
+
+**Please check on the reference machine:**
+- Run the F1 benchmark on Low (AMD) and Medium (RTX), and paste the report.
+- Drive a minute and watch the needles: do they look and move right?
+- Is there a one-off hitch at the first drive start? I measured one ~100 ms frame there, the same before and after.
+
+## R6 stage (a): lane graph, with the pre-(a) fixes (2026-12-04, accepted by the user)
+Follow-ups from the user's acceptance:
+- People's paths in the overlay are now 0.35 m ribbons (`docs/shots/r6a/lanes-*-ribbons.png`). Done.
+- Move the corner waiting spots to the curb ramps: to do in stage (c3).
+
+Stage (a0) was accepted by the user. Before stage (a) the user asked for distance limits, mailboxes and three notes; all are done, and the lane graph is built.
+
+### Before stage (a)
+- **Distance limits for houses (High back at the R5 triangle count):**
+  - `npm run assets` now builds two lower detail levels of each house (`<name>~lod1`, `~lod2`) at about 40% and 15% of its triangles.
+    - Each part (wall, roof, trim...) is simplified on its own, so colours never bleed between parts.
+    - It uses meshoptimizer's sloppy simplifier. The pack's parts are open shells, and the ordinary one only got to 75%.
+  - Each house picks its level by distance from the camera:
+    - full detail to `houseLodNear` (90 m);
+    - middle detail to `houseLodFar` (200 m);
+    - beyond that, the far version.
+  - Houses beyond `houseShadowRange` (160 m) leave the shadow maps.
+  - All three distances are in the F1 panel and are scaled by the preset's detail distance. On Low (×0.6) that is 54 / 120 / 96 m.
+  - The rule applies by distance to every house, PRAIRIE's included, not only the new neighbourhoods. Whichever way you drive, a far house is cheap. Near PRAIRIE's houses keep full detail in every bookmark.
+  - Trees needed nothing. Beyond about 90 m (scaled by size) they are already billboards that cast no shadow, so the new neighbourhoods' trees cost little.
+  - The house model file went from 0.62 MB to 0.34 MB, because the R6 levels compress well.
+- **Community mailboxes:** ASPEN and HARVEST have two each, like PRAIRIE: one on the cross street and one on WILLOW, on their own blocks.
+- **Notes recorded for later:**
+  - The back lane north of HARVEST that stops in the grass is noted in `docs/R6-PLAN.md` stage (e), with the strip mall.
+  - **HARVEST DR's frontage:** a collector should later get different frontage from the residential streets: houses backing onto it with rear fences, a few larger houses, or a church. Not now (user, 2026-12-04).
+  - **All-way stop tab:** left out until the user gives the wording.
+
+### The lane graph (`src/world/laneGraph.ts`, pure, built from the town data in about 70 ms)
+| Part | What and how many |
+| --- | --- |
+| Street lanes | Every lane both ways on WILLOW and the cross streets, out to 300 m beyond the outer intersections. They are cut wherever something joins: 1,409 pieces. |
+| Turning paths | 38: straight, right and left from every approach lane. A right turn ends in the outer lane and a left turn in the inner one. Curves are tangent to both lanes, a quarter circle where the legs are equal. |
+| Back lanes | Two-way, one shared centre path: 4 lanes. Where seams split a back lane, the pieces are rejoined. |
+| Lane mouths | 20 stubs, into each cross street and back, both ways. |
+| Driveways | 290 driveways, 4 stubs each (out right, out left, in from either side). The 8 within 6 m of a street's end, 300 m out, have 2. |
+| Parking | 119 spaces (the parked cars' places), each with a way out into the lane ahead and in from behind. |
+| Holds | Stop lines where the control says: WILLOW only at PRAIRIE, all four approaches at ASPEN and HARVEST (each lane of the collector). A crosswalk hold on every approach, marked or not. Signal holds come with stage (e). |
+| Speeds | The limit on the streets. Curve speed for turns at 2.5 m/s² sideways: about 13 km/h right, 17 km/h left. 20 km/h in back lanes, 10 km/h for stubs. School-zone lanes are flagged; the 30 km/h by hours is for the AI to apply. |
+| Conflicts | 90 between turning paths: crossings in the box, and merges where two paths end in one lane. 1,240 pedestrian conflicts: crosswalks and driveway or lane-mouth crossings against vehicle paths. |
+| People | Sidewalks along every street, each corner's curve with a waiting spot at both crosswalks (24), 12 crosswalks, 295 driveway and lane-mouth crossings. One connected network. |
+
+All the numbers (curve acceleration, stub speeds, join distances) are in the world file's `trafficPlan`.
+
+**`src/world/laneGraphCheck.ts`** lists what must hold:
+- every node can be reached from the town's entries and leads to its exits;
+- no dead end except the strip-mall back lane;
+- turning paths keep half a car's width inside the curbs;
+- every stop line has its stop sign on the right of its approach, and every stop sign has a stop line;
+- every crossing pair of turns has a conflict point, found independently by distance;
+- every crosswalk meets the paths it crosses.
+
+`tests/laneGraph.test.ts` (12 tests): the real town has no problems. Four broken versions are each caught:
+- a stop sign moved across the road;
+- a turn cut across a corner;
+- a missing piece of lane;
+- deleted conflict points.
+
+**F1 overlay:** "Lane graph overlay (debug)" in "Lighting, shadows and effects", off by default (`&lanes=1` in the URL for screenshots). Colours:
+- white: lanes (pink in the school zone);
+- yellow: turns;
+- grey: stubs;
+- cyan: people;
+- red crosses: conflicts;
+- pink crosses: pedestrian conflicts;
+- bars: holds (red stop, orange crosswalk);
+- an arrowhead at the middle of each path.
+
+It is one line mesh, so it costs 1 draw call while on. While testing, a single 290 m back-lane line did not draw at all, so lines are drawn in pieces of 4 m or less.
+
+### Numbers (High, headless software renderer, so counts only)
+| Bookmark | Draw calls | Triangles: R5 → (a0) → now | Of which in shadows: (a0) → now |
+| --- | --- | --- | --- |
+| 1 Driver's seat | 182 | 2.47 M → 3.67 M → **2.47 M** | 1.29 M → 1.02 M |
+| 2 Chase at the stop sign | 164 | 1.70 M → 2.76 M → **1.80 M** | 1.21 M → 1.03 M |
+| 3 Raised corner | 179 | 1.48 M → 2.25 M → **1.53 M** | 1.02 M → 0.88 M |
+| 4 School zone | 133 | 1.23 M → 2.33 M → **1.39 M** | 1.00 M → 0.75 M |
+| 5 Pull-over, looking south | 129 | 1.47 M → 1.62 M → **1.25 M** | 0.79 M → 0.67 M |
+
+At bookmark 1, houses fell from 1.69 M to 0.49 M triangles. The rest is trees (0.78 M), parked cars (0.27 M) and the player's car (0.41 M).
+
+### My critique
+- **Bookmark shots (before = the (a0) after-shots):**
+  - The changes are in far houses only: the horizon up WILLOW, and the houses in the left mirror at bookmark 1.
+  - 0.03–0.11% of pixels changed by more than 40 levels, against 0.005% run-to-run noise.
+  - Zoomed in 3×, far houses lose some window and porch detail, and a few roofs shade slightly differently. At normal size I can barely see it.
+  - Nothing within 90 m changed.
+- **Lane graph overlay** (`docs/shots/r6a/lanes-*.png`): the turning fans look like what a driver steers. Right turns hug the corner and lefts sweep through the middle. Stop and crosswalk bars sit at the painted stop lines. HARVEST's collector turns end in the right lanes.
+- **Falls short:**
+  - Pedestrian lines are thin and hard to see from high up.
+  - Driveway stubs on the far side make the overlay busy mid-block.
+  - A left turn out of a driveway across the collector is allowed in the graph. Whether the AI should do that at a busy collector is for stage (c).
+  - The corner waiting spots sit on the sidewalk's middle line, not at the curb ramp. Good enough for routing, but people will stand there in (c3) and (d), and may need moving to the ramp.
+  - There are no U-turns and no lane changes on the collector. Cars keep the lane they start in, and each turn has a fixed lane. Lane changes would be a (c2) addition if needed.
+
+### What to judge
+1. Look at `docs/shots/r6a/lanes-*.png`, or open F1 → "Lane graph overlay" in the dev build and fly over the town. Do the turns, stop lines and pedestrian paths sit where you'd expect?
+2. Compare `docs/shots/r6a/<bookmark>-before/after.png`. Is the distant house simplification acceptable to you?
+3. On the reference machine: does High still hold its frame rate with the new town? The triangle counts are back at R5's.
+
+## R6 stage (a0): three intersections along WILLOW AVE (2026-12-04, accepted by the user)
+The town now has three intersections:
+
+- **PRAIRIE ST (z 0):** the road test, unchanged.
+- **ASPEN ST (z −220):** an all-way stop.
+- **HARVEST DR (z −440):** a collector, 14.6 m between curbs, two lanes each way, double yellow centre line, no parking, marked crosswalks on all four legs.
+  - It is an all-way stop until stage (e) brings the lights.
+  - Its north-east corner is held empty (grass and fill trees) for the stage (e) strip mall.
+
+### How it was built
+- Each intersection is laid out on its own, in its own frame, by the R5 code (`src/world/grid.ts`).
+- The results are joined at seams written by `npm run world` (`scripts/world-lots.mjs`):
+  - the road seam for road surface, paint, back lanes and fills;
+  - a side seam on each side of WILLOW for lots, curbs, boulevards, parked cars and posts, falling on a lot line.
+- The road test intersection is laid out from exactly the same inputs as before, and only things north of its seams (z −168 to −174) are dropped.
+- Where two neighbourhoods meet, a later piece that crowds an earlier one, or stands in another intersection's view of its signs, is dropped.
+- Cross streets can now have their own width (`crossRoad`), control (`control`), sign facing (`face`) and stop line on the cross street (`stopLineX`). Every generator reads each road's own width.
+- The sign atlas gained blades for ASPEN ST and HARVEST DR (+14 KB at 1024 px).
+- Kept lots:
+  - PRAIRIE: 122 of its 140;
+  - ASPEN: 97 of 116;
+  - HARVEST: 110 of 110.
+- Town totals: 119 parked cars, 61 street lights, 24 hydrants, 25 power poles.
+
+### The guard (the user's condition for this stage)
+- **Scripted drives:**
+  - `tests/worldGuard.test.ts` was recorded before any change. It covers 46 drives: careful, rolling and flat-out on seeds 1–12, plus careful with no head checks and four option variants.
+  - For each drive it records the outcome, points, every event and a hash of the car and traffic position on every tick.
+  - It passes unchanged: **every drive gives exactly the same events and points.**
+- **Layout south of the seams:** a one-off check compared the R5 generators (from git HEAD) with the new town everywhere south of z −160. Every triangle of asphalt, concrete and grass, every decal, light, hydrant, mailbox, cart, pole, fence, parked car, house, garage and tree was identical. With no clip, the road test intersection's own street, furniture, parking, houses and trees are byte for byte R5.
+- **Bookmark shots:** before/after pixel diffs.
+  - Run-to-run noise (the same build shot twice) is 0.3–0.6% of pixels differing by more than 8 levels, and 0.005% by more than 40.
+  - Bookmark 5 (looking south) is within the noise: unchanged.
+  - Bookmarks 1 to 4 differ only on the far horizon up WILLOW. Where the street used to end in sky, ASPEN's and HARVEST's trees and houses now show. One far house at the right edge of bookmark 3 is a different house.
+  - Nothing in the foreground moved.
+- `npm run check`: 299 tests pass. New: `tests/grid.test.ts`, 10 tests:
+  - lots never overlap across intersections;
+  - seams meet end to end;
+  - the curb is continuous at every seam;
+  - all-way stops have four stop signs and four stop lines;
+  - the collector has its width, lanes and no parking, and keeps the strip-mall corner empty;
+  - no parked cars overlap;
+  - every post is clear of every sign and sign line;
+  - trees are out of every intersection's corner triangles and sight lines.
+
+### Numbers (High, headless software renderer, so counts only)
+| Bookmark | Draw calls before → after | Triangles before → after |
+| --- | --- | --- |
+| 1 Driver's seat | 181 → 182 | 2.47 M → 3.67 M |
+| 2 Chase at the stop sign | 164 → 164 | 1.70 M → 2.76 M |
+| 3 Raised corner | 179 → 179 | 1.48 M → 2.25 M |
+| 4 School zone | 133 → 133 | 1.23 M → 2.33 M |
+| 5 Pull-over, looking south | 129 → 129 | 1.47 M → 1.62 M |
+
+- Draw calls do not grow: each kind of object is still one batch.
+- Triangles grow by between 10% and 89%, because two more neighbourhoods of houses and trees are drawn and cast shadows.
+- **This is the biggest risk from this stage.** The user's benchmark of the live site measures R5, without these triangles. Before stage (b) I should measure this build too, or cap house and tree detail by distance.
+
+### My critique (extra views in `docs/shots/r6a0/extra-*.png`)
+- ASPEN looks like a quiet residential all-way stop: four stop signs, four short stop bars, no painted crosswalks (as on PRAIRIE's main street).
+- HARVEST reads as a wider street: double yellow, dashed lane lines, zebra crosswalks on all four legs.
+  - It is still lined by the same bungalows as the residential streets.
+  - A real collector would have more setback, fewer driveways and the commercial corner. Only the corner is planned (stage (e)).
+- **The seam between PRAIRIE and ASPEN is invisible from above.** Curbs, sidewalks and boulevard trees run straight through.
+- **Falls short:**
+  - The back lane east of WILLOW north of HARVEST stops dead in the grass at the held corner. It will meet the back of the strip mall in stage (e); until then it looks unfinished.
+  - The ASPEN and HARVEST blocks have no community mailboxes (only PRAIRIE's two exist).
+  - Lane dashes and grime can be out of phase by up to a few metres at a road seam (not visible in any shot I took).
+  - Carts were never held to sign lines in R5. A PRAIRIE cart at (−6.4, −128.2) touches the school sign's 70 m sight line. This is old, not from this stage.
+- Not done: the "ALL WAY" tab under all-way stop signs. Its exact wording and look in Saskatoon is unverified, so no tab rather than a wrong one.
+- The rules still know only PRAIRIE. The lane-position detector's wrong-side check uses PRAIRIE's cross-street box. Nothing on the test route reaches the new intersections, so no score can change, but driving north freely is not marked there yet (rules v2).
+
+### What to judge
+1. Open `docs/shots/r6a0/`. Do the five after-shots look unchanged to you? (By pixel diff, only the far horizon changed in 1 to 4.)
+2. Do the extra shots of ASPEN and HARVEST look like the streets you asked for?
+3. Optional: on the dev server, drive north past PRAIRIE to the new intersections. They have no traffic or rules yet.
 
 ## R5 stage (e): performance pass (2026-12-03, part one built; waiting for the user's benchmark)
 Nothing about detail distances or budgets has changed. Those wait for the user's pasted benchmark from the reference

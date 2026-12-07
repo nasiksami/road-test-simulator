@@ -50,13 +50,16 @@ export class Shadows {
   register(root: THREE.Object3D): void {
     root.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
-      const material = o.material as THREE.Material;
-      if (!(material instanceof THREE.MeshStandardMaterial)) return;
+      // A mesh with several materials (the leaves: a depth pre-pass, then the lit pass) is lit by its standard ones.
+      const lit = (Array.isArray(o.material) ? o.material : [o.material]).filter((m): m is THREE.MeshStandardMaterial => m instanceof THREE.MeshStandardMaterial);
+      const material = lit[0];
+      if (!material) return;
       o.receiveShadow = true;
       o.castShadow = material.userData.noCast !== true && !material.transparent;
-      if (!this.materials.has(material)) {
-        this.materials.add(material);
-        this.hook(material);
+      for (const m of lit) {
+        if (this.materials.has(m)) continue;
+        this.materials.add(m);
+        this.hook(m);
       }
     });
   }

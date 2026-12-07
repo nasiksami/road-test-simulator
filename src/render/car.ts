@@ -163,6 +163,9 @@ export class PlayerCar {
       this.gauges.color.set(0x000000);
       this.gauges.emissive.set(0xffffff);
       this.gauges.emissiveMap = this.instruments.texture;
+      // Needles and indicator arrows are drawn by the shader (see instruments.ts).
+      this.gauges.userData.patch = (shader: { uniforms: Record<string, unknown>; fragmentShader: string }): void => this.instruments.patch(shader);
+      this.gauges.customProgramCacheKey = () => 'car-gauges';
       this.gauges.roughness = 0.35;
     }
     if (this.paint) liningPatch(this.paint);

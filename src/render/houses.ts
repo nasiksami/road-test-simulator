@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import type { RenderTuning } from '../config/tuning';
-import type { World } from '../world/types';
+import type { QualityTuning, RenderTuning } from '../config/tuning';
+import type { Grid } from '../world/types';
 import type { Assets, HouseTextures } from './assets';
 import { garageGeometry, mirrored, schoolGeometry, SLOT, SLOT_COUNT } from './houseGeometry';
-import { layoutLots, type HouseModelInfo, type Layout } from './houseLayout';
+import { townLayout, type HouseModelInfo, type Layout, type TownLayout } from './houseLayout';
+import { townLots } from '../world/grid';
 
 /* Houses, garages and the school (R5 stage (b)): one BatchedMesh and one material for all of them, so the whole
    street of buildings is one draw call in each pass (main view, each shadow cascade, each mirror), and each building
@@ -99,11 +100,14 @@ const FRAGMENT_COLOUR = /* glsl */ `
 float hLayer = floor( vHouseTint.a + 0.5 );
 float hUse = step( -0.5, hLayer );
 int hl = int( max( hLayer, 0.0 ) );
+// Pick the layer's tiling and brightness with a one-hot mask rather than indexing the vec4 by hl: ANGLE on Direct3D
+// emulates dynamic indexing of a vector, slowly (chrome://gpu warned about it twice). The result is identical.
+vec4 hPick = vec4( equal( ivec4( hl ), ivec4( 0, 1, 2, 3 ) ) );
 vec3 hN = normalize( vHouseNormal );
 vec3 hE = abs( hN.y ) > 0.999 ? vec3( 1.0, 0.0, 0.0 ) : normalize( vec3( hN.z, 0.0, -hN.x ) );
 vec3 hS = cross( hN, hE );
-vec3 hTc = vec3( vec2( dot( vHouseWorld, hE ), -dot( vHouseWorld, hS ) ) * houseTile[ hl ], float( hl ) );
-vec3 hTex = mix( vec3( houseLevel[ hl ] ), texture( houseColor, hTc ).rgb, houseLook.x );
+vec3 hTc = vec3( vec2( dot( vHouseWorld, hE ), -dot( vHouseWorld, hS ) ) * dot( houseTile, hPick ), float( hl ) );
+vec3 hTex = mix( vec3( dot( houseLevel, hPick ) ), texture( houseColor, hTc ).rgb, houseLook.x );
 vec3 hOrm = mix( vec3( 1.0 ), texture( houseOrm, hTc ).rgb, hUse );
 vec3 hBump = mix( vec3( 0.0, 0.0, 1.0 ), texture( houseNormal, hTc ).xyz * 2.0 - 1.0, hUse );
 vec3 hTint = mix( vec3( dot( vHouseTint.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ), vHouseTint.rgb, houseLook.w ) * houseExtra.x;
@@ -153,10 +157,19 @@ export class Houses {
   private textures: HouseTextures | null = null;
   private sizeIndex = -1;
   layout: Layout | null = null;
+  /** Every intersection's own layout too (the trees are planted round them). */
+  town: TownLayout | null = null;
   /** The house file's models (footprints), once loaded. */
   models: HouseModelInfo[] = [];
+  private mesh: THREE.BatchedMesh | null = null;
+  /** Every placed building: its geometry per detail level (garages and the school have one), its level now, and
+      whether it is drawn into the shadow maps. */
+  private instances: Array<{ id: number; x: number; z: number; levels: number[]; level: number; shadow: boolean }> = [];
+  /** Which pass the instances are set up for: the main view (and mirrors) shows every building, the shadow maps only
+      those within the shadow range. */
+  private pass: 'main' | 'shadow' = 'main';
 
-  constructor(private readonly world: World) {
+  constructor(private readonly world: Grid) {
     this.material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
     this.material.userData.patch = (shader: { uniforms: Record<string, unknown>; vertexShader: string; fragmentShader: string }): void => {
       Object.assign(shader.uniforms, this.uniforms);
@@ -202,9 +215,36 @@ export class Houses {
     if (old) for (const t of [old.color, old.normal, old.orm]) t.dispose();
   }
 
-  update(t: RenderTuning): void {
+  update(t: RenderTuning, q?: QualityTuning, camera?: THREE.Camera): void {
+    if (q && camera) this.updateDetail(t, q, camera);
     this.uniforms.houseLook.value.set(t.houseTexture, t.houseNormalStrength, t.houseRoughness, t.houseSaturation);
     this.uniforms.houseExtra.value.set(t.houseBrightness, t.houseGlassRoughness, t.houseGlassReflection);
+  }
+
+  /** Each building's detail level by its distance from the camera, and whether it casts a shadow (R6). */
+  private updateDetail(t: RenderTuning, q: QualityTuning, camera: THREE.Camera): void {
+    const mesh = this.mesh;
+    if (!mesh) return;
+    const k = q.detailRange;
+    const near2 = (t.houseLodNear * k) ** 2, far2 = (t.houseLodFar * k) ** 2, shadow2 = (t.houseShadowRange * k) ** 2;
+    const cx = camera.position.x, cz = camera.position.z;
+    for (const inst of this.instances) {
+      const d2 = (inst.x - cx) ** 2 + (inst.z - cz) ** 2;
+      const level = Math.min(inst.levels.length - 1, d2 < near2 ? 0 : d2 < far2 ? 1 : 2);
+      if (level !== inst.level) { inst.level = level; mesh.setGeometryIdAt(inst.id, inst.levels[level]!); }
+      const shadow = d2 < shadow2;
+      if (shadow !== inst.shadow) {
+        inst.shadow = shadow;
+        if (this.pass === 'shadow') mesh.setVisibleAt(inst.id, shadow);
+      }
+    }
+  }
+
+  /** Show every building for the main view, or only the shadow casters for a shadow map. */
+  private preparePass(pass: 'main' | 'shadow'): void {
+    if (pass === this.pass || !this.mesh) return;
+    this.pass = pass;
+    for (const inst of this.instances) if (!inst.shadow) this.mesh.setVisibleAt(inst.id, pass === 'main');
   }
 
   private build(scene: THREE.Object3D): void {
@@ -212,17 +252,28 @@ export class Houses {
     scene.updateMatrixWorld(true);
     const models: HouseModelInfo[] = [];
     const geometries = new Map<string, THREE.BufferGeometry>();
+    let levelCount = 1;
     scene.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
+      const g = unpack(o.geometry as THREE.BufferGeometry, o.matrixWorld);
+      const lod = o.userData as { lodOf?: string; level?: number };
+      if (lod.lodOf) {
+        // A lower detail level of a house (R6): `<name>~lod<n>`, and its mirror image.
+        geometries.set(`${lod.lodOf}~lod${lod.level}`, g);
+        geometries.set(`${lod.lodOf}~lod${lod.level}~mirror`, mirrored(g));
+        levelCount = Math.max(levelCount, (lod.level ?? 0) + 1);
+        return;
+      }
       const info = { name: o.name, ...(o.userData as Omit<HouseModelInfo, 'name'>) };
       models.push(info);
-      const g = unpack(o.geometry as THREE.BufferGeometry, o.matrixWorld);
       geometries.set(info.name, g);
       geometries.set(`${info.name}~mirror`, mirrored(g));
     });
     this.models = models;
-    const layout = layoutLots(this.world, models);
+    this.town = townLayout(this.world, models);
+    const layout = this.town.layout;
     this.layout = layout;
+    const lots = new Map(townLots(this.world).map(({ lot }) => [lot.id, lot]));
     for (const g of layout.garages) {
       const key = garageKey(g.width, g.depth);
       if (!geometries.has(key)) geometries.set(key, garageGeometry(g.width, g.depth));
@@ -240,20 +291,22 @@ export class Houses {
     const palette = new Float32Array(SLOT_COUNT * TEXELS * 4 * count);
     const ground = this.world.road.grassHeight;
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3();
-    const place = (key: string, x: number, z: number, rotation: number, scale: number, row: Row): void => {
+    const place = (key: string, x: number, z: number, rotation: number, scale: number, row: Row, levels: string[] = [key]): void => {
       const id = mesh.addInstance(ids.get(key)!);
+      this.instances.push({ id, x, z, levels: levels.map((l) => ids.get(l) ?? ids.get(key)!), level: 0, shadow: true });
       mesh.setMatrixAt(id, m.compose(v.set(x, ground, z), q.setFromAxisAngle(up, rotation), sc.setScalar(scale)));
       palette.set(row, id * SLOT_COUNT * TEXELS * 4);
     };
     const rows = new Map<string, Row>();
     for (const h of layout.houses) {
-      const lot = this.world.lots.find((l) => l.id === h.lotId)!;
+      const lot = lots.get(h.lotId)!;
       const row = this.houseRow(lot.seed);
       rows.set(h.lotId, row);
-      place(h.mirror ? `${h.model}~mirror` : h.model, h.x, h.z, h.rotation, h.scale, row);
+      const keys = Array.from({ length: levelCount }, (_, l) => `${h.model}${l ? `~lod${l}` : ''}${h.mirror ? '~mirror' : ''}`);
+      place(keys[0]!, h.x, h.z, h.rotation, h.scale, row, keys);
     }
     for (const g of layout.garages) {
-      const lot = this.world.lots.find((l) => l.id === g.lotId)!;
+      const lot = lots.get(g.lotId)!;
       place(garageKey(g.width, g.depth), g.x, g.z, g.rotation, 1, this.garageRow(rows.get(g.lotId) ?? this.houseRow(lot.seed), lot.seed));
     }
     if (layout.school) place('school', layout.school.x, layout.school.z, layout.school.rotation, 1, this.schoolRow());
@@ -264,6 +317,11 @@ export class Houses {
     mesh.computeBoundingBox();
     mesh.computeBoundingSphere();
     for (const g of geometries.values()) g.dispose();
+    const render = mesh.onBeforeRender.bind(mesh);
+    const shadow = mesh.onBeforeShadow.bind(mesh);
+    mesh.onBeforeRender = (...args) => { this.preparePass('main'); render(...args); };
+    mesh.onBeforeShadow = (...args) => { this.preparePass('shadow'); shadow(...args); };
+    this.mesh = mesh;
     this.group.add(mesh);
   }
 

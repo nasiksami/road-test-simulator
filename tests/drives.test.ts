@@ -11,7 +11,11 @@ import { runDrive, type DriverMode } from './drivers';
    The per-seed numbers under "recorded results" were re-recorded from the M1 vehicle model on
    2026-12-02 (default tuning), and again on 2026-12-03 for R5's wider road (11 m between curbs, stop line and
    crosswalk moved back, pedestrian crossing 4 m further): careful seed 2 now waits longer at the stop sign
-   (51 s, was 39), seed 6 takes 39 s (was 38), and the rolling driver on seed 3 now also cuts off the pedestrian. They are a regression net: if a deliberate tuning change moves them,
+   (51 s, was 39), seed 6 takes 39 s (was 38), and the rolling driver on seed 3 now also cuts off the pedestrian. Re-recorded on 2026-12-04 for R6 stage (c1),
+   when the two scripted cross-traffic cars gave way to the town's traffic AI (which draws on its own random stream, so
+   the pedestrian plan moved too): careful finishing times now depend on the traffic at the stop sign (42, 40, 75, 51,
+   45, 46 s; all still clean), the rolling driver on seeds 1 and 6 now also cuts off the pedestrian, on seed 3 also
+   pulls out in front of a car (yield.crossTraffic), and on seed 5 no longer does. They are a regression net: if a deliberate tuning change moves them,
    check the behaviours above still hold and record the new numbers. The M0 exact-parity table
    against reference/sim.js was retired when the vehicle model changed. */
 
@@ -58,26 +62,36 @@ describe('recorded results (M1 vehicle model, default tuning)', () => {
   const TOO_FAST = 'Excessive speed: 80 km/h in a 50 km/h zone';
   const flatOut = result(7, 'failed', 7, TOO_FAST, [...PULL_OUT, 'speed.excessive', 'speed.major']);
   const rollingClean = result(35, 'finished', 10, null, [...PULL_OUT, 'stop.rolling', ...SLOPPY_PULL_OVER]);
+  const rollingPed = result(35, 'finished', 15, null, [...PULL_OUT, 'yield.pedestrian', 'stop.rolling', ...SLOPPY_PULL_OVER]);
 
+  const rollingPedCross = result(35, 'finished', 20, null, [...PULL_OUT, 'yield.pedestrian', 'yield.crossTraffic', 'stop.rolling', ...SLOPPY_PULL_OVER]);
+
+  /* Re-recorded deliberately on 2026-12-07 for R6 stage (c2): denser traffic with queues at the stop line, and the
+     right-of-way rules shared by the AI and the examiner. The careful driver now waits behind cars queued at the line
+     (different times, still 0 points). The rolling driver on seeds 4 and 5 comes up behind a queue and rolls the
+     stop later; on seeds 1 and 6 it now also cuts off cross traffic (seed 1 two cars). The flat-out driver gets the
+     same speed fail on every seed (an AI car no longer brakes for a player closing on it from behind). */
   const RECORDED: Record<DriverMode, Record<number, Recorded>> = {
     careful: {
-      1: result(39, 'finished', 0, null, []),
-      2: result(51, 'finished', 0, null, []),
-      3: result(58, 'finished', 0, null, []),
-      4: result(61, 'finished', 0, null, []),
-      5: result(78, 'finished', 0, null, []),
-      6: result(39, 'finished', 0, null, []),
+      1: result(50, 'finished', 0, null, []),
+      2: result(43, 'finished', 0, null, []),
+      3: result(42, 'finished', 0, null, []),
+      4: result(53, 'finished', 0, null, []),
+      5: result(80, 'finished', 0, null, []),
+      6: result(44, 'finished', 0, null, []),
     },
     rolling: {
-      1: rollingClean,
-      2: result(35, 'finished', 15, null, [...PULL_OUT, 'yield.pedestrian', 'stop.rolling', ...SLOPPY_PULL_OVER]),
-      3: result(35, 'finished', 15, null, [...PULL_OUT, 'yield.pedestrian', 'stop.rolling', ...SLOPPY_PULL_OVER]),
-      4: rollingClean,
-      5: result(35, 'finished', 15, null, [...PULL_OUT, 'stop.rolling', 'yield.crossTraffic', ...SLOPPY_PULL_OVER]),
-      6: rollingClean,
+      1: result(35, 'finished', 25, null, [...PULL_OUT, 'yield.pedestrian', 'yield.crossTraffic', 'yield.crossTraffic', 'stop.rolling', ...SLOPPY_PULL_OVER]),
+      2: rollingPed,
+      3: rollingPedCross,
+      4: { ...rollingClean, seconds: 50 },
+      5: { ...rollingClean, seconds: 54 },
+      6: rollingPedCross,
     },
     // The new car reaches 80 km/h before the stop sign, so the fail is now for speed, not for running the sign.
-    flatOut: { 1: flatOut, 2: flatOut, 3: flatOut, 4: flatOut, 5: flatOut, 6: flatOut },
+    flatOut: {
+      1: flatOut, 2: flatOut, 3: flatOut, 4: flatOut, 5: flatOut, 6: flatOut,
+    },
   };
 
   const cases = (Object.keys(RECORDED) as DriverMode[]).flatMap((mode) => SEEDS.map((seed) => [mode, seed] as const));

@@ -227,6 +227,9 @@ export const TUNING_SPEC = {
     wearEdge: p(0.15, -0.2, 0.4, 0.01, '×', 'Parking lane and gutter edge dustier (+)'),
     markingBrightness: p(0.9, 0.3, 1.5, 0.05, '×', 'Road paint and decal brightness'),
     markingOpacity: p(1, 0.2, 1, 0.05, '', 'Road paint and decal opacity'),
+    // Debug view of the lane graph (R6 stage (a)): lanes, turns, stubs, pedestrian paths, holds and conflicts.
+    laneGraph: choice(0, 'Lane graph overlay (debug)', OFF_ON),
+    aiPaths: choice(0, 'Traffic AI: planned paths and states (debug)', OFF_ON),
     markingFarBoost: p(1.5, 0, 4, 0.1, '×', 'Road paint opacity boost far away (offsets mipmap thinning)'),
     markingFarStart: p(25, 5, 100, 1, 'm', 'Paint boost starts'),
     markingFarFull: p(150, 30, 400, 5, 'm', 'Paint boost full'),
@@ -238,6 +241,10 @@ export const TUNING_SPEC = {
     houseRoughness: p(1, 0.3, 1.5, 0.05, '×', 'House surfaces roughness'),
     houseGlassRoughness: p(0.08, 0.02, 0.5, 0.01, '', 'Window glass roughness (lower = sharper reflections)'),
     houseGlassReflection: p(0.6, 0, 1, 0.05, '', 'Window glass reflection of the sky (0 = dark, 1 = mirror)'),
+    // Detail by distance from the camera (R6), scaled by the quality setting's detail distance.
+    houseLodNear: p(90, 20, 400, 5, 'm', 'Houses: full detail out to'),
+    houseLodFar: p(200, 40, 800, 10, 'm', 'Houses: middle detail out to, then the far version'),
+    houseShadowRange: p(160, 40, 600, 10, 'm', 'Houses: cast shadows out to'),
     // --- trees and shrubs (R5 stage (c)). One bark and one leaf material for all of them. Detail level by distance
     // from the camera, scaled by each tree's size (a 20 m elm switches later than a 3 m lilac).
     treeLodNear: p(32, 10, 120, 1, 'm', 'Trees: full detail out to (for a 10 m tree)'),
@@ -252,6 +259,7 @@ export const TUNING_SPEC = {
     treeLeafSaturation: p(1, 0, 1.6, 0.05, '×', 'Leaves saturation'),
     treeLeafDeepen: p(0.5, 0, 1, 0.05, '', 'Leaves: toward a deeper summer green (0 = as the textures are)'),
     treeBarkBrightness: p(0.75, 0.3, 2, 0.05, '×', 'Bark brightness'),
+    leafPrepass: choice(1, 'Leaves: depth pre-pass, each pixel lit once (off under MSAA)', OFF_ON),
     treeAlphaCut: p(0.42, 0.1, 0.9, 0.01, '', 'Leaves: alpha cut-off (higher = thinner leaves)'),
     treeMipAlpha: p(0.3, 0, 1, 0.05, '', 'Leaves: thicken alpha with distance (keeps far crowns full)'),
     // --- parked cars and street furniture (R5 stage (d))
@@ -259,6 +267,19 @@ export const TUNING_SPEC = {
     parkedLodFar: p(60, 20, 200, 5, 'm', 'Parked cars: middle detail out to, then the far version'),
     parkedPaintRoughness: p(0.32, 0.05, 1, 0.01, '', 'Parked cars: paint roughness'),
     parkedGlassReflection: p(0.55, 0, 1, 0.05, '', 'Parked cars: how much sky the glass reflects'),
+    // --- moving traffic (R6 stage (b)); paint and glass share the parked cars' settings
+    trafficLodNear: p(25, 5, 80, 1, 'm', 'Traffic: full detail (separate wheels) out to'),
+    trafficLodFar: p(70, 20, 200, 5, 'm', 'Traffic: middle detail out to, then the far version (wheels baked in)'),
+    trafficHeadGlow: p(0.6, 0, 4, 0.05, '', 'Traffic: daytime running lamp glow'),
+    trafficLampGlow: p(1.4, 0, 8, 0.1, '', 'Traffic: brake, indicator and reverse lamp glow'),
+    trafficTailGlow: p(0.5, 0, 4, 0.05, '', 'Traffic: tail lamp glow with the lights on'),
+    trafficIndicatorGlow: p(4, 0, 12, 0.1, '', 'Traffic: indicator lens glow while lit (brighter than the other lamps, to read in daylight)'),
+    trafficFlareSize: p(0.5, 0, 1.5, 0.05, 'm', 'Traffic: size of the glow drawn over a lit indicator (0: none)'),
+    trafficFlare: p(1.6, 0, 4, 0.1, '', 'Traffic: brightness of the glow drawn over a lit indicator'),
+    trafficPitch: p(0.006, 0, 0.03, 0.001, 'rad per m/s²', 'Traffic: body pitch under braking and acceleration'),
+    trafficRoll: p(0.008, 0, 0.03, 0.001, 'rad per m/s²', 'Traffic: body roll in turns'),
+    trafficTiltEase: p(6, 1, 20, 0.5, '1/s', 'Traffic: how fast the body settles into its lean'),
+    trafficMaxTilt: p(0.05, 0, 0.12, 0.005, 'rad', 'Traffic: most the body leans'),
     furnitureRange: p(170, 60, 400, 10, 'm', 'Street furniture drawn out to (lights, poles, fences, carts...)'),
     // --- shadows (R1). Distances are from the camera. Which cascades exist depends on the quality setting.
     shadowDistance: p(140, 40, 300, 5, 'm', 'Shadow distance (cascades)'),
@@ -347,7 +368,49 @@ export const TUNING_SPEC = {
     mirrorSize: choice(2, 'Mirror resolution (width)', ['128 px', '256 px', '512 px']),
     mirrorRate: choice(0, 'Mirror update', ['Every frame', 'Every 2nd frame', 'Every 3rd frame']),
     maxPixelRatio: p(2, 0.5, 2, 0.25, '×', 'Resolution cap (device pixels per CSS pixel)'),
-    detailRange: p(1, 0.4, 1, 0.05, '×', 'Detail distance: scales how far trees, shrubs, furniture and parked-car detail reach'),
+    detailRange: p(1, 0.4, 1, 0.05, '×', 'Detail distance: scales how far trees, shrubs, houses, furniture and parked-car detail reach'),
+  },
+  traffic: {
+    // R6 stage (c1): the traffic AI. Read by the simulation, so every number here is part of what a replay needs.
+    // The car count is taken at the start of each test from the preset then in force.
+    carsLow: p(10, 0, 32, 1, '', 'Cars in town on the Low preset (next test)'),
+    carsMedium: p(16, 0, 32, 1, '', 'Cars in town on the Medium preset (next test)'),
+    carsHigh: p(24, 0, 32, 1, '', 'Cars in town on High and Custom (next test)'),
+    // R6 stage (c2): how busy and how careless the town is. The share of the preset's count, how often cars come in as
+    // a bunch of 2 to 4 (so queues form at stop lines), and the share of drivers with one small habit (a late or missing
+    // signal, 5 to 8 km/h over, a slow rolling stop, stopping a little past the line, a hesitant start).
+    difficulty: choice(1, 'Traffic difficulty (next test)', ['Easy', 'Normal', 'Busy']),
+    densityEasy: p(0.6, 0, 1, 0.05, '×', 'Easy: share of the preset\'s car count'),
+    densityNormal: p(0.85, 0, 1, 0.05, '×', 'Normal: share of the preset\'s car count'),
+    densityBusy: p(1, 0, 1, 0.05, '×', 'Busy: share of the preset\'s car count'),
+    bunchEasy: p(0.25, 0, 1, 0.05, '', 'Easy: chance a new car brings 1 to 3 more behind it'),
+    bunchNormal: p(0.55, 0, 1, 0.05, '', 'Normal: chance a new car brings 1 to 3 more behind it'),
+    bunchBusy: p(0.75, 0, 1, 0.05, '', 'Busy: chance a new car brings 1 to 3 more behind it'),
+    mistakesEasy: p(0, 0, 1, 0.05, '', 'Easy: share of drivers with a small habit'),
+    mistakesNormal: p(0.12, 0, 1, 0.05, '', 'Normal: share of drivers with a small habit'),
+    mistakesBusy: p(0.25, 0, 1, 0.05, '', 'Busy: share of drivers with a small habit'),
+    accel: p(1.5, 0.5, 3, 0.05, 'm/s²', 'Following: easy acceleration'),
+    startAccel: p(2.0, 0.5, 3.5, 0.05, 'm/s²', 'Acceleration away from a stop line'),
+    comfortBrake: p(2.2, 1, 4, 0.05, 'm/s²', 'Following: comfortable braking'),
+    maxBrake: p(7.5, 4, 9.5, 0.1, 'm/s²', 'Hardest braking (emergencies only)'),
+    headway: p(2.0, 1, 3, 0.05, 's', 'Following gap at speed (each driver ±0.25 s)'),
+    minGap: p(2.0, 1, 4, 0.1, 'm', 'Gap to the car ahead when stopped'),
+    jerk: p(3.0, 1, 10, 0.1, 'm/s³', 'Most the acceleration changes per second (smooth starts and stops)'),
+    speedSpread: p(0.07, 0, 0.15, 0.01, '', 'Drivers keep this share under the limit, at most (seeded per driver)'),
+    reactionMin: p(0.4, 0, 2, 0.05, 's', 'Reaction before moving off: quickest driver'),
+    reactionMax: p(1.0, 0, 3, 0.05, 's', 'Reaction before moving off: slowest driver'),
+    stopWait: p(1.0, 0.5, 4, 0.1, 's', 'Shortest full stop at a stop sign'),
+    gapMin: p(4.0, 2.5, 10, 0.1, 's', 'Gap accepted to cross or turn: boldest driver'),
+    gapMax: p(6.0, 2.5, 12, 0.1, 's', 'Gap accepted to cross or turn: most careful driver'),
+    gapLeftExtra: p(0.5, 0, 3, 0.1, 's', 'Extra gap for a left turn across oncoming traffic'),
+    gapPatience: p(5, 0, 30, 0.5, 's', 'Waiting this long at a stop, a driver starts to accept shorter gaps'),
+    gapShrink: p(0.1, 0, 0.5, 0.01, 's per s', 'How fast the gap a waiting driver needs shrinks (never below gapMin)'),
+    deadlockWait: p(3.0, 1, 10, 0.1, 's', 'All-way stop: ready this long (plus up to 2 s), a car breaks a stand-off'),
+    pullOutEvery: p(40, 10, 300, 5, 's', 'Parking: a parked car pulls out about this often'),
+    parkChance: p(0.08, 0, 0.5, 0.01, '', 'Parking: chance a new car parks at a free space on its way'),
+    signalLead: p(30, 10, 60, 1, 'm', 'Turn signal on this far before the turn'),
+    spawnDistance: p(120, 40, 300, 5, 'm', 'New cars appear at least this far from the player'),
+    stuckDespawn: p(90, 30, 600, 5, 's', 'A car stopped this long, out of sight, is taken away'),
   },
 } as const satisfies Record<string, Record<string, ParamSpec>>;
 
@@ -361,6 +424,7 @@ export type CarTuning = Values<typeof TUNING_SPEC.car>;
 export type DriverTuning = Values<typeof TUNING_SPEC.driver>;
 export type CameraTuning = Values<typeof TUNING_SPEC.camera>;
 export type QualityTuning = Values<typeof TUNING_SPEC.quality>;
+export type TrafficTuning = Values<typeof TUNING_SPEC.traffic>;
 export interface Tuning {
   vehicle: VehicleTuning;
   input: InputTuning;
@@ -369,6 +433,7 @@ export interface Tuning {
   driver: DriverTuning;
   camera: CameraTuning;
   quality: QualityTuning;
+  traffic: TrafficTuning;
 }
 
 export const TUNING_SECTIONS: { key: TuningSection; title: string }[] = [
@@ -379,6 +444,7 @@ export const TUNING_SECTIONS: { key: TuningSection; title: string }[] = [
   { key: 'quality', title: 'Quality' },
   { key: 'render', title: 'Lighting, shadows and effects' },
   { key: 'car', title: 'Car look, cockpit and body lean' },
+  { key: 'traffic', title: 'Traffic AI' },
 ];
 
 /** A fresh, independent copy of the starting values. */

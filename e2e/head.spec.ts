@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { simWait } from './drive';
 
 /* R3: the driver's head in the real game. Holds Q in the driver's seat, looks at each mirror with mouse look, and
    holds E in the chase view, photographing each with the HUD's check pills.
@@ -8,14 +9,10 @@ const set = process.env.SHOT_SET;
 const shot = (page: Page, name: string) =>
   page.screenshot({ path: set ? `docs/shots/${set}/extra-${name}.png` : `artifacts/head-${name}.png` });
 
-const simWait = async (page: Page, seconds: number): Promise<void> => {
-  const until = (await page.evaluate(() => window.__rts!.sim.t)) + seconds;
-  await page.waitForFunction((t) => window.__rts!.sim.t >= t, until, { timeout: 60_000 });
-};
 const checks = (page: Page): Promise<string[]> => page.evaluate(() => window.__rts!.sim.checks.map((c) => c.kind));
 
 test('head turns: shoulder checks, mirror checks, chase swing', async ({ page }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(600_000);   // outer limit: the High preset in software rendering takes many seconds per screenshot
   const problems: string[] = [];
   page.on('pageerror', (err) => problems.push(`uncaught: ${err.message}`));
   // Mouse look normally recentres after 0.6 s without movement; hold it longer so a still picture can be taken.
@@ -25,6 +22,7 @@ test('head turns: shoulder checks, mirror checks, chase swing', async ({ page })
   await page.goto('/?seed=1&quality=high');
   await expect(page.locator('#startBtn')).toBeEnabled({ timeout: 120_000 });
   await page.locator('#startBtn').click();
+  await page.evaluate(() => window.__rts!.manual(true));   // only the test moves the sim (see e2e/drive.ts)
   await page.keyboard.down('KeyS');
   await simWait(page, 0.3);
   await page.keyboard.press('KeyX');

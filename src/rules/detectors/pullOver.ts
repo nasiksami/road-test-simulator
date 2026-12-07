@@ -1,5 +1,5 @@
 import type { SimState, Tick } from '../../sim/types';
-import { curbClearance } from '../../world/curbs';
+import { townCurbClearance } from '../../world/grid';
 import { record } from '../scoring';
 
 const STOPPED_SPEED = 0.05;        // m/s
@@ -21,7 +21,7 @@ export function detectPullOver(s: SimState): void {
   const c = s.car;
   if (s.signal !== 1) record(s, 'pullOver.noSignal', 'Pull-over');
   if (s.t - s.lastLookR > SHOULDER_CHECK_WINDOW) record(s, 'pullOver.noShoulderCheck', 'Pull-over');
-  if (curbClearance(s.world, c.x + s.world.vehicle.width / 2, c.z) > MAX_CURB_GAP) record(s, 'pullOver.farFromCurb', 'Pull-over');
+  if (townCurbClearance(s.world, c.x + s.world.vehicle.width / 2, c.z) > MAX_CURB_GAP) record(s, 'pullOver.farFromCurb', 'Pull-over');
   if (Math.abs(c.h) > MAX_ANGLE) record(s, 'pullOver.angle', 'Pull-over');
 }
 

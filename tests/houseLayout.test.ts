@@ -11,7 +11,8 @@ function readModels(): HouseModelInfo[] {
   const glb = readFileSync(new URL('../public/assets/models/houses.glb', import.meta.url));
   const length = glb.readUInt32LE(12);
   const json = JSON.parse(glb.subarray(20, 20 + length).toString('utf8')) as { meshes: Array<{ name: string; extras: Omit<HouseModelInfo, 'name'> }> };
-  return json.meshes.map((m) => ({ name: m.name, ...m.extras }));
+  // The lower detail levels (R6) carry `lodOf` and are not models of their own.
+  return json.meshes.filter((m) => !(m.extras as { lodOf?: string }).lodOf).map((m) => ({ name: m.name, ...m.extras }));
 }
 
 const models = readModels();

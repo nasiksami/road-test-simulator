@@ -1,5 +1,5 @@
 import type { SimState, Tick } from '../../sim/types';
-import { curbClearance } from '../../world/curbs';
+import { townCurbClearance } from '../../world/grid';
 import { record } from '../scoring';
 
 const OFF_ROAD_MARGIN = -3;     // m past the curb face: automatic fail
@@ -16,7 +16,7 @@ export function detectLanePosition(s: SimState, tick: Tick): void {
   const mNS = half - Math.abs(c.x);   // which road the car is on, for the wrong-side check
   const mEW = half - Math.abs(c.z);
   // Distance to the curb itself, corners included: the same curb line the road mesh is built along.
-  const margin = curbClearance(s.world, c.x, c.z);
+  const margin = townCurbClearance(s.world, c.x, c.z);
 
   if (margin < OFF_ROAD_MARGIN) {
     record(s, 'lane.leftRoadway');

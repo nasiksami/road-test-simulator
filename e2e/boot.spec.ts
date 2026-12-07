@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { driveInLane, simWait } from './drive';
 
 /* Boots the production build, runs a short scripted drive with real key presses,
    saves screenshots to artifacts/, and fails on any console error or uncaught exception.
@@ -30,14 +31,9 @@ const probe = (page: Page): Promise<SimProbe> =>
     };
   });
 
-/** Wait for simulated seconds, not wall-clock: headless software rendering can run the sim slower than real time. */
-const simWait = async (page: Page, seconds: number): Promise<void> => {
-  const until = (await page.evaluate(() => window.__rts!.sim.t)) + seconds;
-  await page.waitForFunction((t) => window.__rts!.sim.t >= t, until, { timeout: 60_000 });
-};
 
 test('boots, drives a scripted route start, and shows the score sheet', async ({ page }) => {
-  test.setTimeout(240_000);   // software rendering runs the sim well below real time now that the car is a real model
+  test.setTimeout(600_000);   // outer limit only: the drive is stepped through the sim; loading and frames are the slow part
   const problems: string[] = [];
   page.on('console', (msg) => {
     if (msg.type() === 'error') problems.push(`console.error: ${msg.text()}`);
@@ -49,7 +45,8 @@ test('boots, drives a scripted route start, and shows the score sheet', async ({
   await page.goto('/?seed=1');
   await expect(page.locator('#startCard')).toBeVisible();
   await expect(page.locator('#loadError')).toBeHidden();
-  await expect(page.locator('#startBtn')).toBeEnabled();
+  // Loaded: the start button is enabled only once the sky, textures and models are in.
+  await expect(page.locator('#startBtn')).toBeEnabled({ timeout: 120_000 });
   await expect(page.locator('#loading')).toBeHidden();      // sky, textures and models are in
   await expect(page.locator('#startCard')).toContainText('not affiliated with SGI');
   // First run: the preset is chosen from the graphics adapter. Headless Chromium draws in software, so Low.
@@ -59,6 +56,7 @@ test('boots, drives a scripted route start, and shows the score sheet', async ({
   await shot(page, '01-menu');
 
   await page.locator('#startBtn').click();
+  await page.evaluate(() => window.__rts!.manual(true));   // only the test moves the sim (see e2e/drive.ts)
   await expect(page.locator('#hud')).toBeVisible();
   await expect(page.locator('#startCard')).toBeHidden();
   expect((await probe(page)).phase).toBe('driving');
@@ -84,9 +82,7 @@ test('boots, drives a scripted route start, and shows the score sheet', async ({
   await shot(page, '02-shoulder-check-left');
   await page.keyboard.up('KeyQ');
   await page.keyboard.up('KeyS');
-  await page.keyboard.down('KeyW');
-  await simWait(page, 3.5);
-  await page.keyboard.up('KeyW');
+  await driveInLane(page, 3.5);
 
   const driving = await probe(page);
   expect(driving.phase).toBe('driving');

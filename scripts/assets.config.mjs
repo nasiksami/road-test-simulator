@@ -105,6 +105,11 @@ export const HOUSE_PACK = {
   scale: 2.35,
   ground: -0.04,
   simplify: 0.0005,   // greatest surface movement when merging needless triangles, as a share of each house's size
+  // Lower detail levels for houses further away (R6): each part (slot) simplified on its own to about `ratio` of its
+  // triangles, its surface allowed to move by `error` of the part's size. The pack's parts are open shells whose
+  // borders the ordinary simplifier keeps, so it barely gets below 75 %; these use meshoptimizer's sloppy simplifier,
+  // which ignores topology (as the parked cars' far level). Built as `<name>~lod1`, `<name>~lod2`.
+  levels: [{ ratio: 0.35, error: 0.015 }, { ratio: 0.12, error: 0.05 }],
   slots: { bricks: 'accent', panneling: 'cladding', shingles: 'roof', material: 'trim', glass: 'glass', iron: 'metal', Plaster17_6K: 'slab' },
   dropMaterials: ['handle', 'black', 'Material'],   // door handles (463 triangles each), the ground plane, the 3D text labels
   houses: {
@@ -413,6 +418,8 @@ export const PARKED_PACK = {
     kiri86: {
       source: 'models/kiri_86/scene.gltf',
       front: '+x',
+      // With the front plate dropped, the dark inner bumper showed through the plate's cut-out: paint it the body colour.
+      repaint: [{ match: /Bumper_Front_Inner/, box: [[2.0, 0.35, -0.53], [2.2, 0.54, -0.17]], cls: 'paint' }],
       rules: [
         // The badge sheet imitates real makers' logos and the plates carry US state names: neither is shipped.
         [/Body_Badges|Numberplates/, 'drop'],
@@ -426,6 +433,9 @@ export const PARKED_PACK = {
     wagon: {
       source: 'models/generic_usaeu_station_wagon/scene.gltf',
       front: '-z',
+      // The grille shares a near-black material with the lower bumper: its bars become grey trim, near-white in source because it sits in the car's own shade (lens is
+      // glossier but its back faces are not drawn, so the inside showed between the bars; metal mirrored the road, black).
+      repaint: [{ match: /\|\.001$/, box: [[-0.47, 0.47, -2.40], [0.47, 0.80, -2.05]], cls: 'trim', colour: '#d0d4da' }],
       // The node names are not readable text, so the parts go by material. Its rims share the body's material:
       // paint inside each wheel disc (measured from the tyres) is made silver.
       wheels: [{ to: 'metal', colour: '#b7b8b5', y: 0.33, z: [-1.40, 1.28], r: 0.26, outside: 0.6 }],
@@ -438,6 +448,104 @@ export const PARKED_PACK = {
         [/\|Material$/, 'lens', '#d9d8d0'],
         [/\|material_0$/, 'drop'],
         [/\|\.00[16]$/, 'trim'],
+      ],
+    },
+  },
+};
+
+/** Traffic cars (R6 stage (b)): scripts/lib/traffic.mjs builds models/traffic.glb with the wheels cut out (two
+    detail levels per side; the body's far level keeps them baked in) and each lamp as its own surface class.
+    rules: [pattern on "node name|material name", class or 'drop', optional fixed colour (sRGB hex)]; first match wins.
+    Classes: paint, glass, trim, metal, lens; lamps head, blinker, brake (tail and brake), brakeInd (tail, brake and
+    the indicator, for red rear signals), reverse; lampGlass (a cover: takes the nearest lamp's class); and
+    'wheel:<class>' for wheel parts. headOuterIndicator: cut front indicators from a head lamp's outer ends (|x| m). */
+export const TRAFFIC_PACK = {
+  output: 'models/traffic.glb',
+  levels: [{ ratio: 0.6, error: 0.002 }, { ratio: 0.16, error: 0.01 }, { ratio: 0.03, error: 0.1, sloppy: true }],
+  wheelLevels: [{ ratio: 0.4, error: 0.01 }, { ratio: 0.15, error: 0.3, sloppy: true }],
+  cars: {
+    kiri86: {
+      source: 'models/kiri_86/scene.gltf',
+      front: '+x',
+      // With the front plate dropped, the dark inner bumper showed through the plate's cut-out: paint it the body colour.
+      repaint: [{ match: /Bumper_Front_Inner/, box: [[2.0, 0.35, -0.53], [2.2, 0.54, -0.17]], cls: 'paint' }],
+      rules: [
+        // The badge sheet imitates real makers' logos and the plates carry US state names: neither is shipped.
+        [/Body_Badges|Numberplates/, 'drop'],
+        [/_Interior_|Steering_Wheel/, 'drop'],
+        [/_Wheel_(FL|FR|RL|RR)_/, 'wheel:trim'],
+        [/Headlights_Glass|Taillights_Glass/, 'lampGlass'],
+        [/(Windshield|Rear_window|Body_Glass|Glass_Driver|Glass_Passenger)/, 'glass', '#1a1f25'],
+        [/_Headlights_UCB/, 'head'],
+        [/_Blinkers_/, 'blinker'],
+        [/_Reverse_/, 'reverse'],
+        [/_Brakelights/, 'brake'],
+        [/Bodymat/, 'paint'],
+        [/UCB_BOTTOM_GT/, 'trim'],
+      ],
+    },
+    kiri94: {
+      source: 'models/kiri_94_-_low_poly_model/scene.gltf',
+      front: '+x',
+      rules: [
+        [/Body_Badges|Numberplates/, 'drop'],
+        [/_INTERIOR_|Steering_Wheel/, 'drop'],
+        [/_WheelStock_/, 'wheel:trim'],
+        [/Headlights_Glass|Taillights_Glass/, 'lampGlass'],
+        [/(_GLASS_|Glass_Rear|Windshield|Glass_Driver|Glass_Passenger)/, 'glass', '#1a1f25'],
+        [/_Headlights_UCB/, 'head'],
+        [/_Blinkers_/, 'blinker'],
+        [/_Reverse_/, 'reverse'],
+        [/_Brakelights_/, 'brake'],
+        [/bodymat/, 'paint'],
+        [/UCB_BOTTOM/, 'trim'],
+      ],
+    },
+    wagon: {
+      source: 'models/generic_usaeu_station_wagon/scene.gltf',
+      front: '-z',
+      // The grille shares a near-black material with the lower bumper: its bars become grey trim, near-white in source because it sits in the car's own shade (lens is
+      // glossier but its back faces are not drawn, so the inside showed between the bars; metal mirrored the road, black).
+      repaint: [{ match: /\|\.001$/, box: [[-0.47, 0.47, -2.40], [0.47, 0.80, -2.05]], cls: 'trim', colour: '#d0d4da' }],
+      headOuterIndicator: 0.6,
+      // The node names are not readable text, so the parts go by material. All four wheels are one node, the only
+      // one named with 14 unreadable characters and ".001"; its rims share the body's material and are made silver.
+      rules: [
+        [/^�{14}\.001_[^|]*\|\.002$/, 'wheel:metal', '#b7b8b5'],
+        [/^�{14}\.001_/, 'wheel:trim'],
+        [/\|\.002$/, 'paint'],
+        // Red rear lenses: tail, brake and (as on many North American cars) the rear indicators.
+        [/\|\.003$/, 'brakeInd', '#8e0f0b'],
+        [/\|\.00[47]$/, 'glass', '#1a1f25'],
+        [/\|material$/, 'trim'],
+        [/\|Material$/, 'head', '#d9d8d0'],
+        [/\|material_0$/, 'drop'],
+        [/\|\.00[16]$/, 'trim'],
+      ],
+    },
+    doutrive78: {
+      source: 'models/doutrive_78_-_low_poly_model/scene.gltf',
+      front: '+x',
+      // With the rear plate dropped, the dark tailgate lining showed through the plate's recess: paint its outer face the
+      // body colour (the box stops short of the lining's inside face, which faces the bed).
+      repaint: [{ match: /Door_trunk_inner/, box: [[-2.23, 0.5, -0.21], [-2.195, 0.78, 0.21]], cls: 'paint' }],
+      // The model has no front indicators, and its round head lamps (0.55 to 0.69 m out) cannot spare an outer end
+      // the way the wagon's can, so it signals at the back only.
+      rules: [
+        // The badge sheet imitates real makers' logos and the plate carries a US state name: neither is shipped.
+        // (Front_Plate is the front panel, in body paint, not a number plate: it stays.)
+        [/Badges|Numberplates/, 'drop'],
+        [/_Interior_|Steering_Wheel/, 'drop'],
+        [/_WheelStock_/, 'wheel:trim'],
+        // Its head lamps are the glass only, with nothing behind: the glass is the lamp.
+        [/Headlights_Glass/, 'head', '#d9d8d0'],
+        [/Taillights_Glass/, 'lampGlass'],
+        [/(Windshield|GLASS_REAR|Glass_Driver|Glass_Passenger)/, 'glass', '#1a1f25'],
+        [/_Blinkers_/, 'blinker'],
+        [/_Reverse_/, 'reverse'],
+        [/_Brakelights_/, 'brake'],
+        [/bodymat/, 'paint'],
+        [/UCB_BOTTOM/, 'trim'],
       ],
     },
   },

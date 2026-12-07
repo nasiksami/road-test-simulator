@@ -1,5 +1,7 @@
+import { crossRoadOf, halfWidthOf } from './curbs';
 import { curbOpenings, streetFurniture, type Road } from './furniture';
-import type { World } from './types';
+import { ownsSide, spanWithin, zRange } from './grid';
+import type { Grid, World } from './types';
 
 /* Cars parked at the curb (R5 stage (d)). Pure and deterministic from `parkingPlan`, so the simulation (which makes
    them solid) and the renderer (which draws them) agree on every car. Cars park facing the way traffic flows on their
@@ -16,6 +18,21 @@ export interface ParkedCar {
   /** Index into `parkingPlan.models` and `parkingPlan.colours`. */
   model: number;
   colour: number;
+  /** Which space of the town it stands in (`townParkingSpaces`); set for the town's cars, not a lone intersection's. */
+  space?: number;
+}
+
+/** A place in the parking lane where a car may stand (R6 stage (c2)): taken by a parked car at the start of the test,
+    or free. A free space is as long as the car the plan would have put there. */
+export interface ParkingSpace {
+  index: number;
+  x: number;
+  z: number;
+  heading: number;
+  length: number;
+  width: number;
+  /** The car parked there at the start, if any. */
+  car: ParkedCar | null;
 }
 
 function rng(seed: number): () => number {
@@ -29,7 +46,7 @@ function rng(seed: number): () => number {
 /** Stretches of curb (along the road) where nobody may park, on one side of one road. */
 export function noParkingStretches(world: World, road: Road, side: 1 | -1, hydrants: Array<{ x: number; z: number }>): Array<[number, number]> {
   const plan = world.parkingPlan, c = plan.clear;
-  const H = world.road.halfWidth;
+  const H = halfWidthOf(world, road);
   const out: Array<[number, number]> = [];
   for (const [a, b] of curbOpenings(world, road, side)) out.push([a - c.driveway, b + c.driveway]);
   for (const h of hydrants) {
@@ -41,11 +58,14 @@ export function noParkingStretches(world: World, road: Road, side: 1 | -1, hydra
   // The intersection: no parking near the crossings and the corner (see `clear`). Traffic keeps right, so on the
   // north-south road the east side flows north (toward -z) and on the east-west road the south side flows east.
   const flow = road === 'ns' ? -side : side;
-  const cornerEnd = H + world.road.cornerRadius;
+  // Along this road the corner ends at the other road's curb plus the radius; its crossing is where the other road's
+  // traffic crosses it.
+  const cornerEnd = halfWidthOf(world, road === 'ns' ? 'ew' : 'ns') + world.road.cornerRadius;
+  const crossingAt = road === 'ns' ? world.crosswalk.nearZ : (world.crosswalkEw?.near ?? world.crosswalk.nearZ);
   const marked = world.crosswalk.marked.includes(road);
   for (const end of [1, -1] as const) {
     const approach = end * flow < 0;
-    const fromCrossing = world.crosswalk.nearZ + (approach && marked ? c.crosswalkBefore : c.crosswalkAfter);
+    const fromCrossing = crossingAt + (approach && marked ? c.crosswalkBefore : c.crosswalkAfter);
     const reach = Math.max(fromCrossing, cornerEnd + c.corner);
     out.push(end > 0 ? [0, reach] : [-reach, 0]);
   }
@@ -60,11 +80,18 @@ export function noParkingStretches(world: World, road: Road, side: 1 | -1, hydra
 }
 
 export function parkedCars(world: World): ParkedCar[] {
+  return parkingLayout(world).cars;
+}
+
+/** The parked cars and the free spaces between them, from one pass of the plan (so the cars are exactly
+    `parkedCars`). A free space is where the plan's dice said "no car this time". */
+export function parkingLayout(world: World): { cars: ParkedCar[]; free: Omit<ParkedCar, 'colour'>[] } {
   const plan = world.parkingPlan;
-  const H = world.road.halfWidth;
+  const free: Omit<ParkedCar, 'colour'>[] = [];
   const { hydrants } = streetFurniture(world);
   const out: ParkedCar[] = [];
-  const roads: Road[] = ['ns', 'ew'];
+  // A cross street with no parking (a collector) gets none; the main street always has a parking lane.
+  const roads: Road[] = crossRoadOf(world).parking ? ['ns', 'ew'] : ['ns'];
   let stream = 0;
   for (const road of roads) {
     for (const side of [1, -1] as const) {
@@ -86,17 +113,56 @@ export function parkedCars(world: World): ParkedCar[] {
             continue;
           }
           const along = (a0 + a1) / 2;
-          const across = H - plan.curbGap - m.width / 2;
-          if (r() < plan.chance) {
-            const [x, z] = road === 'ns' ? [side * across, along] : [along, side * across];
-            out.push({ x, z, heading, length: m.length, width: m.width, model, colour: Math.floor(r() * plan.colours.length) });
-          }
+          const across = halfWidthOf(world, road) - plan.curbGap - m.width / 2;
+          const [x, z] = road === 'ns' ? [side * across, along] : [along, side * across];
+          if (r() < plan.chance) out.push({ x, z, heading, length: m.length, width: m.width, model, colour: Math.floor(r() * plan.colours.length) });
+          else free.push({ x, z, heading, length: m.length, width: m.width, model });
           t += m.length + plan.gap[0] + r() * (plan.gap[1] - plan.gap[0]);
         }
       }
     }
   }
-  return out;
+  return { cars: out, free };
+}
+
+/** Every parked car in the town, in world coordinates. Each intersection parks its own streets as if it stood alone;
+    a car is kept where its intersection owns the curb (the side seam), and wholly inside it, so cars from two
+    neighbourhoods never overlap at a seam. */
+export function townParkedCars(grid: Grid): ParkedCar[] {
+  return townParkingSpaces(grid).flatMap((s) => (s.car ? [s.car] : []));
+}
+
+const spaceCache = new WeakMap<Grid, ParkingSpace[]>();
+
+/** Every parking space in the town, taken or free, in world coordinates, numbered in a fixed order (cars first, as
+    `townParkedCars` lists them, then the free spaces). Kept where the intersection owns the curb, as the cars are. */
+export function townParkingSpaces(grid: Grid): ParkingSpace[] {
+  const cached = spaceCache.get(grid);
+  if (cached) return cached;
+  const keep = (g: Grid['intersections'][number]) => (c: { x: number; z: number; heading: number; length: number }): boolean => {
+    const alongMain = Math.abs(Math.sin(c.heading)) < 0.5;
+    if (!alongMain) return ownsSide(grid, g, c.x, c.z);
+    return spanWithin(zRange(grid, g, c.x >= 0 ? 'east' : 'west'), c.z - c.length / 2, c.z + c.length / 2);
+  };
+  const layouts = grid.intersections.map((g) => {
+    const l = parkingLayout(g.local);
+    return {
+      cars: l.cars.map((car) => ({ ...car, z: car.z + g.z })).filter(keep(g)),
+      free: l.free.map((f) => ({ ...f, z: f.z + g.z })).filter(keep(g)),
+    };
+  });
+  const spaces: ParkingSpace[] = [];
+  for (const l of layouts) {
+    for (const car of l.cars) {
+      const index = spaces.length;
+      spaces.push({ index, x: car.x, z: car.z, heading: car.heading, length: car.length, width: car.width, car: { ...car, space: index } });
+    }
+  }
+  for (const l of layouts) {
+    for (const f of l.free) spaces.push({ index: spaces.length, x: f.x, z: f.z, heading: f.heading, length: f.length, width: f.width, car: null });
+  }
+  spaceCache.set(grid, spaces);
+  return spaces;
 }
 
 /** True if two rectangles (centre, heading as above, length along the heading, width across) overlap. */

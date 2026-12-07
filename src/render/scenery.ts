@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { Lot, World } from '../world/types';
+import type { Grid, Lot, World } from '../world/types';
+import { townLots } from '../world/grid';
 import { box, flat, mergeStatic, put } from './helpers';
 import { streetSurfaces } from './street';
 import { setWorldUvs, surfaceMaterial } from './surfaces';
@@ -56,9 +57,9 @@ function lotFrame(lot: Lot): { alongZ: boolean; inX: number; inZ: number; front:
 }
 
 /** The school's flagpole by the front walk, toward one end of the school's frontage. */
-function buildFlagpole(scene: THREE.Object3D, world: World): void {
+function buildFlagpole(scene: THREE.Object3D, world: Grid): void {
   const G = world.road.grassHeight;
-  for (const lot of world.lots) {
+  for (const { lot } of townLots(world)) {
     if (lot.kind !== 'school') continue;
     const f = lotFrame(lot);
     const frontage = f.a1 - f.a0;
@@ -71,7 +72,7 @@ function buildFlagpole(scene: THREE.Object3D, world: World): void {
 }
 
 /** Build the whole static scene, merged so it costs one draw call per material. */
-export function buildScenery(world: World): THREE.Group {
+export function buildScenery(world: Grid): THREE.Group {
   const parts = new THREE.Group();
   buildGround(parts);
   const street = streetSurfaces(world);

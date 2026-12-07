@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { QualityTuning, RenderTuning } from '../config/tuning';
-import { streetFurniture, type StreetFurniture } from '../world/furniture';
-import type { World } from '../world/types';
+import { townFurniture, type StreetFurniture } from '../world/furniture';
+import type { Grid } from '../world/types';
 
 /* Street furniture (R5 stage (d)): street lights, fire hydrants, community mailboxes, garbage, recycling and organics
    carts, back-yard fences and the power poles along the back lanes, all built here from simple shapes with vertex
@@ -150,8 +150,8 @@ export class Furniture {
   private readonly mesh: THREE.BatchedMesh;
   private readonly spots: Array<{ id: number; x: number; z: number }> = [];
 
-  constructor(world: World) {
-    this.layout = streetFurniture(world);
+  constructor(world: Grid) {
+    this.layout = townFurniture(world);
     const f = this.layout;
     const lp = world.furniturePlan;
     const geoms = {
@@ -200,7 +200,7 @@ export class Furniture {
   }
 
   /** Overhead wires between neighbouring poles of each lane, sagging, from each insulator and the lower cable. */
-  private wires(world: World): THREE.LineSegments {
+  private wires(world: Grid): THREE.LineSegments {
     const pts: number[] = [];
     const h = world.furniturePlan.poles.height;
     const byLane = new Map<number, StreetFurniture['poles']>();

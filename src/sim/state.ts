@@ -2,29 +2,34 @@ import { closeSpeedEpisode } from '../rules/detectors/speed';
 import { isPass, makeRuleBook } from '../rules/scoring';
 import { defaultTuning, type Tuning } from '../config/tuning';
 import type { RulePack } from '../rules/types';
-import type { World } from '../world/types';
-import { parkedCars } from '../world/parking';
+import type { Grid } from '../world/types';
+import { townParkedCars } from '../world/parking';
 import { makeRng } from './rng';
+import { fillTraffic, trafficTarget } from './traffic';
 import { FRONT_OFFSET, newCar } from './vehicle';
 import type { Outcome, SimState } from './types';
 
 export interface SimOptions {
   seed: number;
-  world: World;
+  world: Grid;
   rules: RulePack;
   /** Defaults to the starting values in src/config/tuning.ts. */
   tuning?: Tuning;
+  /** Cars the town keeps. Defaults to the count for the quality preset in `tuning` (Traffic AI section). */
+  trafficCars?: number;
 }
 
+/** The traffic's random stream is the seed's own, mixed so it never runs in step with the main stream. */
+const TRAFFIC_SEED_MIX = 0x9e3779b9;
+
 /** A drive is fully determined by these options plus the input log. */
-export function createSim({ seed, world, rules, tuning = defaultTuning() }: SimOptions): SimState {
+export function createSim({ seed, world, rules, tuning = defaultTuning(), trafficCars }: SimOptions): SimState {
   const rng = makeRng(seed);
-  // Keep the order of these two draws: it is part of what makes a seed replay identically.
-  const spawnE = 1 + rng() * 4;
-  const spawnW = 3 + rng() * 5;
-  return {
+  const parked = townParkedCars(world);
+  const s: SimState = {
     world,
-    parked: parkedCars(world),
+    parked,
+    spacesTaken: new Set(parked.map((p) => p.space!)),
     rules: makeRuleBook(rules),
     tuning,
     seed,
@@ -67,11 +72,20 @@ export function createSim({ seed, world, rules, tuning = defaultTuning() }: SimO
     curbDone: false,
     ai: [],
     aiId: 0,
-    spawnE,
-    spawnW,
+    aiRng: makeRng((seed ^ TRAFFIC_SEED_MIX) >>> 0),
+    aiTarget: trafficCars ?? trafficTarget(tuning.traffic, tuning.quality.preset),
+    aiSpawnT: 0,
+    aiStats: { spawned: 0, arrived: 0, stuck: 0, parkedIn: 0, pulledOut: 0 },
+    aiPullOutT: 20,
+    aiBunch: null,
+    aiPlayerStop: null,
+    aiPlayerBox: null,
+    aiPlayerEntry: null,
     ped: null,
     pedPlanned: false,
   };
+  fillTraffic(s);
+  return s;
 }
 
 export function startSim(s: SimState): void {

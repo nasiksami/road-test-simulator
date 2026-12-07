@@ -22,10 +22,11 @@ import { basename, dirname, join } from 'node:path';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptEncoder } from 'meshoptimizer';
-import { BUDGET_MB, HDRIS, HOUSE_LAYERS, HOUSE_PACK, HOUSE_TEXTURE_SIZES, MODELS, PARKED_PACK, PRESET_LOADS, SIGN_PACK, TEXTURES, TEXTURE_SIZES, TREE_PACK, TREE_TEXTURE_SIZES } from './assets.config.mjs';
+import { BUDGET_MB, HDRIS, HOUSE_LAYERS, HOUSE_PACK, HOUSE_TEXTURE_SIZES, MODELS, PARKED_PACK, PRESET_LOADS, SIGN_PACK, TEXTURES, TEXTURE_SIZES, TRAFFIC_PACK, TREE_PACK, TREE_TEXTURE_SIZES } from './assets.config.mjs';
 import { buildHouses } from './lib/houses.mjs';
 import { buildModels } from './lib/models.mjs';
 import { buildParked } from './lib/parked.mjs';
+import { buildTraffic } from './lib/traffic.mjs';
 import { buildSigns } from './lib/signs.mjs';
 import { buildTextureSet, findKtx } from './lib/textures.mjs';
 import { buildTrees } from './lib/trees.mjs';
@@ -244,6 +245,10 @@ manifest.treeTextures = trees.textures;
 manifest.signs = await buildSigns({ out: OUT, ktx, pack: SIGN_PACK, force: args.has('--force') });
 manifest.models.push(await buildParked({
   src: SRC, out: OUT, pack: PARKED_PACK, force: args.has('--force'), previous: previous.models?.find((m) => m.name === 'parked'),
+  io: new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder }),
+}));
+manifest.models.push(await buildTraffic({
+  src: SRC, out: OUT, pack: TRAFFIC_PACK, force: args.has('--force'), previous: previous.models?.find((m) => m.name === 'traffic'),
   io: new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder }),
 }));
 writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);

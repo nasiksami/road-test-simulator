@@ -17,20 +17,45 @@ import sharp from 'sharp';
 /** Surface classes stored in `_MAT`. Must match MAT in src/render/parked.ts. */
 export const MAT_IDS = { paint: 0, glass: 1, trim: 2, metal: 3, lens: 4 };
 
-const newerThanAll = (target, sources) => existsSync(target) && sources.every((s) => existsSync(s) && statSync(target).mtimeMs >= statSync(s).mtimeMs);
+export const newerThanAll = (target, sources) => existsSync(target) && sources.every((s) => existsSync(s) && statSync(target).mtimeMs >= statSync(s).mtimeMs);
 
 /** Column-major 4x4 times a point or (w = 0) a direction. */
-const apply = (m, p, w) => [
+export const apply = (m, p, w) => [
   m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12] * w,
   m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13] * w,
   m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14] * w,
 ];
-const det3 = (m) => m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5]);
-const toLinear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-const hexLinear = (hex) => [1, 3, 5].map((i) => toLinear(parseInt(hex.slice(i, i + 2), 16) / 255));
+export const det3 = (m) => m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5]);
+export const toLinear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+/** Is a triangle wound against its own normals? Some source parts (the wagon's lamp lenses and rear bumper) are, so
+    the GPU takes their outside for the inside. Each such triangle is turned round so the cars can be drawn two-sided
+    with a dark inside (src/render/parked.ts). `p` and `n`: the three corners' positions and normals. */
+export function windsAgainst(p, n) {
+  const u = [0, 1, 2].map((a) => p[1][a] - p[0][a]), v = [0, 1, 2].map((a) => p[2][a] - p[0][a]);
+  const face = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+  const dot = [0, 1, 2].reduce((s, a) => s + face[a] * (n[0][a] + n[1][a] + n[2][a]), 0);
+  return dot < 0;
+}
+
+/** A car's `repaint` entry that catches a triangle: `match` on "node|material", and the triangle's centre inside `box`
+    ([[x, y, z] low, [x, y, z] high], the source file's own frame and units, before turning). Gives the triangle a new
+    class and colour (sRGB hex; paint needs none). Used where a part's colour is wrong in one place only: the bumper
+    behind a dropped number plate, a grille that shares a near-black material. `used` collects the entries that caught
+    something, so an entry that catches nothing is reported. */
+export function repaintRule(spec, label, centre, used) {
+  const r = (spec.repaint ?? []).find((e) => e.match.test(label) && centre.every((x, a) => x >= e.box[0][a] && x <= e.box[1][a]));
+  if (r) used.add(r);
+  return r;
+}
+export function checkRepaints(spec, used, what) {
+  for (const r of spec.repaint ?? []) if (!used.has(r)) throw new Error(`${what}: repaint ${r.match} catches nothing in its box`);
+}
+export const repaintColour = (r) => (r.colour ? hexLinear(r.colour) : [1, 1, 1]);
+
+export const hexLinear = (hex) =>[1, 3, 5].map((i) => toLinear(parseInt(hex.slice(i, i + 2), 16) / 255));
 
 /** Turn a direction the source's front faces into -z: [x, z] -> [x', z'] about the vertical. */
-const FACE = {
+export const FACE = {
   '-z': ([x, z]) => [x, z],
   '+z': ([x, z]) => [-x, -z],
   '+x': ([x, z]) => [z, -x],
@@ -38,7 +63,7 @@ const FACE = {
 };
 
 /** Decode a texture once, for sampling at vertices (sRGB to linear). */
-async function sampler(doc, texture, cache) {
+export async function sampler(doc, texture, cache) {
   if (!texture) return null;
   const key = texture.getURI() || texture.getName();
   if (cache.has(key)) return cache.get(key);
@@ -61,6 +86,7 @@ async function gatherCar(doc, spec) {
   const textures = new Map();
   const unmatched = new Set();
   const used = new Map();   // rule -> the materials it caught
+  const repainted = new Set();
   for (const node of doc.getRoot().listNodes()) {
     const mesh = node.getMesh();
     if (!mesh) continue;
@@ -81,8 +107,10 @@ async function gatherCar(doc, spec) {
       const sample = colour || cls === 'paint' ? null : await sampler(doc, material?.getBaseColorTexture(), textures);
       const fixed = colour ? hexLinear(colour) : null;
       const base = g.positions.length / 3;
+      const source = [];   // each vertex in the source's own frame, for `repaint` boxes
       for (let i = 0; i < pos.getCount(); i++) {
         const p = apply(m, pos.getElement(i, []), 1);
+        source.push(p);
         const n = apply(m, nrm.getElement(i, []), 0);
         const len = Math.hypot(...n) || 1;
         const [px, pz] = face([p[0], p[2]]), [nx, nz] = face([n[0] / len, n[2] / len]);
@@ -96,11 +124,26 @@ async function gatherCar(doc, spec) {
       const count = idx ? idx.getCount() : pos.getCount();
       for (let i = 0; i < count; i += 3) {
         const t = [0, 1, 2].map((k) => base + (idx ? idx.getScalar(i + k) : i + k));
-        g.indices.push(...(flip ? [t[0], t[2], t[1]] : t));
+        const w = flip ? [t[0], t[2], t[1]] : t;
+        const at = (j, a) => [a[w[j] * 3], a[w[j] * 3 + 1], a[w[j] * 3 + 2]];
+        const tri = windsAgainst([0, 1, 2].map((j) => at(j, g.positions)), [0, 1, 2].map((j) => at(j, g.normals))) ? [w[0], w[2], w[1]] : w;
+        const centre = [0, 1, 2].map((a) => tri.reduce((s, v) => s + source[v - base][a], 0) / 3);
+        const r = repaintRule(spec, label, centre, repainted);
+        if (!r) { g.indices.push(...tri); continue; }
+        // Moved into its new class's group with fresh vertices in the new colour.
+        const to = groups.get(r.cls) ?? { positions: [], normals: [], colours: [], indices: [] };
+        groups.set(r.cls, to);
+        for (const v of tri) {
+          to.indices.push(to.positions.length / 3);
+          to.positions.push(g.positions[v * 3], g.positions[v * 3 + 1], g.positions[v * 3 + 2]);
+          to.normals.push(g.normals[v * 3], g.normals[v * 3 + 1], g.normals[v * 3 + 2]);
+          to.colours.push(...repaintColour(r));
+        }
       }
     }
   }
   if (unmatched.size) throw new Error(`parked car ${spec.source}: no rule for ${[...unmatched].join(', ')}`);
+  checkRepaints(spec, repainted, `parked car ${spec.source}`);
   // A pattern that catches nothing, or one that catches every material of a many-material car, is a mistake.
   const materials = new Set([...used.values()].flatMap((m) => [...m]));
   for (const rule of spec.rules) {

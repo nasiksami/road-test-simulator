@@ -33,19 +33,27 @@ Planning lives in `docs/`. Read `docs/SPEC.md` and `docs/STATUS.md` before start
 - Sound: you cannot judge this either. State what plays when, and tell the user what to listen for.
 - Performance: measure, do not estimate. Headless Chromium frame rates mean nothing; the user reads the real numbers from the F1 panel on the reference machine.
 
+## Browsers (user, 2026-12-04)
+- Never launch the user's installed Chrome or Brave with the user's own profile (logins, cookies, history). Only fresh temporary profiles (Playwright's default `launch()`, never `launchPersistentContext` or `--user-data-dir` pointing at a real profile), deleted afterwards.
+- Ask before launching visible (headed) browser windows: say how many runs and roughly how long. Headless runs (`npm run e2e`, screenshots) need no ask.
+- Frame-rate numbers on the user's hardware come from the user: they run the F1 benchmark and paste it, unless they ask Claude to measure.
+
 ## Screenshots
 - Five fixed camera bookmarks, defined in one place in code and used by `npm run e2e`.
 - Before starting a visual change, save the current state as `docs/shots/<milestone>/<bookmark>-before.png`. When done, save `<bookmark>-after.png` from the same bookmark, seed and preset.
 - `docs/shots/` is committed. `artifacts/` is scratch output and stays git-ignored.
 
 ## Performance budget
-Reference machine: Windows laptop, 16 GB RAM, NVIDIA RTX 3050 Ti (4 GB). It must also run on integrated graphics at the low preset.
+Reference machine: Windows laptop, 16 GB RAM, NVIDIA RTX 3050 Ti (4 GB) and a built-in AMD Radeon (Ryzen APU). Low must hold 60 fps on the AMD chip, Medium 60 fps on the RTX.
 
 | Preset | Target hardware | Target | Features |
 | --- | --- | --- | --- |
-| High | RTX 3050 Ti, 1080p | 60 fps | cascaded shadows, ambient occlusion, bloom, 3 mirrors, 2K textures, full traffic |
-| Medium | older dedicated GPU | 60 fps | 2 shadow cascades, 1K textures, mirrors at half rate |
-| Low | integrated graphics | 30 fps+ | single shadow map or blob shadows, no post-processing, rear-view mirror only, 512 px textures |
+| Low (main target) | the laptop's built-in AMD Radeon (Ryzen APU) | 60 fps | single shadow map or blob shadows, no post-processing, rear-view mirror only, 512 px textures |
+| Medium (main target) | RTX 3050 Ti, 1080p | 60 fps | 2 shadow cascades, 1K textures, mirrors at half rate |
+| High (optional, not a target) | stronger dedicated GPU | best effort | cascaded shadows, ambient occlusion, bloom, 3 mirrors, 2K textures, full traffic |
+
+Decision (user, 2026-12-04): Low and Medium are the main targets; High stays as an option but is not a target.
+The game picks its first preset from the GPU its own WebGL context reports: integrated starts on Low, discrete on Medium.
 
 - First load under 60 MB on High, under 25 MB on Low.
 - Draw calls under 300 on High: instance repeated objects and merge static geometry.

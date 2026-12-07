@@ -65,6 +65,7 @@
     <label class="option" for="pauseQuality">
       <span>Graphics</span>
       <select id="pauseQuality"></select>
+      <small class="gpu-line" id="pauseGpuLine"></small>
     </label>
     <div class="cta">
       <button type="button" class="go" id="resumeBtn">Resume</button>
@@ -108,14 +109,23 @@
         <option value="1">Mouse steer: click the view, then move the mouse to steer</option>
       </select>
     </label>
+    <label class="option" for="difficulty">
+      <span>Traffic</span>
+      <select id="difficulty">
+        <option value="0">Easy: lighter traffic, every other driver by the book</option>
+        <option value="1">Normal: busier, queues at stop signs, a few drivers with small habits</option>
+        <option value="2">Busy: the most traffic, more small habits (late signals, rolling stops)</option>
+      </select>
+    </label>
     <label class="option" for="quality">
       <span>Graphics</span>
       <select id="quality">
-        <option value="0">Low: integrated graphics</option>
-        <option value="1">Medium: older graphics card</option>
-        <option value="2">High: recent graphics card</option>
+        <option value="0">Low: built-in (integrated) graphics, 60 fps</option>
+        <option value="1">Medium: graphics card (RTX 3050 Ti class), 60 fps</option>
+        <option value="2">High: optional, for stronger cards</option>
         <option value="3" disabled>Custom (set in the F1 panel)</option>
       </select>
+      <small class="gpu-line" id="gpuLine"></small>
     </label>
     <div class="cta">
       <button type="button" class="go" id="startBtn">Start the test</button>
@@ -143,13 +153,18 @@
           by LOLIPOP, all licensed under <a href="https://creativecommons.org/licenses/by/4.0/" rel="license noopener" target="_blank">CC BY 4.0</a>.
           Changed: some variants and detail levels dropped, lower-detail levels and far billboards made for the elm and
           spruce, leaf brightness evened out, recentred and rescaled, textures repacked.</p>
-        <p>Parked cars: based on "Kiri '86 - Low poly model" by Daniel Zhabotinsky
+        <p>Parked and moving cars: based on "Kiri '86 - Low poly model",
           (<a href="https://sketchfab.com/3d-models/kiri-86-low-poly-model-5c17c582ef9549798f694b660feea42a" rel="noopener" target="_blank">source</a>)
-          and "Generic USA/EU Station wagon" by Anserkon
+          and "Kiri '94 - Low Poly model"
+          (<a href="https://sketchfab.com/3d-models/kiri-94-low-poly-model-b92072c8cd9d4ee6b3c0be45de48223c" rel="noopener" target="_blank">source</a>)
+          and "Doutrive '78 - Low poly model"
+          (<a href="https://sketchfab.com/3d-models/doutrive-78-low-poly-model-30700a84311c4bea9ef722f0773ce92a" rel="noopener" target="_blank">source</a>)
+          by Daniel Zhabotinsky, and "Generic USA/EU Station wagon" by Anserkon
           (<a href="https://sketchfab.com/3d-models/generic-usaeu-station-wagon-c14f271c9d414b8e8d25e7cec3bb44f5" rel="noopener" target="_blank">source</a>),
-          both licensed under <a href="https://creativecommons.org/licenses/by/4.0/" rel="license noopener" target="_blank">CC BY 4.0</a>.
+          all licensed under <a href="https://creativecommons.org/licenses/by/4.0/" rel="license noopener" target="_blank">CC BY 4.0</a>.
           Changed: badges, number plates, interiors and textures removed, flattened with baked colours, lower-detail
-          levels made, glass and trim recoloured, the wagon's rims made silver.</p>
+          levels made, glass and trim recoloured, the wagon's rims made silver and its grille grey, the Kiri '86's plate recess painted; for traffic, wheels cut out to turn and
+          lamps split so they can light.</p>
         <p>Sky, asphalt, concrete, grass, siding, stucco, brick and roofing: Poly Haven and ambientCG, CC0. Full list in ASSETS.md.</p>
       </details>
     </div>

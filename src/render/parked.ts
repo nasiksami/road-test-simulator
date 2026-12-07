@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { QualityTuning, RenderTuning } from '../config/tuning';
-import { parkedCars, type ParkedCar } from '../world/parking';
-import type { World } from '../world/types';
+import { townParkedCars, type ParkedCar } from '../world/parking';
+import type { Grid } from '../world/types';
 import type { Assets } from './assets';
 
 /* Parked cars (R5 stage (d)): the Kiri '86 and the station wagon from models/parked.glb, each at three detail
@@ -44,6 +44,29 @@ const FRAGMENT_METALNESS = /* glsl */ `
 }
 `;
 
+/** The source cars have open gaps (round the grille, the lower corners of the bumpers, above a wheel arch) and no
+    inside. Drawn one-sided you see straight through them, to the far wheel or the house behind. Drawn two-sided with
+    the inside dark and dull, a gap reads as the inside of a car.
+    Glass and lamp lenses are the exception: some lamp covers face inward, so drawn from behind they would black out
+    the lamp under them. Seen from behind they are not drawn at all, as before.
+    `matVarying`: the varying that carries the surface class. In both cars' tables glass is 1 and every class from 4
+    up is a lens or a lamp. */
+export function patchCarInside(fragmentShader: string, matVarying: string): string {
+  return fragmentShader
+    .replace('#include <color_fragment>', /* glsl */ `
+#include <color_fragment>
+if ( !gl_FrontFacing ) {
+  int insideMat = int( ${matVarying} + 0.5 );
+  if ( insideMat == 1 || insideMat >= 4 ) discard;
+  diffuseColor.rgb *= 0.06;
+}
+`)
+    .replace('#include <lights_physical_fragment>', /* glsl */ `
+if ( !gl_FrontFacing ) { metalnessFactor = 0.0; roughnessFactor = 1.0; }
+#include <lights_physical_fragment>
+`);
+}
+
 interface Level { geometry: number }
 
 export class Parked {
@@ -54,17 +77,20 @@ export class Parked {
   private mesh: THREE.BatchedMesh | null = null;
   /** Geometry ids per model, by detail level. */
   private levels: Level[][] = [];
-  private instances: Array<{ id: number; car: ParkedCar; level: number }> = [];
+  private instances: Array<{ id: number; car: ParkedCar; level: number; shown: boolean }> = [];
+  /** The sim's parked list last seen, and the spaces in it (a car that pulls out leaves the list: R6 stage (c2)). */
+  private seenList: readonly ParkedCar[] | null = null;
+  private seenLength = -1;
 
-  constructor(private readonly world: World) {
-    this.cars = parkedCars(world);
-    this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0 });
+  constructor(private readonly world: Grid) {
+    this.cars = townParkedCars(world);
+    this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0, side: THREE.DoubleSide });
     this.material.userData.patch = (shader: { uniforms: Record<string, unknown>; vertexShader: string; fragmentShader: string }): void => {
       Object.assign(shader.uniforms, this.uniforms);
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>\n${VERTEX_DECLARE}`)
         .replace('#include <color_vertex>', `#include <color_vertex>\n${VERTEX_COLOUR}`);
-      shader.fragmentShader = shader.fragmentShader
+      shader.fragmentShader = patchCarInside(shader.fragmentShader, 'vParkedMat')
         .replace('#include <common>', `#include <common>\n${FRAGMENT_DECLARE}`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${FRAGMENT_ROUGHNESS}`)
         .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${FRAGMENT_METALNESS}`);
@@ -99,7 +125,7 @@ export class Parked {
       // Heading 0 = north (-z), clockwise; the models face -z.
       mesh.setMatrixAt(id, m.compose(v.set(car.x, 0, car.z), q.setFromAxisAngle(up, -car.heading), one));
       mesh.setColorAt(id, colour.set(this.world.parkingPlan.colours[car.colour] ?? '#888888'));
-      this.instances.push({ id, car, level: 0 });
+      this.instances.push({ id, car, level: 0, shown: true });
     }
     mesh.computeBoundingBox();
     mesh.computeBoundingSphere();
@@ -109,11 +135,21 @@ export class Parked {
     onProgress(1);
   }
 
-  /** Pick each car's detail level by its distance from the camera. */
-  update(t: RenderTuning, q: QualityTuning, camera: THREE.Camera): void {
+  /** Pick each car's detail level by its distance from the camera, and hide the cars no longer in the sim's parked list
+      (`parked`: they pulled out and are traffic now). */
+  update(t: RenderTuning, q: QualityTuning, camera: THREE.Camera, parked?: readonly ParkedCar[]): void {
     this.uniforms.parkedLook.value.set(t.parkedPaintRoughness, t.parkedGlassReflection);
     const mesh = this.mesh;
     if (!mesh) return;
+    if (parked && (parked !== this.seenList || parked.length !== this.seenLength)) {
+      this.seenList = parked;
+      this.seenLength = parked.length;
+      const present = new Set(parked.map((p) => p.space));
+      for (const inst of this.instances) {
+        const shown = inst.car.space === undefined || present.has(inst.car.space);
+        if (shown !== inst.shown) { mesh.setVisibleAt(inst.id, shown); inst.shown = shown; }
+      }
+    }
     const cx = camera.position.x, cz = camera.position.z;
     for (const inst of this.instances) {
       const d = Math.hypot(inst.car.x - cx, inst.car.z - cz);
@@ -130,10 +166,10 @@ export class Parked {
 
 /** A loaded mesh's geometry in plain float attributes with its node transform applied (the file stores them packed).
     Keeps position, normal, color and _mat. */
-function unpack(source: THREE.BufferGeometry, matrix: THREE.Matrix4): THREE.BufferGeometry {
+export function unpack(source: THREE.BufferGeometry, matrix: THREE.Matrix4): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   const pos = source.getAttribute('position'), nrm = source.getAttribute('normal'), col = source.getAttribute('color'), mat = source.getAttribute('_mat');
-  if (!pos || !nrm || !col || !mat) throw new Error('parked.glb: a mesh is missing position, normal, colour or _mat');
+  if (!pos || !nrm || !col || !mat) throw new Error('car model: a mesh is missing position, normal, colour or _mat (run "npm run assets")');
   const p = new Float32Array(pos.count * 3), n = new Float32Array(pos.count * 3), c = new Float32Array(pos.count * 3), s = new Float32Array(pos.count);
   const vec = new THREE.Vector3(), normalMatrix = new THREE.Matrix3().getNormalMatrix(matrix);
   for (let i = 0; i < pos.count; i++) {

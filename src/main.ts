@@ -1,5 +1,5 @@
 import './ui/styles.css';
-import { CUSTOM, HIGH, applyPreset, matchingPreset, parsePreset, type PresetIndex } from './config/quality';
+import { CUSTOM, HIGH, applyPreset, gpuClass, gpuLabel, matchingPreset, parsePreset, type PresetIndex } from './config/quality';
 import { BOOKMARK_SEED, findBookmark, type Bookmark } from './render/bookmarks';
 import type { Tuning } from './config/tuning';
 import { CAMERA_MODES, CAMERA_NAMES, type CameraMode } from './render/rig';
@@ -14,6 +14,7 @@ import { InputReader, type Action } from './ui/input';
 import { QualityControl } from './ui/qualityControl';
 import { benchReport } from './ui/benchReport';
 import { hideScoreSheet, showScoreSheet } from './ui/scoreSheet';
+import { aiObb, obbOverlap } from './sim/traffic';
 import { phase0World } from './world';
 
 /* Wires the pure simulation to the renderer, input and UI.
@@ -22,7 +23,7 @@ import { phase0World } from './world';
 declare global {
   interface Window {
     /** Read-only handle for the Playwright scripted drive. Not an API. */
-    __rts?: { readonly sim: SimState; readonly draw: { calls: number; triangles: number; shadowTriangles: number; mirrors: Record<string, number> }; readonly quality: Readonly<Record<string, number>>; readonly relayClicks: number; readonly tuning: Readonly<Tuning>; showCar(visible: boolean): void; mouseLook(dx: number, dy: number): void; recentre(): void };
+    __rts?: { readonly sim: SimState; readonly draw: { calls: number; triangles: number; shadowTriangles: number; mirrors: Record<string, number> }; readonly quality: Readonly<Record<string, number>>; readonly relayClicks: number; readonly tuning: Readonly<Tuning>; showCar(visible: boolean): void; mouseLook(dx: number, dy: number): void; recentre(): void; advance(seconds: number): number; manual(on: boolean): void };
   }
 }
 
@@ -55,6 +56,8 @@ interface ShotExtras {
   headDeg: number;
   player?: { x: number; z: number; h: number };
   props: { x: number; z: number; h: number }[];
+  /** Ticks of full throttle in Drive, straight on, after the car is placed (a pull-out caught mid-way). */
+  go: number;
 }
 function shotExtrasFromUrl(): ShotExtras {
   const params = new URLSearchParams(window.location.search);
@@ -68,6 +71,7 @@ function shotExtrasFromUrl(): ShotExtras {
     headDeg: Number(params.get('head')) || 0,
     player: place(params.get('player')),
     props: (params.get('prop') ?? '').split(';').map(place).filter((p) => p !== undefined),
+    go: Math.max(0, Math.floor(Number(params.get('go')) || 0)),
   };
 }
 
@@ -77,12 +81,15 @@ function bookmarkFromUrl(): Bookmark | undefined {
   const id = Number(params.get('shot'));
   const bookmark = Number.isInteger(id) ? findBookmark(id) : undefined;
   // For looking closely at something: ?shot=5&cam=x,y,z,lookX,lookY,lookZ,fov moves that bookmark's camera.
+  // &pre=N runs N ticks before the car is placed instead of the bookmark's own (traffic at another moment).
+  const pre = Number(params.get('pre'));
+  const timed = bookmark && Number.isInteger(pre) && pre > 0 ? { ...bookmark, preRollTicks: pre } : bookmark;
   const cam = params.get('cam')?.split(',').map(Number);
-  if (bookmark && cam?.length === 7 && cam.every(Number.isFinite)) {
+  if (timed && cam?.length === 7 && cam.every(Number.isFinite)) {
     const [x, y, z, lx, ly, lz, fov] = cam as [number, number, number, number, number, number, number];
-    return { ...bookmark, camera: { position: [x, y, z], lookAt: [lx, ly, lz], fov } };
+    return { ...timed, camera: { position: [x, y, z], lookAt: [lx, ly, lz], fov } };
   }
-  return bookmark;
+  return timed;
 }
 
 function showLoadError(message: string): void {
@@ -95,6 +102,9 @@ function showLoadError(message: string): void {
 async function boot(): Promise<void> {
   // One tuning object for the whole session: the sim reads it every tick, the debug panel edits it.
   const tuning = loadTuning();
+  // &lanes=1 shows the lane graph overlay (screenshots of the debug view).
+  if (new URLSearchParams(window.location.search).get('lanes') === '1') tuning.render.laneGraph = 1;
+  if (new URLSearchParams(window.location.search).get('ai') === '1') tuning.render.aiPaths = 1;
   let view: View;
   try {
     view = new View(canvas, world, tuning);
@@ -116,10 +126,17 @@ async function boot(): Promise<void> {
   const pauseQuality = byId<HTMLSelectElement>('pauseQuality');
   pauseQuality.replaceChildren(...[...qualitySelect.options].map((o) => o.cloneNode(true)));
   let qualitySeen = '';
+  // Which adapter the game's own WebGL context draws on, its class, and the preset in use, on both cards.
+  const gpu = view.gpuName(), gpuKind = gpuClass(gpu);
+  const presetNames = ['Low', 'Medium', 'High', 'Custom'];
   const showQuality = (): void => {
     qualitySeen = JSON.stringify(tuning.quality);
     qualitySelect.value = String(tuning.quality.preset);
     pauseQuality.value = qualitySelect.value;
+    const line = `Drawing on: ${gpu} (${gpuKind}). Preset: ${presetNames[tuning.quality.preset] ?? '?'}.` +
+      (gpuKind === 'integrated' ? ' If this computer also has a graphics card, set the browser to "High performance" in Windows Settings, System, Display, Graphics, then restart the browser.' : '');
+    byId('gpuLine').textContent = line;
+    byId('pauseGpuLine').textContent = line;
     ui.debug?.refresh();
     ui.debug?.save();
   };
@@ -138,7 +155,7 @@ async function boot(): Promise<void> {
     },
     onResults: (results) => {
       const r = view.resolution();
-      ui.debug?.setResults(benchReport(results, { gpu: view.gpuName(), buffer: r.buffer, css: r.css, pixelRatio: r.pixelRatio, when: new Date().toISOString().slice(0, 16).replace('T', ' ') }));
+      ui.debug?.setResults(benchReport(results, { gpu: gpuLabel(view.gpuName()), buffer: r.buffer, css: r.css, pixelRatio: r.pixelRatio, when: new Date().toISOString().slice(0, 16).replace('T', ' ') }));
     },
   });
   /** A quality value was changed by hand, in the menu or the panel. */
@@ -208,10 +225,13 @@ async function boot(): Promise<void> {
 
   // The mouse mode can be changed from the menu or from the debug panel; keep the two in step.
   const mouseMode = byId<HTMLSelectElement>('mouseMode');
+  // Traffic difficulty, likewise (it takes effect when the next test starts).
+  const difficulty = byId<HTMLSelectElement>('difficulty');
   const syncMouseMode = (): void => {
     mouseMode.value = String(tuning.input.mouseMode);
+    difficulty.value = String(tuning.traffic.difficulty);
   };
-  const panel = new DebugPanel(stage, tuning, () => { syncMouseMode(); qualityEdited(); }, view.gpuName());
+  const panel = new DebugPanel(stage, tuning, () => { syncMouseMode(); qualityEdited(); }, gpuLabel(view.gpuName()));
   panel.onBenchmark = () => qualityControl.startBenchmark();
   ui.debug = panel;
   showQuality();
@@ -221,6 +241,11 @@ async function boot(): Promise<void> {
   });
   mouseMode.addEventListener('change', () => {
     tuning.input.mouseMode = Number(mouseMode.value);
+    panel.refresh();
+    panel.save();
+  });
+  difficulty.addEventListener('change', () => {
+    tuning.traffic.difficulty = Number(difficulty.value);
     panel.refresh();
     panel.save();
   });
@@ -306,7 +331,26 @@ async function boot(): Promise<void> {
 
   // Development only: lets a debugging script reach the renderer and scene from the browser console.
   if (import.meta.env.DEV) (window as unknown as { __view: unknown }).__view = view;
-  window.__rts = { get sim() { return sim; }, get draw() { return view.stats(); }, quality: tuning.quality, get relayClicks() { return relay.clicks; }, showCar: (visible) => view.showPlayer(visible), tuning, mouseLook: (dx, dy) => input.mouseLook(dx, dy), recentre: () => input.recentre() };
+  window.__rts = { get sim() { return sim; }, get draw() { return view.stats(); }, quality: tuning.quality, get relayClicks() { return relay.clicks; }, showCar: (visible) => view.showPlayer(visible), tuning, mouseLook: (dx, dy) => input.mouseLook(dx, dy), recentre: () => input.recentre(), advance, manual: (on) => { manualStep = on; } };
+
+  /** Test hook: run the sim forward now, in the same fixed steps as the frame loop and with the live input (held keys,
+      head), without waiting for frames. Software rendering in headless Chromium draws a frame every few seconds, and
+      the loop caps each frame at 0.1 s of sim time, so waiting on frames there runs at a twentieth of real time.
+      Refused while paused or outside a drive, so it cannot hide a pause bug. Returns the sim time reached. */
+  /** Test hook: while on, the frame loop draws but does not step the sim; only advance() moves it, so a scripted drive
+      gets exactly the sim time it asks for between its key presses. */
+  let manualStep = false;
+  function advance(seconds: number): number {
+    if (paused || sim.phase !== 'driving') throw new Error(`advance: not driving (${paused ? 'paused' : sim.phase})`);
+    const ticks = Math.round(seconds / FIXED_DT);
+    for (let i = 0; i < ticks && sim.phase === 'driving'; i++) {
+      input.updateHead(FIXED_DT);
+      step(sim, input.read(Math.abs(sim.car.v) * MS_TO_KMH, FIXED_DT), FIXED_DT);
+      relay.update(sim);
+    }
+    if (sim.phase !== 'driving') finish();
+    return sim.t;
+  }
 
   const bookmark = bookmarkFromUrl();
   if (bookmark) {
@@ -324,8 +368,16 @@ async function boot(): Promise<void> {
     for (let i = 0; i < b.preRollTicks; i++) step(sim, hold, FIXED_DT);
     const at = extras.player ?? b.car;
     Object.assign(sim.car, { x: at.x, z: at.z, h: at.h, v: 0, vy: 0, r: 0 });
+    // The car is put down by hand: take away any traffic car standing where it lands (screenshots only).
+    const clear = { x: at.x, z: at.z, h: at.h, hl: world.vehicle.length / 2 + 1, hw: world.vehicle.width / 2 + 0.5 };
+    sim.ai = sim.ai.filter((o) => !obbOverlap(aiObb(o), clear));
     for (const prop of extras.props) view.addProp(prop.x, prop.z, prop.h);
     for (let i = 0; i < b.settleTicks; i++) step(sim, hold, FIXED_DT);
+    if (extras.go > 0) {
+      step(sim, hold, FIXED_DT);
+      toggleGear(sim);
+      for (let i = 0; i < extras.go; i++) step(sim, { ...NO_INPUT, throttle: 1 }, FIXED_DT);
+    }
 
     const options: ViewOptions = extras.view ? { camera: extras.view }
       : typeof b.camera === 'string' ? { camera: b.camera }
@@ -351,7 +403,7 @@ async function boot(): Promise<void> {
     last = now;
     if (paused) {
       input.pollPad();
-    } else if (sim.phase === 'driving') {
+    } else if (sim.phase === 'driving' && !manualStep) {
       input.updateHead(dt);
       acc += dt;
       let n = 0;

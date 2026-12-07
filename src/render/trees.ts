@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import type { QualityTuning, RenderTuning } from '../config/tuning';
-import type { World } from '../world/types';
+import type { Grid } from '../world/types';
 import type { Assets, TreeTextures } from './assets';
-import type { HouseModelInfo, Layout } from './houseLayout';
-import { layoutTrees, treeSize, type TreePlacement, type TreeSpecies } from './treeLayout';
+import type { HouseModelInfo, TownLayout } from './houseLayout';
+import { townTrees, treeSize, type TreePlacement, type TreeSpecies } from './treeLayout';
 import { detailLevel, fadeCodes, shadowCascades } from './treeLod';
 
 /* Trees and shrubs (R5 stage (c)): every tree in the street is one bark BatchedMesh and one leaf BatchedMesh, so all
@@ -25,6 +25,8 @@ import { detailLevel, fadeCodes, shadowCascades } from './treeLod';
    - Wind: trunks bend more the higher up, leaves flutter; the shadows move with them. Off on the Low preset. */
 
 const VERTEX_DECLARE = /* glsl */ `
+// The leaves' depth pre-pass and lit pass must put every vertex at exactly the same depth (the lit pass tests EQUAL).
+invariant gl_Position;
 attribute float _layer;
 varying float vTreeFade;
 uniform float treeTime;
@@ -73,6 +75,8 @@ void treeFadeClip() {
 }
 `;
 const FADE_CLIP = '#include <clipping_planes_fragment>\ntreeFadeClip();';
+/** With the depth pre-pass on, the pre-pass has already cut the fade and the leaf outline: the lit pass discards nothing. */
+const LEAF_FADE_CLIP = '#include <clipping_planes_fragment>\n#ifndef TREE_DEPTH_DONE\ntreeFadeClip();\n#endif';
 const FRAGMENT_DECLARE = /* glsl */ `
 uniform highp sampler2DArray treeBark;
 uniform highp sampler2DArray treeCards;
@@ -179,6 +183,9 @@ export class Trees {
   };
   private readonly barkMaterial: THREE.MeshStandardMaterial;
   private readonly leafMaterial: THREE.MeshStandardMaterial;
+  /** Depth only, drawn just before the lit leaves (see LEAF_FADE_CLIP and setPrepass). */
+  private readonly leafPrepass: THREE.MeshBasicMaterial;
+  private prepassOn = false;
   private readonly barkDepth: THREE.MeshDepthMaterial;
   private readonly leafDepth: THREE.MeshDepthMaterial;
   private bark: THREE.BatchedMesh | null = null;
@@ -192,7 +199,7 @@ export class Trees {
   private readonly colour = new THREE.Vector4();
   placements: TreePlacement[] = [];
 
-  constructor(private readonly world: World) {
+  constructor(private readonly world: Grid) {
     const patchLit = (leaves: boolean) => (shader: Shader): void => {
       Object.assign(shader.uniforms, this.uniforms);
       shader.vertexShader = shader.vertexShader
@@ -200,13 +207,29 @@ export class Trees {
         .replace('#include <project_vertex>', projectVertex(leaves, true));
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>\n${FADE_DECLARE}\n${FRAGMENT_DECLARE}`)
-        .replace('#include <clipping_planes_fragment>', FADE_CLIP)
+        .replace('#include <clipping_planes_fragment>', leaves ? LEAF_FADE_CLIP : FADE_CLIP)
         .replace('#include <map_fragment>', `#include <map_fragment>\n${leaves ? LEAF_COLOUR : BARK_COLOUR}`)
         .replace('#include <normal_fragment_begin>', LEAF_NORMAL);
     };
     this.barkMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0, side: THREE.DoubleSide });
     this.barkMaterial.userData.patch = patchLit(false);
     this.barkMaterial.customProgramCacheKey = () => 'tree-bark';
+    // Leaves are alpha-tested cards. Discarding pixels stops the GPU from skipping hidden ones early, so without help
+    // every layer of a crown is lit in full. The pre-pass writes the leaves' depth with a cheap shader (alpha test and
+    // fade only); the lit pass then draws only where its depth is EQUAL: one lit pixel per screen pixel. Made before the
+    // lit material so its lower id sorts it first. Two geometry groups on the leaf BatchedMesh draw it twice.
+    this.leafPrepass = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false, alphaTest: 0.42 });
+    this.leafPrepass.onBeforeCompile = (shader): void => {
+      Object.assign(shader.uniforms, this.uniforms);
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>\n${VERTEX_DECLARE}`)
+        .replace('#include <project_vertex>', projectVertex(true, false));
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>\n${FADE_DECLARE}${FRAGMENT_DECLARE}`)
+        .replace('#include <clipping_planes_fragment>', FADE_CLIP)
+        .replace('#include <alphatest_fragment>', `${DEPTH_ALPHA}\n#include <alphatest_fragment>`);
+    };
+    this.leafPrepass.customProgramCacheKey = () => 'tree-leaves-prepass';
     this.leafMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.42 });
     this.leafMaterial.userData.patch = patchLit(true);
     this.leafMaterial.customProgramCacheKey = () => 'tree-leaves';
@@ -230,7 +253,7 @@ export class Trees {
   }
 
   /** Fetch the tree file and textures, then plant the street around the houses already laid out. */
-  async load(assets: Assets, sizeIndex: number, houses: Layout, houseModels: HouseModelInfo[], onProgress: (fraction: number) => void = () => {}): Promise<void> {
+  async load(assets: Assets, sizeIndex: number, houses: TownLayout, houseModels: HouseModelInfo[], onProgress: (fraction: number) => void = () => {}): Promise<void> {
     const [scene] = await Promise.all([
       assets.model('trees', (f) => onProgress(f * 0.6)),
       this.loadTextures(assets, sizeIndex, (f) => onProgress(0.6 + f * 0.4)),
@@ -264,12 +287,31 @@ export class Trees {
     this.uniforms.treeLeaf.value.set(t.treeLeafBrightness, t.treeLeafSaturation, t.treeAlphaCut, t.treeMipAlpha);
     this.uniforms.treeExtra.value.y = t.treeBarkBrightness;
     this.uniforms.treeExtra.value.z = t.treeLeafDeepen;
-    if (this.leafMaterial.alphaTest !== t.treeAlphaCut) this.leafMaterial.alphaTest = t.treeAlphaCut;
-    // Alpha-to-coverage only helps with MSAA; without it, it would draw a card's faint fringe solid.
+    // Alpha-to-coverage only helps with MSAA; without it, it would draw a card's faint fringe solid. Under MSAA the lit
+    // pass needs the leaf alpha for its soft edges, so the depth pre-pass is used only without it.
     const a2c = q.antialiasing === 2;
+    this.setPrepass(t.leafPrepass === 1 && !a2c, t.treeAlphaCut);
     if (this.leafMaterial.alphaToCoverage !== a2c) { this.leafMaterial.alphaToCoverage = a2c; this.leafMaterial.needsUpdate = true; }
     this.cascades = cascades;
     this.updateLevels(t, camera, towardSun, q.detailRange);
+  }
+
+  /** Switch the leaves' depth pre-pass. Off: one lit pass that tests alpha itself. On: the pre-pass tests alpha and
+      writes depth; the lit pass tests nothing and draws where the depth is equal. */
+  private setPrepass(on: boolean, alphaCut: number): void {
+    const lit = this.leafMaterial, pre = this.leafPrepass;
+    pre.alphaTest = alphaCut;
+    const litCut = on ? 0 : alphaCut;
+    if ((lit.alphaTest > 0) !== (litCut > 0)) lit.needsUpdate = true;
+    lit.alphaTest = litCut;
+    if (on === this.prepassOn || !this.leaves) return;
+    this.prepassOn = on;
+    pre.visible = on;
+    lit.depthFunc = on ? THREE.EqualDepth : THREE.LessEqualDepth;
+    lit.depthWrite = !on;
+    if (on) lit.defines = { ...lit.defines, TREE_DEPTH_DONE: '' };
+    else delete lit.defines?.TREE_DEPTH_DONE;
+    lit.needsUpdate = true;
   }
 
   /** Levels, fades and shadow cascades for every tree. Cheap (a few arithmetic steps per tree), so it runs every
@@ -341,7 +383,7 @@ export class Trees {
     }
   }
 
-  private build(scene: THREE.Object3D, houses: Layout, houseModels: HouseModelInfo[]): void {
+  private build(scene: THREE.Object3D, houses: TownLayout, houseModels: HouseModelInfo[]): void {
     scene.updateMatrixWorld(true);
     const geometries = new Map<string, THREE.BufferGeometry>();
     const species = new Map<string, TreeSpecies>();
@@ -352,7 +394,7 @@ export class Trees {
       geometries.set(`${extras.variant}/${extras.level}/${extras.part}`, unpack(o.geometry as THREE.BufferGeometry, o.matrixWorld));
       if (extras.level === 0 && extras.part === 'leaves') species.set(extras.variant, { ...extras });
     });
-    this.placements = layoutTrees(this.world, houses, houseModels, [...species.values()]);
+    this.placements = townTrees(this.world, houses, houseModels, [...species.values()]);
 
     const vertexCount = (part: string): [number, number] => {
       let v = 0, i = 0;
@@ -362,7 +404,12 @@ export class Trees {
     // Two instances per tree: the second draws the next level while the first fades out.
     const count = Math.max(1, this.placements.length) * 2;
     const bark = new THREE.BatchedMesh(count, ...vertexCount('bark'), this.barkMaterial);
-    const leaves = new THREE.BatchedMesh(count, ...vertexCount('leaves'), this.leafMaterial);
+    const leaves = new THREE.BatchedMesh(count, ...vertexCount('leaves'), [this.leafPrepass, this.leafMaterial] as unknown as THREE.Material);
+    // Each group draws the whole batch (BatchedMesh ignores group ranges): the pre-pass, then the lit leaves.
+    leaves.geometry.addGroup(0, Infinity, 0);
+    leaves.geometry.addGroup(0, Infinity, 1);
+    this.leafPrepass.visible = false;
+    this.prepassOn = false;
     bark.name = 'tree-bark';
     leaves.name = 'tree-leaves';
     bark.customDepthMaterial = this.barkDepth;
