@@ -8,5 +8,5 @@ export { MS_TO_KMH } from './math';
 export { NO_INPUT } from './types';
 export { gazeAt, MIRROR_IDS } from './checks';
 export type {
-  AiCar, AiState, AiStats, Car, Check, CheckKind, Direction, MirrorId, Input, Outcome, Pedestrian, Phase, RuleBook, SimEvent, SimState, StopState,
+  AiCar, AiMistake, AiMode, AiState, AiStats, Car, Check, CheckKind, Direction, MirrorId, Input, Outcome, Pedestrian, Phase, RuleBook, SimEvent, SimState, StopState,
 } from './types';

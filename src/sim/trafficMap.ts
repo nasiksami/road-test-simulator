@@ -1,11 +1,12 @@
 import { buildLaneGraph, type LaneEdge, type LaneGraph, type LaneNode, type Turn } from '../world/laneGraph';
+import { townParkingSpaces, type ParkingSpace } from '../world/parking';
 import type { Grid } from '../world/types';
 
 /* What the traffic AI (R6 stage (c1)) needs from the lane graph, worked out once per world and shared by every sim
    made from it. Pure: no Three.js, no DOM.
 
-   The AI drives the street lanes and the turning paths through the intersections only. Back lanes, driveways and
-   parking moves come with stage (c2)'s parking moves. */
+   The AI drives the street lanes and the turning paths through the intersections, and (stage (c2)) the parking stubs
+   into and out of the parking spaces. Back lanes and driveways are not driven yet. */
 
 /** Two turning paths closer than this anywhere (m) cannot both be used at once: two cars side by side need about
     1.8 m each, so paths 2.4 m apart would scrape. The lane graph's own conflicts are exact crossings only. */
@@ -43,6 +44,13 @@ export interface TrafficMap {
   /** For each turning path, the turning paths of the same intersection it may not share the box with. */
   conflicts: Map<number, Set<number>>;
   boxes: Map<string, Box>;
+  /** Parking spaces (`townParkingSpaces`), and for each one its way out into the lane and its way in from it (edge
+      ids; a space at the very end of a street has neither). */
+  spaces: ParkingSpace[];
+  spaceOut: Map<number, LaneEdge>;
+  spaceIn: Map<number, LaneEdge>;
+  /** Ways into a space, by the lane node they leave from. */
+  inFrom: Map<number, LaneEdge[]>;
 }
 
 const cache = new WeakMap<Grid, TrafficMap>();
@@ -51,7 +59,7 @@ const cache = new WeakMap<Grid, TrafficMap>();
 export function trafficMapFor(world: Grid): TrafficMap {
   let map = cache.get(world);
   if (!map) {
-    map = buildTrafficMap(buildLaneGraph(world));
+    map = buildTrafficMap(buildLaneGraph(world), townParkingSpaces(world));
     cache.set(world, map);
   }
   return map;
@@ -70,7 +78,7 @@ function samples(e: LaneEdge, step: number): Array<[number, number]> {
   return out;
 }
 
-export function buildTrafficMap(graph: LaneGraph): TrafficMap {
+export function buildTrafficMap(graph: LaneGraph, spaces: ParkingSpace[] = []): TrafficMap {
   const cum = graph.edges.map((e) => {
     const c = new Float64Array(e.points.length);
     for (let i = 1; i < e.points.length; i++) {
@@ -119,7 +127,18 @@ export function buildTrafficMap(graph: LaneGraph): TrafficMap {
     boxes.set(id, { id, x: cx, z: cz, hx: Math.max(...nodes.map((n) => Math.abs(n.x - cx))), hz: Math.max(...nodes.map((n) => Math.abs(n.z - cz))) });
   }
 
-  return { graph, cum, out, sources: graph.nodes.filter((n) => n.end === 'source'), entries, conflicts, boxes };
+  const spaceOut = new Map<number, LaneEdge>(), spaceIn = new Map<number, LaneEdge>(), inFrom = new Map<number, LaneEdge[]>();
+  for (const e of graph.edges) {
+    if (e.kind !== 'parking' || e.space === undefined) continue;
+    if (graph.nodes[e.from]!.end === 'parking') spaceOut.set(e.space, e);
+    else {
+      spaceIn.set(e.space, e);
+      const list = inFrom.get(e.from) ?? [];
+      list.push(e);
+      inFrom.set(e.from, list);
+    }
+  }
+  return { graph, cum, out, sources: graph.nodes.filter((n) => n.end === 'source'), entries, conflicts, boxes, spaces, spaceOut, spaceIn, inFrom };
 }
 
 /** Where a car is on an edge: position, heading (0 = north, clockwise) and path curvature (1/m, positive = right). */

@@ -77,7 +77,10 @@ export class Parked {
   private mesh: THREE.BatchedMesh | null = null;
   /** Geometry ids per model, by detail level. */
   private levels: Level[][] = [];
-  private instances: Array<{ id: number; car: ParkedCar; level: number }> = [];
+  private instances: Array<{ id: number; car: ParkedCar; level: number; shown: boolean }> = [];
+  /** The sim's parked list last seen, and the spaces in it (a car that pulls out leaves the list: R6 stage (c2)). */
+  private seenList: readonly ParkedCar[] | null = null;
+  private seenLength = -1;
 
   constructor(private readonly world: Grid) {
     this.cars = townParkedCars(world);
@@ -122,7 +125,7 @@ export class Parked {
       // Heading 0 = north (-z), clockwise; the models face -z.
       mesh.setMatrixAt(id, m.compose(v.set(car.x, 0, car.z), q.setFromAxisAngle(up, -car.heading), one));
       mesh.setColorAt(id, colour.set(this.world.parkingPlan.colours[car.colour] ?? '#888888'));
-      this.instances.push({ id, car, level: 0 });
+      this.instances.push({ id, car, level: 0, shown: true });
     }
     mesh.computeBoundingBox();
     mesh.computeBoundingSphere();
@@ -132,11 +135,21 @@ export class Parked {
     onProgress(1);
   }
 
-  /** Pick each car's detail level by its distance from the camera. */
-  update(t: RenderTuning, q: QualityTuning, camera: THREE.Camera): void {
+  /** Pick each car's detail level by its distance from the camera, and hide the cars no longer in the sim's parked list
+      (`parked`: they pulled out and are traffic now). */
+  update(t: RenderTuning, q: QualityTuning, camera: THREE.Camera, parked?: readonly ParkedCar[]): void {
     this.uniforms.parkedLook.value.set(t.parkedPaintRoughness, t.parkedGlassReflection);
     const mesh = this.mesh;
     if (!mesh) return;
+    if (parked && (parked !== this.seenList || parked.length !== this.seenLength)) {
+      this.seenList = parked;
+      this.seenLength = parked.length;
+      const present = new Set(parked.map((p) => p.space));
+      for (const inst of this.instances) {
+        const shown = inst.car.space === undefined || present.has(inst.car.space);
+        if (shown !== inst.shown) { mesh.setVisibleAt(inst.id, shown); inst.shown = shown; }
+      }
+    }
     const cx = camera.position.x, cz = camera.position.z;
     for (const inst of this.instances) {
       const d = Math.hypot(inst.car.x - cx, inst.car.z - cz);

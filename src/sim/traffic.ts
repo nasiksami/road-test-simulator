@@ -1,51 +1,71 @@
 import type { TrafficTuning } from '../config/tuning';
 import type { LaneEdge } from '../world/laneGraph';
-import { pointOn, trafficMapFor, type EntryInfo, type TrafficMap } from './trafficMap';
-import type { AiCar, AiState, SimState, Tick } from './types';
+import {
+  aiAheadOfPlayer, aiMover, approachOf, edgeOf as edge, pastLine, playerBoxId, playerEntryAhead, playerInBox, playerMover, whoFirst,
+  type Approach,
+} from './rightOfWay';
+import { pointOn, trafficMapFor, type TrafficMap } from './trafficMap';
+import type { AiCar, AiMistake, AiState, SimState, Tick } from './types';
 
-/* Traffic AI (R6 stage (c1)): cars drive the lane graph's street lanes and turning paths, in the simulation, at the
-   fixed 60 Hz step, from their own seeded random stream. Nothing here reads the clock or the screen, so a drive
-   replays from seed plus input log, traffic included.
+/* Traffic AI (R6 stages (c1) and (c2)): cars drive the lane graph's street lanes, turning paths and parking stubs, in
+   the simulation, at the fixed 60 Hz step, from their own seeded random stream. Nothing here reads the clock or the
+   screen, so a drive replays from seed plus input log, traffic included.
 
    Each tick, every car first decides its acceleration from the same snapshot of the town, then all of them move:
-     - Desired speed: the edge's speed (the limit, the school zone, a turn's curve speed) times the driver's own share
-       of it, eased down ahead of a slower edge.
+     - Desired speed: the edge's speed (the limit, the school zone, a turn's curve speed, a parking stub's crawl) times
+       the driver's own share of it, eased down ahead of a slower edge.
      - Following (IDM, the Intelligent Driver Model): a smooth acceleration that keeps `headway` seconds plus `minGap`
-       metres to whatever is ahead: the car ahead on its route, anything else in its swept path (another car, the
-       player, the pedestrian), or a line it must stop at. The hardest of these wins. Acceleration changes at most
-       `jerk` per second unless a hard stop is needed, so starts and stops are smooth.
+       metres to whatever is ahead: the car ahead on its route, anything else in its swept path (another car, a parked
+       or leaving car, the player, the pedestrian), a line it must stop at, or the end of a parking space. The hardest
+       wins. Acceleration changes at most `jerk` per second unless a hard stop is needed.
      - Stop signs: a full stop with the front bumper behind the line for at least the driver's `stopWait`, then it
        goes when it may.
-     - Into an intersection only when it may (`mayEnter`): no car holds a turning path that conflicts with its own, the
-       player is not in the box, no car with the right of way is due within the gap it needs, and there is room on
-       the far side. Who has the right of way, in this stage: a through street over a stop street, straight on or
-       right over a left turn across it, and between stop streets the first to have stopped. Stage (c2) adds the full
-       all-way etiquette and yielding to the player; until then, when in doubt it waits.
-     - Turn signals on `signalLead` metres before a turn (or while waiting at its line), off once round.
-   Cars come in at the town's edges out of the player's sight and leave at the far edge. */
+     - Into an intersection only when it may (`mayEnter`), by the right-of-way judgement in rightOfWay.ts, which the
+       examiner shares: it gives way to whoever goes first and is really there (a through car due within this driver's
+       own gap, 4 to 6 s; a car or the player stopped at their line first), never takes a path a car in the box holds,
+       and needs room on the far side.
+     - The player breaking the right of way (the user's rules, 2026-12-07): the AI never causes a collision; a car still
+       behind its line gives up its turn and brakes, up to the grip limit; a car over its line clears the box and
+       brakes only at the last moment, if the player physically blocks it. The player gets the yield fault.
+     - Turn signals on `signalLead` metres before a turn (or while waiting at its line), off once round; right before
+       pulling into a space, left while waiting to pull out.
+   Cars come in at the town's edges out of the player's sight (more of them near the player, often in bunches of 2 to
+   4, so queues form), and leave at the far edge or park. Parked cars now and then pull out. Some drivers have one
+   small habit (the difficulty's mistake rate), none of which can cause a crash. */
 
 const WHEELBASE = 2.6;
-/** How far ahead (m) a car looks for the intersection it is coming to. */
-const APPROACH_RANGE = 120;
 /** Swept-path check: sample spacing (m) and the clearance either side of the car's own half width (m). */
 const SAMPLE_STEP = 1;
 const SWEEP_MARGIN = 0.3;
-/** In the box, the player in the swept path is braked for only this close (m): contact, not yielding. */
-const CONTACT_GAP = 2.5;
-/** Spawning: kept clear of other cars by this much (m); tries again every 1.5 to 4 s. */
+/** How far ahead (s) a car looks at where the player is going, for its path. */
+const PLAYER_LOOKAHEAD = 2;
+/** Spawning: kept clear of other cars by this much (m); a bunch's next car comes in once the last is this far on. */
 const SPAWN_CLEAR = 30;
+const BUNCH_CLEAR = 13;
 /** Speed under which a car counts as standing (m/s). */
 const STILL = 0.05;
 /** How the routes turn at an intersection (normalised over the turns the lane allows). */
-const TURN_WEIGHTS = { straight: 0.55, right: 0.225, left: 0.225 } as const;
+const TURN_WEIGHTS = { straight: 0.4, right: 0.3, left: 0.3 } as const;
+/** The renderer draws at most 32 cars; parked AI cars count. */
+const POOL_MAX = 30;
+/** How long (s) an AI car ready to go waits for a player who stopped first but does not move (they are waving it on). */
+const PLAYER_FIRST_PATIENCE = 4;
+/** A leaving car signals this long (s, plus up to 1.5 by driver) before it looks for its gap. */
+const LEAVE_SIGNAL = 2.5;
+/** Parking moves happen this far from the player (m): near enough to see, not under their wheels. */
+const PULL_OUT_NEAR = 35, PULL_OUT_FAR = 160;
+/** Kinds of small habit, drawn evenly for a driver who has one. */
+const MISTAKES: readonly AiMistake[] = ['lateSignal', 'noSignal', 'speeding', 'rollingStop', 'pastLine', 'hesitant'];
 
 export interface TrafficReport {
   /** AI cars that braked this tick because the player was in their path, with the deceleration needed. */
   brakedForPlayer: { car: AiCar; decel: number }[];
-  /** AI cars already past their line in the intersection the player drove into this tick: the player did not yield. */
-  enteredOnAi: AiCar[];
-  /** True if an AI car and the player collided. The tick stops there. */
+  /** AI cars the player drove into the box ahead of, which had the right of way (or the box) this tick. */
+  failedToYield: AiCar[];
+  /** True if an AI car moving (or stopped in traffic) and the player collided. */
   collided: boolean;
+  /** True if the player drove into an AI car parked (or about to pull out) at the curb. */
+  collidedParked: boolean;
 }
 
 // --- Oriented boxes --------------------------------------------------------------------------------------------------
@@ -83,10 +103,6 @@ const playerObb = (s: SimState): Obb => ({ x: s.car.x, z: s.car.z, h: s.car.h, h
 
 // --- Routes and placement ------------------------------------------------------------------------------------------
 
-function edge(map: TrafficMap, id: number): LaneEdge {
-  return map.graph.edges[id]!;
-}
-
 /** A route from a node to where it leaves the town, choosing turns at random by TURN_WEIGHTS. */
 export function planRoute(map: TrafficMap, from: number, rng: () => number): number[] {
   const route: number[] = [];
@@ -106,22 +122,44 @@ export function planRoute(map: TrafficMap, from: number, rng: () => number): num
   return route;
 }
 
-function newCar(s: SimState, route: number[], leg: number, at: number): AiCar {
+/** The traffic model for a car of the parking plan's model `index` (the same car, by id), if there is one. */
+function trafficModelOf(s: SimState, index: number): number | undefined {
+  const id = s.world.parkingPlan.models[index]?.id;
+  const k = s.world.trafficPlan.cars.findIndex((m) => m.id === id);
+  return k >= 0 ? k : undefined;
+}
+
+interface NewCarOptions { model?: number; paint?: string | null }
+
+function newCar(s: SimState, route: number[], leg: number, at: number, opt: NewCarOptions = {}): AiCar {
   const rng = s.aiRng, t = s.tuning.traffic;
   const id = ++s.aiId;
   const cars = s.world.trafficPlan.cars;
-  const model = cars[id % cars.length]!;   // the renderer's modelFor(id, models)
+  const model = opt.model ?? id % cars.length;   // as the renderer's modelFor(id, models) would
+  const spec = cars[model]!;
+  const rate = difficultyValue(t, 'mistakes');
+  const mistake: AiMistake = rng() < rate ? MISTAKES[Math.floor(rng() * MISTAKES.length)]! : 'none';
+  const spread = rng();
   const c: AiCar = {
     id,
     hue: Math.floor(rng() * 8),
-    length: model.length,
-    width: model.width,
+    paint: opt.paint ?? null,
+    model,
+    length: spec.length,
+    width: spec.width,
+    mode: 'drive',
+    modeT: 0,
+    space: -1,
     route, leg, s: at,
     x: 0, z: 0, h: 0, v: 0, a: 0, steer: 0, ay: 0,
-    vFactor: 1 - rng() * t.speedSpread,
+    // A speeding driver keeps 5 to 8 km/h over a 50 km/h limit (the same share over any other).
+    vFactor: mistake === 'speeding' ? 1 + (5 + spread * 3) / 50 : 1 - spread * t.speedSpread,
     headway: t.headway + (rng() - 0.5) * 0.5,
     reaction: t.reactionMin + rng() * Math.max(0, t.reactionMax - t.reactionMin),
-    stopWait: t.stopWait + rng() * 0.8,
+    stopWait: t.stopWait + rng() * 0.8 + (mistake === 'hesitant' ? 1.5 + rng() : 0),
+    gap: t.gapMin + rng() * Math.max(0, t.gapMax - t.gapMin),
+    patience: t.deadlockWait + rng() * 2,
+    mistake,
     state: 'cruising', braking: false, signal: 0,
     stopNode: -1, stopT: 0, arrivedT: 0, committed: -1, goT: 0, stillT: 0, penalized: false,
   };
@@ -139,9 +177,31 @@ function place(map: TrafficMap, c: AiCar): void {
 const fits = (s: SimState, c: AiCar, clear: number): boolean =>
   s.ai.every((o) => Math.hypot(o.x - c.x, o.z - c.z) > clear) && Math.hypot(s.car.x - c.x, s.car.z - c.z) > clear;
 
-/** The number of cars the town keeps, from the preset in force when the test begins. */
+/** A value of the difficulty in force: its share of the car count, its bunch chance or its mistake rate. */
+function difficultyValue(t: TrafficTuning, what: 'density' | 'bunch' | 'mistakes'): number {
+  const level = (['Easy', 'Normal', 'Busy'] as const)[Math.round(t.difficulty)] ?? 'Normal';
+  return t[`${what}${level}`];
+}
+
+/** The number of cars the town keeps, from the preset in force when the test begins and the difficulty's share. */
 export function trafficTarget(t: TrafficTuning, preset: number): number {
-  return Math.round(preset === 0 ? t.carsLow : preset === 1 ? t.carsMedium : t.carsHigh);
+  const count = preset === 0 ? t.carsLow : preset === 1 ? t.carsMedium : t.carsHigh;
+  return Math.min(POOL_MAX, Math.round(count * difficultyValue(t, 'density')));
+}
+
+/** Cars driving (or leaving a space): the ones the town's count is about. Parked AI cars do not count. */
+export function activeCars(s: SimState): number {
+  let n = 0;
+  for (const c of s.ai) if (c.mode !== 'parked') n++;
+  return n;
+}
+
+/** A source node, more likely the nearer it is to the player (so traffic is where they drive). */
+function pickSource(s: SimState, list: readonly { x: number; z: number; id: number }[]): number {
+  const w = list.map((n) => 1 / (1 + (Math.hypot(n.x - s.car.x, n.z - s.car.z) / 300) ** 2));
+  let r = s.aiRng() * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < list.length; i++) { r -= w[i]!; if (r < 0) return list[i]!.id; }
+  return list[list.length - 1]!.id;
 }
 
 /** Fill the town at the start of a test: cars already part-way along their routes, on plain lanes away from the
@@ -150,8 +210,7 @@ export function fillTraffic(s: SimState): void {
   const map = trafficMapFor(s.world);
   const rng = s.aiRng;
   for (let tries = 0; tries < s.aiTarget * 30 && s.ai.length < s.aiTarget; tries++) {
-    const src = map.sources[Math.floor(rng() * map.sources.length)]!;
-    const route = planRoute(map, src.id, rng);
+    const route = planRoute(map, pickSource(s, map.sources), rng);
     const total = route.reduce((a, e) => a + edge(map, e).length, 0);
     let d = 20 + rng() * Math.max(0, total - 60);
     let leg = 0;
@@ -172,40 +231,136 @@ export function fillTraffic(s: SimState): void {
   }
 }
 
-/** Bring one car in at a town edge the player cannot see from where they are. */
+/** Cut a route short at the first free parking space along it (at least 60 m in, on a plain lane) that the car fits,
+    and end it there. The space is taken for it at once. Null if there is none. */
+function planParking(s: SimState, map: TrafficMap, route: number[], length: number): { route: number[]; space: number } | null {
+  let d = 0;
+  for (let k = 1; k < route.length; k++) {
+    d += edge(map, route[k - 1]!).length;
+    if (d < 60) continue;
+    if (edge(map, route[k - 1]!).kind !== 'lane') continue;
+    for (const into of map.inFrom.get(edge(map, route[k - 1]!).to) ?? []) {
+      const space = into.space!;
+      // Parallel parking forwards swings across the space behind; the way out, across the one ahead. Both clear.
+      if (!spaceUsable(s, map, space, length)) continue;
+      s.spacesTaken.add(space);
+      return { route: [...route.slice(0, k), into.id], space };
+    }
+  }
+  return null;
+}
+
+/** Is the way into or out of parking space `own` clear of the other taken spaces? A car's outline, swept along it. */
+function stubClear(s: SimState, map: TrafficMap, e: LaneEdge, own: number): boolean {
+  for (const sp of map.spaces) if (sp.index !== own && s.spacesTaken.has(sp.index) && stubHits(map, e, sp)) return false;
+  return true;
+}
+
+/** Does the way `e` into or out of a space pass over parking space `sp`? Judged as a driving car judges its path: a car's
+    outline along it, and the path's centre line within half a car's width plus the sweep margin. Cached: the map is
+    fixed. */
+function stubHits(map: TrafficMap, e: LaneEdge, sp: TrafficMap['spaces'][number]): boolean {
+  let cache = stubCache.get(map);
+  if (!cache) { cache = new Map(); stubCache.set(map, cache); }
+  const key = e.id * 4096 + sp.index;
+  const known = cache.get(key);
+  if (known !== undefined) return known;
+  let hit = false;
+  const mid = pointOn(map, e.id, e.length / 2);
+  if (Math.hypot(sp.x - mid.x, sp.z - mid.z) < e.length / 2 + 8) {
+    const box: Obb = { x: sp.x, z: sp.z, h: sp.heading, hl: sp.length / 2, hw: sp.width / 2 };
+    for (let d = 0; d <= e.length && !hit; d += 0.5) {
+      const p = pointOn(map, e.id, Math.min(d, e.length));
+      hit = obbOverlap({ x: p.x, z: p.z, h: p.h, hl: 2.35, hw: 0.95 }, box) || pointObbDistance(p.x, p.z, box) < 0.95 + SWEEP_MARGIN + 0.2;
+    }
+  }
+  cache.set(key, hit);
+  return hit;
+}
+const stubCache = new WeakMap<TrafficMap, Map<number, boolean>>();
+
+/** May a car take parking space `space`? Free, long enough, its own ways in and out clear of the taken spaces, and no
+    taken space's way in or out passing over it (a car on its way into that space, or one parked there that will leave). */
+function spaceUsable(s: SimState, map: TrafficMap, space: number, length: number): boolean {
+  const sp = map.spaces[space]!;
+  if (s.spacesTaken.has(space) || sp.length + 0.8 < length) return false;
+  const into = map.spaceIn.get(space), out = map.spaceOut.get(space);
+  if ((into && !stubClear(s, map, into, space)) || (out && !stubClear(s, map, out, space))) return false;
+  for (const other of map.spaces) {
+    if (other.index === space || !s.spacesTaken.has(other.index) || Math.hypot(other.x - sp.x, other.z - sp.z) > 30) continue;
+    for (const e of [map.spaceIn.get(other.index), map.spaceOut.get(other.index)]) if (e && stubHits(map, e, sp)) return false;
+  }
+  return true;
+}
+
+/** Bring one car in at a town edge the player cannot see from where they are (or the next of a bunch). */
 function trySpawn(s: SimState, map: TrafficMap): void {
   const rng = s.aiRng, t = s.tuning.traffic;
-  const ok = map.sources.filter((n) => Math.hypot(n.x - s.car.x, n.z - s.car.z) > t.spawnDistance
-    && s.ai.every((o) => Math.hypot(o.x - n.x, o.z - n.z) > SPAWN_CLEAR));
-  if (ok.length === 0) return;
-  const src = ok[Math.floor(rng() * ok.length)]!;
-  const route = planRoute(map, src.id, rng);
+  let src: number;
+  const bunch = s.aiBunch;
+  if (bunch) {
+    const n = map.graph.nodes[bunch.source]!;
+    if (Math.hypot(n.x - s.car.x, n.z - s.car.z) < t.spawnDistance * 0.8) { s.aiBunch = null; return; }
+    if (!s.ai.every((o) => Math.hypot(o.x - n.x, o.z - n.z) > BUNCH_CLEAR)) return;
+    src = bunch.source;
+    bunch.count--;
+    if (bunch.count <= 0) s.aiBunch = null;
+  } else {
+    const ok = map.sources.filter((n) => Math.hypot(n.x - s.car.x, n.z - s.car.z) > t.spawnDistance
+      && s.ai.every((o) => Math.hypot(o.x - n.x, o.z - n.z) > SPAWN_CLEAR));
+    if (ok.length === 0) return;
+    src = pickSource(s, ok);
+  }
+  let route = planRoute(map, src, rng);
   if (route.length === 0) return;
   const c = newCar(s, route, 0, 0);
+  if (s.ai.length < POOL_MAX - 2 && rng() < t.parkChance) {
+    const plan = planParking(s, map, route, c.length);
+    if (plan) { route = plan.route; c.route = route; c.space = plan.space; }
+  }
   const first = edge(map, route[0]!);
   c.v = Math.min(first.speed, first.schoolZone ? map.graph.schoolSpeed : Infinity) * c.vFactor * 0.9;
   s.ai.push(c);
   s.aiStats.spawned++;
+  if (!bunch && rng() < difficultyValue(t, 'bunch')) s.aiBunch = { source: src, count: 1 + Math.floor(rng() * 3) };
+}
+
+/** Now and then a parked car (one of the town's, or an AI car that parked) signals and pulls out. */
+function tryPullOut(s: SimState, map: TrafficMap): void {
+  if (s.ai.length >= POOL_MAX) return;
+  const inRange = (x: number, z: number): boolean => {
+    const d = Math.hypot(x - s.car.x, z - s.car.z);
+    return d > PULL_OUT_NEAR && d < PULL_OUT_FAR;
+  };
+  const canLeave = (space: number): boolean => map.spaceOut.has(space) && stubClear(s, map, map.spaceOut.get(space)!, space);
+  const statics = s.parked.filter((p) => p.space !== undefined && inRange(p.x, p.z) && canLeave(p.space));
+  const ais = s.ai.filter((c) => c.mode === 'parked' && c.modeT > 20 && inRange(c.x, c.z) && canLeave(c.space));
+  const n = statics.length + ais.length;
+  if (n === 0) return;
+  const k = Math.floor(s.aiRng() * n);
+  if (k < statics.length) {
+    const p = statics[k]!;
+    const out = map.spaceOut.get(p.space!)!;
+    const c = newCar(s, [out.id, ...planRoute(map, out.to, s.aiRng)], 0, 0, { model: trafficModelOf(s, p.model), paint: s.world.parkingPlan.colours[p.colour] ?? null });
+    c.space = p.space!;
+    c.mode = 'leaving';
+    s.parked = s.parked.filter((q) => q !== p);
+    s.ai.push(c);
+    s.aiStats.spawned++;
+  } else {
+    const c = ais[k - statics.length]!;
+    const out = map.spaceOut.get(c.space)!;
+    c.route = [out.id, ...planRoute(map, out.to, s.aiRng)];
+    c.leg = 0;
+    c.s = 0;
+    c.mode = 'leaving';
+    c.modeT = 0;
+    place(map, c);
+  }
+  s.aiStats.pulledOut++;
 }
 
 // --- Looking ahead -------------------------------------------------------------------------------------------------
-
-/** The next turning path on a car's route within range: its leg, the entry it starts from, and the distance from the
-    car's centre to that entry. On a turning path already: that one, at distance 0 or less. */
-interface Approach { leg: number; turn: number; entry: EntryInfo; dist: number }
-
-function approachOf(map: TrafficMap, c: AiCar): Approach | null {
-  let d = -c.s;
-  for (let k = c.leg; k < c.route.length && d < APPROACH_RANGE; k++) {
-    const e = edge(map, c.route[k]!);
-    if (e.kind === 'turn') {
-      const entry = map.entries.get(e.from);
-      return entry ? { leg: k, turn: e.id, entry, dist: d } : null;
-    }
-    d += e.length;
-  }
-  return null;
-}
 
 /** Desired speed here: the edge's speed for this driver, eased down ahead of any slower edge within range. */
 function desiredSpeed(map: TrafficMap, c: AiCar, t: TrafficTuning, range: number): number {
@@ -231,137 +386,129 @@ function idm(v: number, v0: number, gap: number, vl: number, A: number, B: numbe
 
 // --- Right of way --------------------------------------------------------------------------------------------------
 
-/** Priority of an approach and turn: 2 through street straight on or right, 1 left across from a through street, 0 any
-    move from a stop. */
-const priority = (entry: EntryInfo, turn: LaneEdge): number => (entry.stops ? 0 : turn.turn === 'left' ? 1 : 2);
-
-function gapFor(turn: LaneEdge, t: TrafficTuning): number {
-  return turn.turn === 'left' ? t.gapLeft : turn.turn === 'right' ? t.gapRight : t.gapStraight;
-}
-
-/** Is the player inside an intersection's box (with a margin)? */
-function playerInBox(s: SimState, map: TrafficMap, id: string, margin: number): boolean {
-  const b = map.boxes.get(id)!;
-  return Math.abs(s.car.x - b.x) < b.hx + margin && Math.abs(s.car.z - b.z) < b.hz + margin;
-}
-
-/** The player heading into an intersection: their approach's entry and seconds to the box, or null. */
-function playerApproach(s: SimState, map: TrafficMap, id: string): { stops: boolean; eta: number } | null {
-  const c = s.car;
-  if (c.v < 1) return null;
-  const fx = Math.sin(c.h), fz = -Math.cos(c.h);
-  let best: { stops: boolean; eta: number } | null = null;
-  for (const e of map.entries.values()) {
-    if (e.intersection !== id || e.dx * fx + e.dz * fz < 0.7) continue;
-    const rx = e.node.x - c.x, rz = e.node.z - c.z;
-    const along = rx * e.dx + rz * e.dz, side = Math.abs(rx * -e.dz + rz * e.dx);
-    if (along < -2 || along > APPROACH_RANGE || side > 3) continue;
-    const eta = Math.max(0, along - s.world.vehicle.length / 2) / c.v;
-    if (!best || eta < best.eta) best = { stops: e.stops, eta };
-  }
-  return best;
+/** The gap (s) this driver needs for a turning path: its own, plus a little for a left across oncoming traffic. */
+/** The gap (s) driver c needs to cross or turn: their own, shrinking after gapPatience seconds of waiting by
+    gapShrink a second, never below gapMin (what the examiner holds the player to). Left turns need gapLeftExtra more. */
+function gapFor(c: AiCar, turn: LaneEdge, t: TrafficTuning, waited = 0): number {
+  const own = Math.max(t.gapMin, c.gap - t.gapShrink * Math.max(0, waited - t.gapPatience));
+  return own + (turn.turn === 'left' ? t.gapLeftExtra : 0);
 }
 
 /** The player moving off from, or through, an entry of intersection `id` (or already in its box). */
 function playerMovingIn(s: SimState, map: TrafficMap, id: string): boolean {
-  const c = s.car;
-  if (c.v < 0.3) return false;
+  if (Math.abs(s.car.v) < 0.3) return false;
   if (playerInBox(s, map, id, 0)) return true;
-  const fx = Math.sin(c.h), fz = -Math.cos(c.h);
-  const half = s.world.vehicle.length / 2;
-  for (const e of map.entries.values()) {
-    if (e.intersection !== id || e.dx * fx + e.dz * fz < 0.7) continue;
-    const rx = e.node.x - c.x, rz = e.node.z - c.z;
-    const front = rx * e.dx + rz * e.dz - half, side = Math.abs(rx * -e.dz + rz * e.dx);
-    if (side < 3 && front > -1.5 && front < 6) return true;
+  const ahead = playerEntryAhead(s, map);
+  return !!ahead && ahead.entry.intersection === id && ahead.front > -1.5 && ahead.front < 6;
+}
+
+/** Track the stop line the player stands at, and since when (s.aiPlayerStop), and the entry they last came up to. */
+function watchPlayer(s: SimState, map: TrafficMap): void {
+  const ahead = playerEntryAhead(s, map);
+  if (ahead && ahead.front > -1) s.aiPlayerEntry = ahead.entry.node.id;
+  const at = ahead && ahead.entry.stops && ahead.front > -1.5 && ahead.front < 5 ? ahead.entry.node.id : null;
+  if (at === null) {
+    // Moving off from a stop keeps it until the player has left that intersection: crossing the line and the box after
+    // a full stop is still going from the stop.
+    const st = s.aiPlayerStop;
+    const e = st ? map.entries.get(st.node) : undefined;
+    const still = e !== undefined && (ahead?.entry.node.id === st!.node || playerInBox(s, map, e.intersection, 1));
+    if (!still) s.aiPlayerStop = null;
+    return;
   }
-  return false;
+  if (Math.abs(s.car.v) < 0.3 && s.aiPlayerStop?.node !== at) s.aiPlayerStop = { node: at, t: s.t };
 }
 
-/** Past its line: an AI car whose front is over the stop line of the turn it has taken, or on that turn. */
-function pastLine(c: AiCar, ap: Approach | null): boolean {
-  if (c.committed < 0) return false;
-  if (c.route[c.leg] === c.committed) return true;
-  return !!ap && ap.turn === c.committed && ap.dist - c.length / 2 < 0;
-}
-
-/** The box (id) the player's car is in, or null. */
-function playerBoxId(s: SimState, map: TrafficMap): string | null {
-  for (const id of map.boxes.keys()) if (playerInBox(s, map, id, 0)) return id;
-  return null;
-}
-
-/** How long (s) an AI car ready to go waits for a player who stopped first but does not move (they are waving it on). */
-const PLAYER_FIRST_PATIENCE = 4;
-
-/** Track the stop line the player stands at, and since when (s.aiPlayerStop). */
-function watchPlayerStop(s: SimState, map: TrafficMap): void {
-  const c = s.car;
-  const fx = Math.sin(c.h), fz = -Math.cos(c.h);
-  const half = s.world.vehicle.length / 2;
-  let at: number | null = null;
-  for (const e of map.entries.values()) {
-    if (!e.stops || e.dx * fx + e.dz * fz < 0.7) continue;
-    const rx = e.node.x - c.x, rz = e.node.z - c.z;
-    const front = rx * e.dx + rz * e.dz - half, side = Math.abs(rx * -e.dz + rz * e.dx);
-    if (side < 3 && front > -1.5 && front < 5) { at = e.node.id; break; }
-  }
-  if (at === null) { s.aiPlayerStop = null; return; }
-  if (Math.abs(c.v) < 0.3 && s.aiPlayerStop?.node !== at) s.aiPlayerStop = { node: at, t: s.t };
-}
-
-/** May car c take turning path `turn` now? See the header for the rules. */
+/** May car c take turning path `turn` now? By the shared right-of-way judgement (rightOfWay.ts): it lets go first
+    whoever has the right of way over it and is really there, never shares the box with a path a car in it holds, and
+    needs room on the far side. */
 function mayEnter(s: SimState, map: TrafficMap, c: AiCar, ap: Approach, approaches: Map<AiCar, Approach | null>): boolean {
+  return enterBlock(s, map, c, ap, approaches) === null;
+}
+
+/** Why car c may not take its turning path now (for mayEnter, and for tests and the overlay), or null if it may. */
+export function enterBlock(s: SimState, map: TrafficMap, c: AiCar, ap: Approach, approaches: Map<AiCar, Approach | null>): string | null {
   const t = s.tuning.traffic;
   const turn = edge(map, ap.turn);
   const conf = map.conflicts.get(ap.turn)!;
-  const mine = priority(ap.entry, turn);
-  const gap = gapFor(turn, t);
+  const me = aiMover(map, c, ap)!;
+  // Ready this long at a stop: past its patience it breaks a stand-off (first stopped, then lowest id).
+  const ready = me.stoppedAt !== null ? s.t - (me.stoppedAt + c.stopWait) : 0;
+  const gap = gapFor(c, turn, t, ready);
+  const fifo = ready > c.patience;
   for (const o of s.ai) {
-    if (o === c) continue;
+    if (o === c || o.mode !== 'drive') continue;
     if (o.committed >= 0) {
-      if (conf.has(o.committed)) return false;
+      if (conf.has(o.committed)) return `car ${o.id} is in the box on a crossing path`;
       continue;
     }
     const oa = approaches.get(o);
-    if (!oa || oa.entry.intersection !== ap.entry.intersection || !conf.has(oa.turn)) continue;
-    const theirs = priority(oa.entry, edge(map, oa.turn));
-    const eta = Math.max(0, oa.dist - o.length / 2) / Math.max(o.v, 1);
-    if (theirs > mine) {
-      if (eta < gap) return false;
-    } else if (theirs === mine) {
-      if (mine === 0) {
-        if (o.stopNode === oa.entry.node.id && o.stopT >= o.stopWait && (o.arrivedT < c.arrivedT || (o.arrivedT === c.arrivedT && o.id < c.id))) return false;
-      } else {
-        const etaMine = Math.max(0, ap.dist - c.length / 2) / Math.max(c.v, 1);
-        if (eta < etaMine || (eta === etaMine && o.id < c.id)) return false;
-      }
+    if (!oa || oa.entry.intersection !== ap.entry.intersection) continue;
+    const om = aiMover(map, o, oa)!;
+    const w = whoFirst(map, me, om, fifo);
+    if (w === null || w === 'a' || (w === 'tie' && c.id < o.id)) continue;
+    // A car standing at its line with no room past the box cannot go: it does not hold up the others (gridlock).
+    if (o.v < 0.1 && om.stoppedAt !== null && noRoomBeyond(s, map, o, oa)) continue;
+    // They go first, if they are really there: a through car due within my gap, or a car stopped at its line.
+    if (!om.entry.stops ? om.eta < gap : om.stoppedAt !== null) return `car ${o.id} goes first (${w})`;
+  }
+  // The player: never into a box they are in or are moving into (avoiding contact always wins).
+  if (playerInBox(s, map, ap.entry.intersection, 1)) return 'the player is in the box';
+  if (playerMovingIn(s, map, ap.entry.intersection)) return 'the player is moving in';
+  const pm = playerMover(s, map, ap.entry.intersection);
+  if (pm && !pm.inBox) {
+    const w = whoFirst(map, me, pm);
+    if (w === 'b' || w === 'tie') {
+      if (!pm.entry.stops) {
+        if (pm.eta < gap) return 'the player is coming (through)';
+      } else if (pm.stoppedAt !== null) {
+        // The player stopped first: they go first, unless they then sit still past the patience (waving it on).
+        if (!(Math.abs(s.car.v) < 0.3 && ready > PLAYER_FIRST_PATIENCE)) return 'the player stopped first';
+      } else if (pm.eta < 3) return 'the player is about to arrive';
     }
   }
-  if (playerInBox(s, map, ap.entry.intersection, 1)) return false;
-  if (playerMovingIn(s, map, ap.entry.intersection)) return false;
-  // The player stopped at another stop line here before this car did: they go first (their way is not known, so any
-  // way counts as crossing), unless they then sit still past the patience (waving it on).
-  const ps = s.aiPlayerStop;
-  if (mine === 0 && ps && ps.node !== ap.entry.node.id && map.entries.get(ps.node)?.intersection === ap.entry.intersection
-    && ps.t <= c.arrivedT && s.t - (c.arrivedT + c.stopWait) < PLAYER_FIRST_PATIENCE) return false;
-  const pa = playerApproach(s, map, ap.entry.intersection);
-  if (pa) {
-    const theirs = pa.stops ? 0 : 2;
-    // A player with the right of way, due within the gap; or one rolling into the box from a stop: wait.
-    if ((theirs > mine && pa.eta < gap) || (theirs === mine && pa.eta < 3)) return false;
-  }
   // Room on the far side: never stop in the box behind a queue.
+  const full = noRoomBeyond(s, map, c, ap);
+  return full ? `no room on the far side (car ${full.id})` : null;
+}
+
+/** The car standing (or crawling) just past the box on c's way out, leaving no room for c there, or null. */
+function noRoomBeyond(s: SimState, map: TrafficMap, c: AiCar, ap: Approach): AiCar | null {
   let base = 0;   // from the end of the turning path to the start of edge k
   for (let k = ap.leg + 1; k < c.route.length && base < c.length + 4; k++) {
     const id = c.route[k]!;
     for (const o of s.ai) {
-      if (o === c || o.route[o.leg] !== id) continue;
-      if (base + o.s - o.length / 2 < c.length + 3 && o.v < 2) return false;
+      if (o === c || o.mode === 'parked' || o.route[o.leg] !== id) continue;
+      if (base + o.s - o.length / 2 < c.length + 3 && o.v < 2) return o;
     }
     base += edge(map, id).length;
   }
-  return true;
+  return null;
+}
+
+/** May a car waiting in its space pull out now? A gap in the lane it joins (no car due at the join within its gap,
+    none at the join) and the player not near it or coming along that lane within the gap. */
+function mayLeave(s: SimState, map: TrafficMap, c: AiCar): boolean {
+  const out = edge(map, c.route[0]!);
+  const j = map.graph.nodes[out.to]!;
+  const next = c.route[1] !== undefined ? edge(map, c.route[1]) : out;
+  const a = next.points[0]!, b = next.points[1] ?? next.points[0]!;
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  const dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l;
+  const coming = (x: number, z: number, h: number, v: number, half: number, slack: number): boolean => {
+    if (Math.sin(h) * dx - Math.cos(h) * dz < 0.7) return false;
+    const rx = j.x - x, rz = j.z - z;
+    const along = rx * dx + rz * dz, side = Math.abs(rx * -dz + rz * dx);
+    return along > 0 && side < 3 && (along - half) / Math.max(v, 1) < c.gap + slack;
+  };
+  for (const o of s.ai) {
+    if (o === c || o.mode === 'parked') continue;
+    if (Math.hypot(o.x - j.x, o.z - j.z) < 10) return false;
+    if (o.mode === 'drive' && coming(o.x, o.z, o.h, o.v, o.length / 2, 0)) return false;
+  }
+  const p = s.car;
+  if (Math.hypot(p.x - j.x, p.z - j.z) < 12 || Math.hypot(p.x - c.x, p.z - c.z) < 8) return false;
+  return !coming(p.x, p.z, p.h, Math.abs(p.v), s.world.vehicle.length / 2, 1);
 }
 
 // --- The step ------------------------------------------------------------------------------------------------------
@@ -375,44 +522,63 @@ export function stepTraffic(s: SimState, tick: Tick): TrafficReport {
   const { dt } = tick;
   const map = trafficMapFor(s.world);
   const t = s.tuning.traffic;
-  const report: TrafficReport = { brakedForPlayer: [], enteredOnAi: [], collided: false };
+  const report: TrafficReport = { brakedForPlayer: [], failedToYield: [], collided: false, collidedParked: false };
 
   s.aiSpawnT -= dt;
   if (s.aiSpawnT <= 0) {
-    if (s.ai.length < s.aiTarget) trySpawn(s, map);
-    // Short of cars: try again soon; otherwise check now and then.
-    s.aiSpawnT = s.ai.length < s.aiTarget ? 0.5 + s.aiRng() * 1.0 : 2 + s.aiRng() * 2;
+    const short = activeCars(s) < s.aiTarget && s.ai.length < POOL_MAX;
+    if (short) trySpawn(s, map);
+    // Short of cars: try again soon (sooner for the rest of a bunch); otherwise check now and then.
+    s.aiSpawnT = s.aiBunch ? 0.6 + s.aiRng() * 0.5 : short ? 0.5 + s.aiRng() * 1.0 : 2 + s.aiRng() * 2;
+  }
+  s.aiPullOutT -= dt;
+  if (s.aiPullOutT <= 0) {
+    tryPullOut(s, map);
+    s.aiPullOutT = t.pullOutEvery * (0.5 + s.aiRng());
   }
 
   // Who is on which edge, and where everyone is heading, from this tick's snapshot.
   const onEdge = new Map<number, AiCar[]>();
   for (const o of s.ai) {
+    if (o.mode !== 'drive') continue;
     const id = o.route[o.leg]!;
     const list = onEdge.get(id);
     if (list) list.push(o); else onEdge.set(id, [o]);
   }
   const approaches = new Map<AiCar, Approach | null>();
   for (const o of s.ai) approaches.set(o, approachOf(map, o));
-  watchPlayerStop(s, map);
-  // The player driving into a box that an AI car is already crossing: that car keeps going; the player failed to yield.
+  watchPlayer(s, map);
+  // The player driving into a box: did they go ahead of a car with the right of way, or into one already crossing it?
+  // Judged with the boldest gap any driver accepts (gapMin): the same judgement the AI drives by.
   const box = playerBoxId(s, map);
-  if (box !== null && box !== s.aiPlayerBox && s.car.v > 0.3) {
-    for (const o of s.ai) {
-      const oa = approaches.get(o) ?? null;
-      const ent = o.committed >= 0 ? map.entries.get(edge(map, o.committed).from) : undefined;
-      if (ent?.intersection === box && pastLine(o, oa)) report.enteredOnAi.push(o);
-    }
+  if (box !== null && box !== s.aiPlayerBox && Math.abs(s.car.v) > 0.3) {
+    report.failedToYield.push(...aiAheadOfPlayer(s, map, box, t.gapMin, approaches));
   }
   s.aiPlayerBox = box;
   const player = playerObb(s);
   const ped = s.ped;
 
   // Decided in order: a car that takes the box this tick is already in the box for the cars after it.
-  const commands: Command[] = s.ai.map((c) => decide(s, map, t, dt, c, onEdge, approaches, player, ped));
+  const commands: Command[] = s.ai.map((c) => (c.mode === 'drive' ? decide(s, map, t, dt, c, onEdge, approaches, player, ped) : standing(s, map, dt, c)));
 
   for (let k = s.ai.length - 1; k >= 0; k--) {
     const c = s.ai[k]!;
     const cmd = commands[k]!;
+    c.modeT += dt;
+    if (c.mode !== 'drive') {
+      c.v = 0; c.a = 0;
+      c.state = cmd.state;
+      c.braking = c.mode === 'leaving';
+      c.signal = c.mode === 'leaving' && c.mistake !== 'noSignal' ? -1 : 0;
+      c.stillT = 0;
+      // A parked AI car far out of sight goes away, and its space is free again.
+      if (c.mode === 'parked' && c.modeT > 30 && Math.hypot(c.x - s.car.x, c.z - s.car.z) > t.spawnDistance * 1.3) {
+        s.spacesTaken.delete(c.space);
+        s.ai.splice(k, 1);
+        s.aiStats.arrived++;
+      }
+      continue;
+    }
     // Smooth: acceleration changes at most `jerk` per second, except toward a harder stop than comfortable.
     let a = cmd.a;
     if (a > c.a) a = Math.min(a, c.a + t.jerk * dt);
@@ -432,44 +598,74 @@ export function stepTraffic(s: SimState, tick: Tick): TrafficReport {
     c.braking = cmd.a < -0.4 || c.v <= STILL;
     if (cmd.byPlayer > 0) report.brakedForPlayer.push({ car: c, decel: cmd.byPlayer });
 
-    let gone = false;
+    let gone = false, parked = false;
     while (c.s > edge(map, c.route[c.leg]!).length) {
-      c.s -= edge(map, c.route[c.leg]!).length;
-      if (edge(map, c.route[c.leg]!).id === c.committed) c.committed = -1;
+      const e = edge(map, c.route[c.leg]!);
+      if (c.leg === c.route.length - 1 && e.kind === 'parking' && c.space >= 0) { c.s = e.length; parked = true; break; }
+      c.s -= e.length;
+      if (e.id === c.committed) c.committed = -1;
+      // Off the way out of its space: the space is free.
+      if (e.kind === 'parking' && c.space >= 0) { s.spacesTaken.delete(c.space); c.space = -1; }
       c.leg++;
       if (c.leg >= c.route.length) { gone = true; break; }
     }
-    const outOfSight = Math.hypot(c.x - s.car.x, c.z - s.car.z) > t.spawnDistance * 0.6;
     if (gone) {
       s.ai.splice(k, 1);
       s.aiStats.arrived++;
       continue;
     }
+    // Stopped (or all but) at the end of the way into its space: parked.
+    if (!parked && c.space >= 0 && c.leg === c.route.length - 1 && c.v < 0.3) {
+      const e = edge(map, c.route[c.leg]!);
+      if (e.kind === 'parking' && e.length - c.s < 0.8) parked = true;
+    }
+    if (parked) {
+      c.mode = 'parked'; c.modeT = 0; c.v = 0; c.a = 0; c.state = 'parked'; c.braking = false;
+      s.aiStats.parkedIn++;
+    }
+    const outOfSight = Math.hypot(c.x - s.car.x, c.z - s.car.z) > t.spawnDistance * 0.6;
     if (c.stillT > t.stuckDespawn && outOfSight) {
+      if (c.space >= 0) s.spacesTaken.delete(c.space);
       s.ai.splice(k, 1);
       s.aiStats.stuck++;
       continue;
     }
     place(map, c);
-    c.signal = signalFor(map, c, t);
+    c.signal = c.mode === 'parked' ? 0 : signalFor(map, c, t);
   }
 
   // Collisions with the player (the AI never drives into them; the player can drive into it).
   for (const c of s.ai) {
-    if (obbOverlap(aiObb(c), player)) { report.collided = true; break; }
+    if (!obbOverlap(aiObb(c), player)) continue;
+    if (c.mode !== 'drive') report.collidedParked = true; else report.collided = true;
+    break;
   }
   return report;
 }
 
-/** Turn signal: on before a left or right turn (or while waiting at its line), until round it. */
+/** Turn signal: on before a left or right turn (or while waiting at its line), until round it; right on the way into a
+    parking space. A driver with a late signal puts it on only in the last few metres; one with none, never. */
 function signalFor(map: TrafficMap, c: AiCar, t: TrafficTuning): -1 | 0 | 1 {
+  if (c.mistake === 'noSignal') return 0;
+  const lead = c.mistake === 'lateSignal' ? 6 : t.signalLead;
   let d = -c.s;
-  for (let k = c.leg; k < c.route.length && d < t.signalLead; k++) {
+  for (let k = c.leg; k < c.route.length && d < lead; k++) {
     const e = edge(map, c.route[k]!);
     if (e.kind === 'turn') return e.turn === 'left' ? -1 : e.turn === 'right' ? 1 : 0;
+    if (e.kind === 'parking') return k === 0 && c.leg === 0 && map.graph.nodes[e.from]!.end === 'parking' ? -1 : 1;
     d += e.length;
   }
   return 0;
+}
+
+/** A parked car stands; a leaving one signals, then pulls out when it may. */
+function standing(s: SimState, map: TrafficMap, _dt: number, c: AiCar): Command {
+  if (c.mode === 'leaving' && c.modeT > LEAVE_SIGNAL + (c.id % 4) * 0.5 && mayLeave(s, map, c)) {
+    c.mode = 'drive';
+    c.modeT = 0;
+    c.goT = Math.max(c.goT, c.reaction - 0.3);
+  }
+  return { a: 0, state: c.mode === 'parked' ? 'parked' : 'holding', byPlayer: 0, room: 0 };
 }
 
 function decide(s: SimState, map: TrafficMap, t: TrafficTuning, dt: number, c: AiCar, onEdge: Map<number, AiCar[]>,
@@ -480,7 +676,8 @@ function decide(s: SimState, map: TrafficMap, t: TrafficTuning, dt: number, c: A
   const A = v < 4 ? t.startAccel : t.accel, B = t.comfortBrake;
   const front = c.length / 2;
   let a = idm(v, v0, Infinity, 0, A, B, c.headway, t.minGap);
-  let state: AiState = edge(map, c.route[c.leg]!).turn && edge(map, c.route[c.leg]!).turn !== 'straight' ? 'turning' : 'cruising';
+  const here = edge(map, c.route[c.leg]!);
+  let state: AiState = here.turn && here.turn !== 'straight' ? 'turning' : 'cruising';
   let byPlayer = 0;
   let room = Infinity;
   const consider = (gap: number, vl: number, why: AiState, isPlayer = false, limit = gap - 0.3): void => {
@@ -507,17 +704,42 @@ function decide(s: SimState, map: TrafficMap, t: TrafficTuning, dt: number, c: A
     }
     d += edge(map, id).length;
   }
+  // The end of a parking space it is pulling into: stop with its centre there.
+  if (c.space >= 0 && edge(map, c.route[c.route.length - 1]!).kind === 'parking') {
+    let toEnd = -c.s;
+    for (let k = c.leg; k < c.route.length && toEnd < range; k++) toEnd += edge(map, c.route[k]!).length;
+    // The centre stops at the end: an obstacle minGap beyond where the front bumper will be then.
+    if (toEnd < range) consider(toEnd + t.minGap + 0.5, 0, 'stopping', false, toEnd + 0.5);
+  }
 
-  // Past its line a car clears the intersection: it does not slow or yield for the player there, and stops only short
-  // of actually driving into their car.
+  // Past its line a car clears the intersection: it does not slow or yield for the player there, and brakes only at the
+  // last moment if the player physically blocks it (rule 3). Anywhere else the player in its path is braked for as for
+  // anything else, up to the grip limit (rule 2). Contact is always avoided (rule 1).
   const inBox = pastLine(c, approaches.get(c) ?? null);
+  const lastMoment = (v * v) / (2 * t.maxBrake) + 1.0;
 
-  // 2. Anything else in the swept path: another car, the player, the pedestrian (and its next 3 s of walking).
+  // 2. Anything else in the swept path: another car (moving, parked or leaving), the player, the pedestrian (and its
+  //    next 3 s of walking).
   const near = s.ai.filter((o) => o !== c && !leaders.has(o) && Math.hypot(o.x - c.x, o.z - c.z) < range + 8);
   const playerNear = Math.hypot(player.x - c.x, player.z - c.z) < range + 8;
   const pedNear = ped && Math.hypot(ped.x - c.x, ped.z - c.z) < range + 8 && (ped.moving || ped.wait < 1.5);
   if (near.length || playerNear || pedNear) {
     const reach = c.width / 2 + SWEEP_MARGIN;
+    // The player where they will be when this car gets there (their velocity, up to PLAYER_LOOKAHEAD s on): avoiding
+    // contact always wins, so a player moving into the path counts before they are in it.
+    const pvx = Math.sin(s.car.h) * s.car.v, pvz = -Math.cos(s.car.h) * s.car.v;
+    // A player coming up behind, going its way, is not predicted into its path: that would brake it in front of a car
+    // closing on it. Keeping clear of the car ahead is the follower's job.
+    const behind = (player.x - c.x) * Math.sin(c.h) - (player.z - c.z) * Math.cos(c.h) < 0 && Math.cos(s.car.h - c.h) > 0.5;
+    const playerThere = (p: { x: number; z: number }, dist: number): boolean => {
+      if (pointObbDistance(p.x, p.z, player) < reach) return true;
+      if (behind) return false;
+      const ahead = Math.min(PLAYER_LOOKAHEAD, Math.max(0, dist - front) / Math.max(v, 1));
+      for (const f of [0.5, 1]) {
+        if (pointObbDistance(p.x, p.z, { ...player, x: player.x + pvx * ahead * f, z: player.z + pvz * ahead * f }) < reach) return true;
+      }
+      return false;
+    };
     const seen = new Set<AiCar>();
     let playerHit = false, pedHit = false;
     let leg = c.leg, sOn = c.s + front + 0.5;
@@ -530,7 +752,7 @@ function decide(s: SimState, map: TrafficMap, t: TrafficTuning, dt: number, c: A
         seen.add(o);
         consider(dist - front, Math.max(0, o.v * Math.cos(o.h - p.h)), 'following');
       }
-      if (playerNear && !playerHit && pointObbDistance(p.x, p.z, player) < reach && (!inBox || dist - front < CONTACT_GAP)) {
+      if (playerNear && !playerHit && (!inBox || dist - front < lastMoment) && playerThere(p, dist)) {
         playerHit = true;
         consider(dist - front, Math.max(0, s.car.v * Math.cos(s.car.h - p.h)), 'following', true);
       }
@@ -545,24 +767,34 @@ function decide(s: SimState, map: TrafficMap, t: TrafficTuning, dt: number, c: A
 
   // 3. The intersection ahead: the stop line, and whether it may go in.
   const ap = approaches.get(c);
-  // Committed but still behind its line, and the player moves off at this intersection: hold back after all, if it can
-  // stop comfortably before the line. Over the line (or too close to stop), it goes on and clears.
+  // Took the box but still behind its line, and the player moves off at this intersection: give up its turn, if it can
+  // still stop before the line braking up to the grip limit (rule 2). Over the line, it goes on and clears (rule 3).
   if (ap && c.committed === ap.turn && !inBox && playerMovingIn(s, map, ap.entry.intersection)) {
     const toLine = ap.dist - front - 0.3;
-    if (toLine > (v * v) / (2 * t.comfortBrake * 1.5) - 0.2) c.committed = -1;
+    if (toLine > (v * v) / (2 * t.maxBrake) - 0.2) c.committed = -1;
   }
   if (ap && c.committed !== ap.turn && ap.dist > 0) {
-    const toLine = ap.dist - front - 0.3;        // front bumper this far from 0.3 m behind the line
+    // Front bumper this far from where it stops: 0.3 m behind the line (0.7 m past it for a driver who overshoots).
+    const toLine = ap.dist - front + (c.mistake === 'pastLine' && ap.entry.stops ? 0.7 : -0.3);
     const atLine = toLine < 1.2 && v < 0.1;
     let hold = false;
     if (ap.entry.stops) {
       if (c.stopNode !== ap.entry.node.id) {
         hold = true;
-        if (atLine) { c.stopNode = ap.entry.node.id; c.stopT = 0; c.arrivedT = s.t; }
+        // A slow rolling stop: through the line at walking pace, only when it may go anyway.
+        if (c.mistake === 'rollingStop' && toLine < 2.5 && v < 3.5 && mayEnter(s, map, c, ap, approaches)) {
+          c.stopNode = ap.entry.node.id; c.stopT = c.stopWait; c.arrivedT = s.t;
+          c.committed = ap.turn;
+          hold = false;
+        } else if (atLine) { c.stopNode = ap.entry.node.id; c.stopT = 0; c.arrivedT = s.t; }
       } else {
         if (atLine) c.stopT += dt;
         if (c.stopT < c.stopWait || !mayEnter(s, map, c, ap, approaches)) hold = true;
-        else c.committed = ap.turn;
+        else {
+          c.committed = ap.turn;
+          // Already watching at the line: it moves off promptly (a hesitant driver takes its time).
+          if (v <= STILL && c.mistake !== 'hesitant') c.goT = Math.max(c.goT, c.reaction - 0.25);
+        }
       }
     } else if (mayEnter(s, map, c, ap, approaches)) {
       if (toLine < (v * v) / (2 * t.comfortBrake) + 4) c.committed = ap.turn;

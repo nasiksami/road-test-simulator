@@ -325,7 +325,7 @@ export class View {
     this.lanes.setVisible(this.render.laneGraph === 1);
     this.trees.update(this.render, this.quality, this.camera, sim.t, this.environment.sunDirection, this.shadows.cascadeInfo());
     this.furniture.update(this.render, this.quality, this.camera);
-    this.parked.update(this.render, this.quality, this.camera);
+    this.parked.update(this.render, this.quality, this.camera, sim.parked);
     this.syncTraffic(sim, dt);
     updateDecals(this.render);
 
@@ -361,7 +361,7 @@ export class View {
   private syncTraffic(sim: SimState, dt: number): void {
     const cars = this.trafficCars;
     cars.length = sim.ai.length;
-    sim.ai.forEach((o, i) => { cars[i] = { id: o.id, hue: o.hue, input: aiInput(o) }; });
+    sim.ai.forEach((o, i) => { cars[i] = { id: o.id, hue: o.hue, model: o.model, paint: o.paint, input: aiInput(o) }; });
     this.traffic.update(cars, sim.t, dt, this.render, this.quality, this.camera);
     this.aiPaths.update(sim, this.render.aiPaths === 1);
   }

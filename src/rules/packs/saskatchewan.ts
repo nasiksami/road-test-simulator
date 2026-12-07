@@ -25,7 +25,7 @@ export const saskatchewan: RulePack = {
     points('stop.pastLine', 2, 'Stopped past the stop line'),
     autoFail('stop.ranSign', 'Drove through the stop sign without stopping'),
     points('yield.pedestrian', 5, 'Did not yield to a pedestrian in the crosswalk'),
-    points('yield.crossTraffic', 5, 'Did not yield to cross traffic: another driver had to brake hard'),
+    points('yield.crossTraffic', 5, 'Did not yield the right of way to another driver'),
     points('speed.minor', 2, SPEEDING),
     points('speed.major', 4, SPEEDING),
     points('speed.schoolMinor', 3, SPEEDING),

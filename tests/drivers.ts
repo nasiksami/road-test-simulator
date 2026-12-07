@@ -2,6 +2,8 @@ import { pedRelevant } from '../src/rules/detectors/pedestrian';
 import { saskatchewan } from '../src/rules/packs/saskatchewan';
 import { createSim, setSignal, startSim, step, toggleGear, FIXED_DT, NO_INPUT, type Input, type SimState } from '../src/sim';
 import { phase0World } from '../src/world';
+import { playerMayGo } from '../src/sim/rightOfWay';
+import { trafficMapFor } from '../src/sim/trafficMap';
 
 /* The three scripted drivers from reference/sim.test-drives.js.
    They read sim state the way a player reads the screen and return one tick of input.
@@ -37,6 +39,21 @@ export interface DriveOptions {
 export function selectDrive(s: SimState): void {
   step(s, { ...NO_INPUT, brake: 1 }, FIXED_DT);
   if (!toggleGear(s)) throw new Error('could not leave Park');
+}
+
+/** Speed limit (km/h) that stops the car about 3 m behind a traffic car ahead in its own lane going the same way. */
+function behindLead(s: SimState): number {
+  const c = s.car;
+  let limit = Infinity;
+  for (const o of s.ai) {
+    if (Math.cos(o.h - c.h) < 0.7) continue;
+    const ahead = -(o.x - c.x) * -Math.sin(c.h) + -(o.z - c.z) * Math.cos(c.h);
+    const side = (o.x - c.x) * Math.cos(c.h) + (o.z - c.z) * Math.sin(c.h);
+    if (ahead <= 0 || Math.abs(side) > 1.6) continue;
+    const gap = ahead - 2.3 - o.length / 2 - 3;
+    limit = Math.min(limit, Math.sqrt(2 * 2.5 * Math.max(gap, 0)) * 3.6);
+  }
+  return limit;
 }
 
 export function runDrive(seed: number, mode: DriverMode, options: DriveOptions = {}): DriveResult {
@@ -82,6 +99,7 @@ export function runDrive(seed: number, mode: DriverMode, options: DriveOptions =
         ? 6
         : (c.z < W.schoolZone.startZ + 25 && c.z > W.schoolZone.endZ ? 28 : 45);
       if (c.z < -118) target = 0;
+      target = Math.min(target, behindLead(s));
       // An automatic creeps, so stopping means holding the brake, not just lifting off.
       if (target === 0) inp.brake = 0.6;
       else if (kmh < target - 1) inp.throttle = 0.6;
@@ -104,13 +122,9 @@ export function runDrive(seed: number, mode: DriverMode, options: DriveOptions =
           if (kmh < 0.1) {
             waited += FIXED_DT;
             const pedClear = !pedRelevant(s.ped, W);
-            // Clear: nothing in the intersection, and nothing on PRAIRIE ST heading for it within 95 m.
-            const aiClear = s.ai.every((o) => {
-              if (Math.abs(o.x) < 14 && Math.abs(o.z) < 14) return false;
-              if (Math.abs(o.z) > 4) return true;
-              const toward = -o.x * Math.sin(o.h) > 0;
-              return !toward || Math.abs(o.x) > 95;
-            });
+            // Clear: nobody in the intersection, and nobody who has the right of way over this car by the examiner's own
+            // judgement, with a careful 8 s margin to through traffic (the examiner's minimum is the gap tunable).
+            const aiClear = !s.ai.some((o) => Math.abs(o.x) < 14 && Math.abs(o.z) < 14) && playerMayGo(s, trafficMapFor(W), 8);
             if (waited > 1 && pedClear && aiClear) go = true;
           }
         }
@@ -120,6 +134,7 @@ export function runDrive(seed: number, mode: DriverMode, options: DriveOptions =
       } else if (Math.abs(c.z) < 8) {
         target = 30;
       }
+      target = Math.min(target, behindLead(s));
       if (c.z < W.schoolZone.endZ - 2) {
         signal(1);
         inp.headYaw = c.z > -120 ? turn : 0;

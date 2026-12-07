@@ -56,6 +56,8 @@ interface ShotExtras {
   headDeg: number;
   player?: { x: number; z: number; h: number };
   props: { x: number; z: number; h: number }[];
+  /** Ticks of full throttle in Drive, straight on, after the car is placed (a pull-out caught mid-way). */
+  go: number;
 }
 function shotExtrasFromUrl(): ShotExtras {
   const params = new URLSearchParams(window.location.search);
@@ -69,6 +71,7 @@ function shotExtrasFromUrl(): ShotExtras {
     headDeg: Number(params.get('head')) || 0,
     player: place(params.get('player')),
     props: (params.get('prop') ?? '').split(';').map(place).filter((p) => p !== undefined),
+    go: Math.max(0, Math.floor(Number(params.get('go')) || 0)),
   };
 }
 
@@ -222,8 +225,11 @@ async function boot(): Promise<void> {
 
   // The mouse mode can be changed from the menu or from the debug panel; keep the two in step.
   const mouseMode = byId<HTMLSelectElement>('mouseMode');
+  // Traffic difficulty, likewise (it takes effect when the next test starts).
+  const difficulty = byId<HTMLSelectElement>('difficulty');
   const syncMouseMode = (): void => {
     mouseMode.value = String(tuning.input.mouseMode);
+    difficulty.value = String(tuning.traffic.difficulty);
   };
   const panel = new DebugPanel(stage, tuning, () => { syncMouseMode(); qualityEdited(); }, gpuLabel(view.gpuName()));
   panel.onBenchmark = () => qualityControl.startBenchmark();
@@ -235,6 +241,11 @@ async function boot(): Promise<void> {
   });
   mouseMode.addEventListener('change', () => {
     tuning.input.mouseMode = Number(mouseMode.value);
+    panel.refresh();
+    panel.save();
+  });
+  difficulty.addEventListener('change', () => {
+    tuning.traffic.difficulty = Number(difficulty.value);
     panel.refresh();
     panel.save();
   });
@@ -362,6 +373,11 @@ async function boot(): Promise<void> {
     sim.ai = sim.ai.filter((o) => !obbOverlap(aiObb(o), clear));
     for (const prop of extras.props) view.addProp(prop.x, prop.z, prop.h);
     for (let i = 0; i < b.settleTicks; i++) step(sim, hold, FIXED_DT);
+    if (extras.go > 0) {
+      step(sim, hold, FIXED_DT);
+      toggleGear(sim);
+      for (let i = 0; i < extras.go; i++) step(sim, { ...NO_INPUT, throttle: 1 }, FIXED_DT);
+    }
 
     const options: ViewOptions = extras.view ? { camera: extras.view }
       : typeof b.camera === 'string' ? { camera: b.camera }

@@ -25,9 +25,11 @@ const TRAFFIC_SEED_MIX = 0x9e3779b9;
 /** A drive is fully determined by these options plus the input log. */
 export function createSim({ seed, world, rules, tuning = defaultTuning(), trafficCars }: SimOptions): SimState {
   const rng = makeRng(seed);
+  const parked = townParkedCars(world);
   const s: SimState = {
     world,
-    parked: townParkedCars(world),
+    parked,
+    spacesTaken: new Set(parked.map((p) => p.space!)),
     rules: makeRuleBook(rules),
     tuning,
     seed,
@@ -73,9 +75,12 @@ export function createSim({ seed, world, rules, tuning = defaultTuning(), traffi
     aiRng: makeRng((seed ^ TRAFFIC_SEED_MIX) >>> 0),
     aiTarget: trafficCars ?? trafficTarget(tuning.traffic, tuning.quality.preset),
     aiSpawnT: 0,
-    aiStats: { spawned: 0, arrived: 0, stuck: 0 },
+    aiStats: { spawned: 0, arrived: 0, stuck: 0, parkedIn: 0, pulledOut: 0 },
+    aiPullOutT: 20,
+    aiBunch: null,
     aiPlayerStop: null,
     aiPlayerBox: null,
+    aiPlayerEntry: null,
     ped: null,
     pedPlanned: false,
   };

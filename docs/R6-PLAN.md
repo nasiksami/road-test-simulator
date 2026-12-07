@@ -105,9 +105,18 @@ one hides behind the others, and the soak test only helps if each layer is green
   cars facing each other can go together unless one turns left across the other. Deadlock breaker: after a
   seeded wait the car on the right goes.
 - **Yielding to the player** when the player has the right of way, using the same right-of-way judgement the rules
-  use, so the AI and the examiner never disagree. If the player takes a right of way they don't have, the AI brakes
-  hard. The existing "forced another driver to brake" and collision rules keep working unchanged (the
-  `brakedForPlayer` report stays).
+  use, so the AI and the examiner never disagree. The collision rules keep working unchanged (the `brakedForPlayer`
+  report stays).
+- **When the player takes a right of way they don't have** (decided by the user, 2026-12-07):
+  1. **The AI never causes a collision.** Avoiding contact always wins over every rule below.
+     A car does not brake for a player closing on it from behind: that would only bring the contact on. Keeping
+     clear of the car ahead is the follower's job (found while taking the (c2) shots).
+  2. **A car still on its approach** (not yet at or over its line) brakes hard, up to the grip limit. The player gets
+     the yield fault.
+  3. **A car already in the intersection keeps clearing it.** It does not stop politely or reverse. It brakes only at
+     the last moment if the player physically blocks its path. The player still gets the yield fault.
+- **Gap acceptance** (from the (c1) review): about 4 to 6 s gaps for crossing or turning, varied per driver from the
+  seeded random stream. A 15 s wait at a two-way stop is too long. Still never a crash.
 - **Parking moves:** sometimes a parked car signals and pulls out when there is a gap, or a car pulls into a free
   space. The parked list becomes live sim state, still solid.
 - **Difficulty:** Easy, Normal and Busy set the density and the mistake rate. Mistakes are small and never cause a
@@ -118,6 +127,17 @@ one hides behind the others, and the soak test only helps if each layer is green
   - stopping a little past the line;
   - a hesitant start at an all-way stop.
 - The soak test runs at every difficulty, with mistakes on, plus scripted player drives through every intersection.
+- **Tests the user asked for:** each of the three rules above; gap acceptance never causes a crash over many seeds;
+  the careful driver still scores 0 on every seed.
+- **Follow-ups from the (c1) review, done in this stage:**
+  - traffic indicators clearly visible at 30 m in daylight, front ones included (a brighter flash or a larger lit
+    area);
+  - more turning, and queues of 2 to 4 at a stop line common, within the Low and Medium counts (or by spawning more
+    around the player's route);
+  - bookmark 3 moved to a moment with cross traffic in view;
+  - the AI overlay's planned paths drawn as ribbons, like the people's paths.
+- **Stop with screenshots:** a hard stop when the player pulls out, a car clearing the box, a queue, indicators at
+  30 m.
 
 **(c3) Pedestrians in the sim and yielding to them**
 - Pedestrians move into the sim before they get bodies:

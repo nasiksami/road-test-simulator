@@ -5,7 +5,9 @@
    Do not move a bookmark casually: before/after comparisons across milestones depend on them.
    R5 stage (a) widened the road to 11 m between curbs and moved the stop line back 4.3 m: bookmark 1's car moved to
    the new start curb (x 4.3), bookmark 3's car back behind the new stop line, and bookmark 5's car and camera 1.85 m
-   east together, to the new curb, so its framing is unchanged. Cameras are otherwise as they were. */
+   east together, to the new curb, so its framing is unchanged. Cameras are otherwise as they were.
+   R6 stage (c2), at the user's request: bookmark 3's moment moved from 1680 to 1110 ticks, so cross traffic is in
+   view again with the denser (c2) traffic (two cars on PRAIRIE ST, one each side of the box). Camera and car unchanged. */
 
 import type { CameraMode } from './rig';
 
@@ -53,7 +55,7 @@ export const BOOKMARKS: readonly Bookmark[] = [
     title: 'Raised corner view of the intersection with cross traffic',
     car: { x: 1.75, z: 15, h: 0 },
     camera: { position: [15, 9, 18], lookAt: [0, 0.5, -1], fov: 55 },
-    preRollTicks: 1680,
+    preRollTicks: 1110,
     settleTicks: 0,
   },
   {

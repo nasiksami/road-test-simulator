@@ -1,6 +1,7 @@
 # Status
 
-Last updated: 2026-12-07 (R6 stage (c1) built: traffic AI on the lane graph. Stopped before stage (c2).)
+Last updated: 2026-12-07 (R6 stage (c2) built: right of way with the player, gap acceptance, queues, parking moves,
+difficulty. Stopped before stage (c3).)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -15,13 +16,179 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | Done. All three stages accepted, merged into master. Smaller HUD in the bonnet view too (the user's last fix). **Frame rate on the reference machine still not reported.** |
 | R4 Sound | Engine loops by rpm and load, tyres, wind, indicator, horn, ambience | Not started |
 | R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | Done. Declared complete by the user, merged into master and deployed. Stage (e) part one (Copy results, Low preset) shipped; **the benchmark was never pasted**, so detail distances and budgets were not tuned. |
-| R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | (a0), (a) and (b) accepted. **Stage (c1) built, waiting for your look; (c2) not started.** Branch `r6-life`. Plan approved: `docs/R6-PLAN.md`. |
+| R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | (a0), (a), (b) and (c1) accepted. **Stage (c2) built, waiting for your look; (c3) not started.** Branch `r6-life`. Plan approved: `docs/R6-PLAN.md`. |
 | R7 Atmosphere | Time of day, night, rain, snow, grip by conditions | Not started |
 | Later | Rules and score sheet v2 with replay, Saskatoon slice from OpenStreetMap, parking | Not started |
 
 R2 was built in four stages with a stop after each; all four were accepted.
 
-## R6 stage (c1): traffic AI on the lane graph (2026-12-07; stopped here, stage (c2) not started)
+## R6 stage (c2): intersection etiquette, the player, gap acceptance, parking moves, difficulty (2026-12-07; stopped here, (c3) not started)
+Built on `r6-life` on top of the accepted (c1). The (c1) follow-ups are done as part of it.
+
+**Your note "Also from my drive: [delete this line, or add what you noticed]" came through unfilled.** I took it as
+nothing more to add. If you did notice something, send it with your look at this stage.
+
+### What was built
+- **One right-of-way judgement for the AI and the examiner** (`src/sim/rightOfWay.ts`).
+  - Who goes first at a stop, whether a car is ahead of the player, and whether the player may go are all decided in
+    one place.
+  - The AI yields by it and the `yield.crossTraffic` detector faults by it, so they can't disagree.
+  - The fault's label is now "Did not yield the right of way to another driver". The points are unchanged and still
+    placeholders.
+- **Your three rules for a player who takes a right of way they don't have:**
+  1. **The AI never causes a collision.** The swept-path check now predicts where the player will be (their velocity,
+     up to 2 s on), so a player moving into the path counts before they are in it.
+     - A car does **not** brake for a player closing on it from behind. That would only bring the contact on, and
+       keeping clear is the follower's job. I found this while taking the shots (details under "Found and fixed").
+  2. **A car still on its approach** brakes hard, up to the grip limit (7.5 m/s²). A car that had taken its turn but
+     is still behind its line gives the turn up if it can still stop. The player gets the yield fault.
+  3. **A car past its line keeps clearing the box.** It does not slow politely or reverse, and brakes only at the last
+     moment (its stopping distance plus 1 m) if the player physically blocks it. The player still gets the fault.
+- **All-way stop:**
+  - first to stop goes first;
+  - when two stop together, the car on the right goes;
+  - a stand-off is broken after `deadlockWait` (3 s, plus up to 2 s from the seed).
+  - A car standing at its line with no room past the box doesn't hold priority. That fixed a gridlock on HARVEST.
+- **Gap acceptance** (follow-up 2):
+  - each driver needs a gap between 4.0 and 6.0 s, set per driver from the seeded random stream;
+  - left turns add 0.5 s;
+  - after 5 s of waiting, the needed gap shrinks by 0.1 s per second, never below 4.0 s.
+  - Never a crash: see the tests.
+- **Density and queues** (follow-up 3):
+  - Difficulty (Easy / Normal / Busy) sets the share of the preset's car count (0.6 / 0.85 / 1.0);
+  - it also sets the chance that a new car brings 1 to 3 more behind it (0.25 / 0.55 / 0.75). That's what makes
+    queues.
+  - It stays within the Low and Medium counts. It's on the start menu (Traffic) and in F1.
+- **Small driver habits** on Normal (12 % of drivers) and Busy (25 %): a late or missing signal, 5 to 8 km/h over, a
+  slow rolling stop, stopping a little past the line, a hesitant start. None of them ever causes a crash.
+- **Parking moves:**
+  - a parked car sometimes signals and pulls out into a gap (about every 40 s);
+  - a new car sometimes parks in a free space (8 %).
+  - The parked list is live sim state and stays solid. A space's way in and out must be clear of taken spaces, and no
+    taken space's way in or out may pass over it.
+- **Indicators** (follow-up 1):
+  - the lit lens glow is raised to 4 (`trafficIndicatorGlow`);
+  - a soft amber glow, 0.5 m across, is drawn over each lit lens, front and rear (`trafficFlareSize`, `trafficFlare`).
+    It always faces the camera and is one extra draw call for all cars together.
+- **Bookmark 3** (follow-up 4): its moment moves from 28 s to 18.5 s (1110 pre-roll ticks), so cross traffic is in
+  view again.
+- **AI overlay** (follow-up 5): planned paths are now ribbons like the people's paths:
+  - a dashed route ribbon 0.4 m wide;
+  - a car outline 0.15 m wide;
+  - a bar at the front.
+  - Green means going, red means holding, grey means parked.
+- **Screenshot URL:** a new `go=N` puts the player in Drive and gives full throttle for N ticks, for staged
+  pull-outs.
+
+### Found and fixed while taking the shots
+- **Indicator glows were in the wrong place.** The glow was positioned with the last wheel's (spinning) matrix instead
+  of the body's, so it showed up in the middle of the bonnet or the tailgate. It now sits on the lens.
+  - I also made the lens finder sturdier: it splits clusters by side of the car and takes the median.
+- **A car braked in front of a player closing on it from behind.**
+  - The case: seed 1, at 13 s. A player floors it out of WILLOW, behind a car turning right off PRAIRIE into the same
+    lane.
+  - The player's predicted path ran through that car into its own path, so it braked at the grip limit.
+  - It now doesn't. The player still runs into it, because they never brake; that's their collision.
+  - This also changes one recording: the flat-out driver on seed 5 now gets the same speed fail as every other seed,
+    instead of running into a car. Both are automatic fails.
+
+### Tests (`npm run check`: typecheck, lint, 397 tests, all pass)
+- **Rule 1:**
+  - a player who rolls through every stop and right of way in the town at 15 km/h, in Busy traffic with habits on, is
+    never hit (seeds 1 and 2, all 28 ways in crossed);
+  - a car does not brake for a player closing from behind. Without the fix this fails at −7.5 m/s².
+- **Rule 2:**
+  - a through car 50 m off brakes hard (between −4 and −7.5 m/s²) when the player pulls out, and the player is
+    faulted;
+  - the same pull-out with the car 110 m off is not a fault and the car barely brakes (the case that must not fault);
+  - a car that took the box but is still behind its line holds back, and the player is faulted.
+- **Rule 3:**
+  - a car past its line clears the box, and the player driving in on it is faulted;
+  - at the all-way stop, a left-turner with the player stopped in its path brakes only at the last moment, never
+    reverses, stops within 3 m without contact, then clears once the player has gone. The player is faulted.
+- **Gap acceptance never causes a crash:** soaks on Easy and Busy over several seeds show no overlaps and no stuck
+  cars.
+- **The careful driver scores 0 on every seed:**
+  - 6 seeds in `drives.test.ts` (new times 50, 43, 42, 53, 80, 44 s, since it now waits behind queues);
+  - 12 cases in the world guard.
+- **Queues and waits** (400 s soaks, Normal):
+
+| Seed | Queues of 2+ | Longest | Stop wait p90 | Longest wait |
+| --- | --- | --- | --- | --- |
+| 1 | 28 | 5 | 5.2 s | 15.0 s |
+| 2 | 26 | 3 | 5.6 s | 31.5 s |
+| 3 | 23 | 5 | 3.0 s | 26.3 s |
+| 4 | 32 | 4 | 2.9 s | 12.8 s |
+
+  The longest waits, 26 and 31 s, are left turns across busy PRAIRIE ST. The 90th-percentile wait (p90) is under
+  6 s, so the 15 s two-way-stop waits of (c1) are gone for most drivers.
+- **Recordings re-made deliberately** (`drives.test.ts`, `tests/fixtures/world-guard.json`, each with a dated note):
+  - the careful driver: clean everywhere, with new times;
+  - the rolling driver now also cuts off cross traffic on several seeds;
+  - the flat-out driver: the same speed fail on every seed.
+
+### Sim cost per tick (whole sim, Node, this machine)
+| Cars | Preset | µs per tick | Share of a 16.7 ms frame |
+| --- | --- | --- | --- |
+| 11 | Low | 84 | 0.5 % |
+| 15 | Medium | 207 | 1.2 % |
+| 25 | High | 319 | 1.9 % |
+| 30 | the pool | 438 | 2.6 % |
+
+Medium went from 157 to 207 µs per tick. The gap and right-of-way checks run each tick for every car waiting at a line.
+
+### What to compare in the F1 benchmark (you run it)
+- Low on the AMD chip and Medium on the RTX, as before: fps and the frame-time line.
+- There is one new draw call: the indicator glows, all cars together. The AI overlay (off unless you turn it on) is one
+  mesh.
+- Then try Busy on Low. It's the full preset count with more bunching. If Low drops below 60, tell me the number.
+
+### Shots (`docs/shots/r6c2/`, headless, seed 1)
+- `hard-stop-pull-out.png`: taken from behind car 23, a pickup westbound on PRAIRIE.
+  - The player (red) is pulling out of WILLOW across its lane, 21 m ahead.
+  - The pickup is at 4.4 m/s, braking at 6 m/s², down from 8.6 m/s. Both brake lamps are lit and its left indicator
+    glows.
+  - It stops short; the player is faulted a moment later.
+- `car-clearing-box.png`: the player has driven into the box while car 8, a beige sedan turning left, is clearing it.
+  Car 8 keeps going at 4.5 m/s and passes in front; the player gets `yield.crossTraffic`.
+- `queue-stop-line.png`: about 226 s in, northbound PRAIRIE at WILLOW, looking south from above the corner. The head car
+  is at the line with its indicator lit and three or four behind it.
+  - It's hard to read: the cars parked along the east curb sit right next to the queue, and only the lit indicators and
+    headlights show which cars are queued.
+- `indicators-30m-front.png` and `indicators-30m-rear.png`: car 8 at the southbound line, signalling left, seen from
+  30 m in front and 30 m behind (40° view, 720 px high). Both lit lenses read as clear amber dots.
+  - The front one is small: about 6 px across at this distance.
+  - Behind it, the pickup shows its rear left indicator clearly.
+- `3-intersection-corner-before.png` / `-after.png`: bookmark 3. Before, the box was empty. After, a pickup turns
+  through the box with its right indicator glowing, a sedan crosses westbound, and four cars wait or come on the far
+  approaches.
+- `ai-overlay-before.png` / `-after.png`: before, 1-pixel lines. After, ribbons that read at this height: green dashes
+  for the cars going, red for the one holding, and the player's route in cyan.
+
+### Falls short
+- **The indicator glow is tied to sim time and to each car's phase.** A frozen screenshot catches it lit only about
+  half the time; I picked lit moments.
+- **At 30 m the front glow is small** (6 px at 720p, 40° view). It's brighter than before but not large. If it still
+  doesn't read when you drive, raise `trafficFlareSize` (0.5 m now) or `trafficFlare` (1.6) in F1 and tell me the
+  value.
+- **The queue shot is busy.** Parked cars next to the queue make it hard to see which cars are queued.
+- **Two waits of 26 to 31 s** for a left turn across PRAIRIE on seeds 2 and 3. That's realistic in a busy stretch, but
+  longer than the rest.
+- **The "player behind" exemption** applies whenever the player is behind the car and heading within 60° of it. If
+  you drive up beside a car and cut in sharply, it is judged by the normal swept path, not this exemption.
+
+### What to watch while driving
+- **Indicators** (feel, I can't judge it): can you see the front indicators of cars waiting across the intersection,
+  about 30 m away, in daylight? And the rear ones of the car ahead in a queue?
+- **AI braking** (feel): pull out in front of a car on PRAIRIE.
+  - It should brake hard but stay smooth: no reversing, no stopping dead from 50 km/h in a car length.
+  - Then drive into the box while a car is already crossing. It should carry on and clear, not stop politely.
+- **Waiting at a two-way stop:** cars should go after a 4 to 6 s gap, sooner when they've waited a while. Tell me if
+  any still sit there too long, or if any pull out too boldly.
+- **Queues:** 2 to 4 cars at a stop line should be common. Try Busy from the start menu.
+- **Parking:** now and then a parked car signals and pulls out, and a car pulls into a free space.
+
+## R6 stage (c1): traffic AI on the lane graph (2026-12-07; accepted by the user the same day)
 Step 1 (the e2e waits) is committed on its own (`3476788`). boot, head and pause now step the sim through a test
 hook (`__rts.advance`) instead of waiting on frames. Run alone, all three pass: boot 3.8 min, head 6.8 min, pause
 16 min on the software renderer. They check the same things as before.

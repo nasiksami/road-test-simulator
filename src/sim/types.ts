@@ -67,17 +67,31 @@ export interface Car {
 }
 
 /** What an AI car is doing, for the F1 overlay: free on the road, following a car (or the player), slowing for a stop
-    line, crosswalk or a gap it is waiting for, standing at one, or going round a corner. */
-export type AiState = 'cruising' | 'following' | 'stopping' | 'holding' | 'turning';
+    line, crosswalk or a gap it is waiting for, standing at one, going round a corner, or parked at the curb. */
+export type AiState = 'cruising' | 'following' | 'stopping' | 'holding' | 'turning' | 'parked';
+
+/** A driver's one small habit (R6 stage (c2)), from the difficulty's mistake rate. None of them may cause a crash. */
+export type AiMistake = 'none' | 'lateSignal' | 'noSignal' | 'speeding' | 'rollingStop' | 'pastLine' | 'hesitant';
+
+/** Driving the lanes; parked at the curb (standing still, solid, not counted in the town's car count); or about to
+    pull out of a space (signalling, waiting for a gap in the lane). */
+export type AiMode = 'drive' | 'parked' | 'leaving';
 
 /** An AI car driving the lane graph (R6 stage (c1), src/sim/traffic.ts). */
 export interface AiCar {
   id: number;
-  /** Colour index for the renderer. */
+  /** Colour index for the renderer, or the exact paint of a car that was parked before it pulled out. */
   hue: number;
-  /** Size of its model (the renderer picks the model from the id the same way). */
+  paint: string | null;
+  /** Its model (index into the world's `trafficPlan.cars`) and that model's size. */
+  model: number;
   length: number;
   width: number;
+  mode: AiMode;
+  /** Seconds in this mode (a leaving car signals a while before it looks for a gap). */
+  modeT: number;
+  /** The parking space it stands in or is heading for (`townParkingSpaces` index), or -1. */
+  space: number;
   /** Lane-graph edge ids from where it came in to where it leaves, the leg it is on and how far along it (m). */
   route: number[];
   leg: number;
@@ -98,6 +112,11 @@ export interface AiCar {
   headway: number;
   reaction: number;
   stopWait: number;
+  /** Gap (s) this driver accepts to cross or turn in front of traffic, and how long it waits at an all-way stand-off
+      before it breaks it. */
+  gap: number;
+  patience: number;
+  mistake: AiMistake;
   state: AiState;
   braking: boolean;
   signal: -1 | 0 | 1;
@@ -112,7 +131,7 @@ export interface AiCar {
   goT: number;
   /** Seconds standing still (stuck watchdog). */
   stillT: number;
-  /** True once the player has been marked for making this car brake hard. */
+  /** True once the player has been marked for not yielding to this car. */
   penalized: boolean;
 }
 
@@ -123,6 +142,9 @@ export interface AiStats {
   arrived: number;
   /** Taken away by the stuck watchdog. */
   stuck: number;
+  /** Parking moves: cars that parked at a free space, and parked cars that pulled out. */
+  parkedIn: number;
+  pulledOut: number;
 }
 
 export interface Pedestrian {
@@ -159,8 +181,15 @@ export interface RuleBook {
 
 export interface SimState {
   readonly world: Grid;
-  /** Cars parked at the curb (from the world's parking plan). Solid: driving into one is an automatic fail. */
-  readonly parked: readonly ParkedCar[];
+  /** Cars parked at the curb from the start (the world's parking plan), less any that have pulled out since (R6 stage
+      (c2): such a car becomes an AI car). Solid: driving into one is an automatic fail. */
+  parked: ParkedCar[];
+  /** Parking spaces taken now (`townParkingSpaces` indices): by a parked car, an AI car parked or parking there. */
+  spacesTaken: Set<number>;
+  /** Seconds until a parked car next tries to pull out. */
+  aiPullOutT: number;
+  /** Cars still to come in behind the last one at a town edge (a bunch): the source node and how many. */
+  aiBunch: { source: number; count: number } | null;
   readonly rules: RuleBook;
   /** Live tuning values. The debug panel may change them between ticks. */
   readonly tuning: Tuning;
@@ -231,6 +260,8 @@ export interface SimState {
   /** The intersection box the player's car was in last tick (id), or null: entering one is checked against the AI
       cars already in it. */
   aiPlayerBox: string | null;
+  /** The entry the player last drove up to (node id), so their way through a box is known while they are in it. */
+  aiPlayerEntry: number | null;
   ped: Pedestrian | null;
   pedPlanned: boolean;
 }

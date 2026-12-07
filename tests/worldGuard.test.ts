@@ -18,7 +18,14 @@ import { runDrive, type DriveOptions, type DriverMode } from './drivers';
    drive. What changed: the careful driver is still clean on every case, with different waits at the stop sign; the
    flat-out driver fails the same way; the rolling driver's pedestrian and cross-traffic marks moved between seeds
    (seeds 1, 6, 7, 12 now cut off the pedestrian; 3 gains and 5, 10 lose yield.crossTraffic; 9 swaps the pedestrian
-   for cross traffic), and seed 8 no longer ends in a collision (the old scripted car could not brake; the AI does). */
+   for cross traffic), and seed 8 no longer ends in a collision (the old scripted car could not brake; the AI does).
+
+   Re-recorded deliberately on 2026-12-07 for R6 stage (c2): denser traffic (queues at stop lines), parking moves,
+   drivers' small habits, and the right-of-way judgement shared by the AI and the examiner. Every replay still matches
+   its drive. What changed: the careful driver is still clean on every case (it now waits behind cars queued at the
+   line, so its times moved); the rolling driver now also cuts off cross traffic on seeds 1 (two cars), 6, 7, 8, 11
+   and 12; everything else gives the same result (an AI car no longer brakes for a player closing on it from behind,
+   so the flat-out driver's speed fail is the same on every seed). */
 
 const DIR = new URL('./fixtures/', import.meta.url);
 const FIXTURE = new URL('./fixtures/world-guard.json', import.meta.url);

@@ -1,6 +1,6 @@
 import { crossRoadOf, halfWidthOf } from './curbs';
 import { townLots, zRange } from './grid';
-import { townParkedCars } from './parking';
+import { townParkingSpaces } from './parking';
 import type { P2 } from './sight';
 import type { Grid, GridIntersection } from './types';
 
@@ -65,6 +65,8 @@ export interface LaneEdge {
   intersection?: string;
   turn?: Turn;
   road?: RoadName;
+  /** Parking moves: the space (`townParkingSpaces` index) this edge leaves or enters. */
+  space?: number;
 }
 
 export interface Conflict {
@@ -474,16 +476,16 @@ export function buildLaneGraph(grid: Grid): LaneGraph {
     }
   }
 
-  // --- Parking spaces (where the parked cars stand): out into the lane ahead, and in from the lane behind.
-  for (const car of townParkedCars(grid)) {
-    const f: P2 = [Math.sin(car.heading), -Math.cos(car.heading)];
-    const c: P2 = [car.x, car.z];
+  // --- Parking spaces, taken or free (R6 stage (c2)): out into the lane ahead, and in from the lane behind.
+  for (const space of townParkingSpaces(grid)) {
+    const f: P2 = [Math.sin(space.heading), -Math.cos(space.heading)];
+    const c: P2 = [space.x, space.z];
     const foot = nearestLine(c, f, 5);
     // Both ways in and out must fit on the lane (not the case right at the end of a street).
     if (!foot || foot.s - plan.parkingJoin < 0.5 || foot.s + plan.parkingJoin > foot.line.length - 0.5) continue;
     b.node(c).end = 'parking';
-    b.edge('parking', curve(c, f, join(foot, plan.parkingJoin)!, f), stubSpeed);
-    b.edge('parking', curve(join(foot, -plan.parkingJoin)!, f, c, f), stubSpeed);
+    b.edge('parking', curve(c, f, join(foot, plan.parkingJoin)!, f), stubSpeed, { space: space.index });
+    b.edge('parking', curve(join(foot, -plan.parkingJoin)!, f, c, f), stubSpeed, { space: space.index });
   }
 
   // --- Cut every street lane into edges at the joins and the school zone's ends.
