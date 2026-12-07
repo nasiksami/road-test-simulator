@@ -1,4 +1,10 @@
-# R6 Life: plan (2026-12-04, waiting for the user's approval; no code yet)
+# R6 Life: plan (2026-12-04, approved)
+
+**Paused after stage (c2) (user, 2026-12-07).** Stages (a0) to (c2) are built, accepted up to (c1), and merged into
+master. R8, the Saskatoon slice from OpenStreetMap, comes next. Stages (c3) pedestrians in the sim, (d) animated
+people and (e) traffic lights follow R8 and are built on the real map, not on the grid from (a0). Where this plan
+names grid streets or intersections for those stages, read it as "the matching place on the real map"; the plan for
+them will be revisited when R6 resumes.
 
 Branch `r6-life`. Each stage ends with a stop, five bookmark shots before and after in `docs/shots/r6<stage>/`,
 draw calls and triangles per bookmark, and a list for the user to judge.
@@ -139,7 +145,7 @@ one hides behind the others, and the soak test only helps if each layer is green
 - **Stop with screenshots:** a hard stop when the player pulls out, a car clearing the box, a queue, indicators at
   30 m.
 
-**(c3) Pedestrians in the sim and yielding to them**
+**(c3) Pedestrians in the sim and yielding to them** (after R8, on the real map)
 - Pedestrians move into the sim before they get bodies:
   - they walk the pedestrian graph from (a), wait at corners, and cross at crosswalks, marked or unmarked;
   - they don't step out in front of a car that can't stop.
@@ -149,7 +155,7 @@ one hides behind the others, and the soak test only helps if each layer is green
   without waiting for art.
 - The soak test gains: no pedestrian struck by the AI, and no pedestrian waiting more than 60 s.
 
-### (d) Pedestrians: models and animation
+### (d) Pedestrians: models and animation (after R8, on the real map)
 - **Candidates:** Quaternius animated character packs (CC0), Kenney animated characters (CC0, stylised); for
   dogs, a CC0 animated dog.
   - Mixamo is **not** allowed: its licence is neither CC0 nor CC BY.
@@ -160,7 +166,7 @@ one hides behind the others, and the soak test only helps if each layer is green
 - Joggers and dog walkers are pedestrian types with their own speeds. The dog follows on a leash line.
 - Expected cost: about 5 to 7 calls on High; 30 people at about 3,000 triangles near and 500 far.
 
-### (e) Traffic lights
+### (e) Traffic lights (after R8, on the real map)
 - A procedurally built Canadian vertical signal head (red over amber over green) with a backboard, on a pole with a
   mast arm, plus pedestrian heads with walk, don't walk and a countdown. No download needed. Saskatoon's details
   (backboard border, pole style) are checked from public city documents, not from Street View.

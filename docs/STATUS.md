@@ -1,7 +1,7 @@
 # Status
 
-Last updated: 2026-12-07 (R6 stage (c2) built: right of way with the player, gap acceptance, queues, parking moves,
-difficulty. Stopped before stage (c3).)
+Last updated: 2026-12-07 (R6 paused after stage (c2), merged into master and deployed. R8, the Saskatoon slice from
+OpenStreetMap, is next on branch `r8-osm`; not started.)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -16,11 +16,23 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | Done. All three stages accepted, merged into master. Smaller HUD in the bonnet view too (the user's last fix). **Frame rate on the reference machine still not reported.** |
 | R4 Sound | Engine loops by rpm and load, tyres, wind, indicator, horn, ambience | Not started |
 | R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | Done. Declared complete by the user, merged into master and deployed. Stage (e) part one (Copy results, Low preset) shipped; **the benchmark was never pasted**, so detail distances and budgets were not tuned. |
-| R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | (a0), (a), (b) and (c1) accepted. **Stage (c2) built, waiting for your look; (c3) not started.** Branch `r6-life`. Plan approved: `docs/R6-PLAN.md`. |
+| R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | **Paused after (c2)** (user, 2026-12-07). (a0), (a), (b) and (c1) accepted; (c2) built and waiting for your look. Merged into master and deployed. (c3) pedestrians, (d) animated people and (e) traffic lights follow R8, on the real map. Plan approved: `docs/R6-PLAN.md`. |
 | R7 Atmosphere | Time of day, night, rain, snow, grip by conditions | Not started |
-| Later | Rules and score sheet v2 with replay, Saskatoon slice from OpenStreetMap, parking | Not started |
+| R8 Saskatoon slice | The real neighbourhood from OpenStreetMap (credit "Map data from OpenStreetMap") | Next. Branch `r8-osm` created from master; nothing built yet. |
+| Later | Rules and score sheet v2 with replay, parking | Not started |
 
 R2 was built in four stages with a stop after each; all four were accepted.
+
+## R6 paused; merged and deployed (2026-12-07)
+- Change of plan (user): R6 stops after stage (c2). R8, the Saskatoon slice from OpenStreetMap, starts next. R6 stages
+  (c3), (d) and (e) follow R8 and are built on the real map. `docs/R6-PLAN.md` says so.
+- `npm run check` passed on `r6-life` (397 tests). `r6-life` is merged into master (`db55b64`) and pushed.
+- The Pages deploy (run 47908092995) passed. The live site, https://nasiksami.github.io/road-test-simulator/, loads in
+  headless Chromium: start card over the cockpit, traffic in the mirror, the Traffic difficulty menu present, no page
+  errors and no failed requests.
+- Noticed on the live site: the start card still says "R3 VIEWS · ROUTE 1". Left as it is.
+- Still waiting from you: your look at (c2) (list below), and the F1 benchmark on the reference machine.
+- Branch `r8-osm` created from master. Nothing built on it yet.
 
 ## R6 stage (c2): intersection etiquette, the player, gap acceptance, parking moves, difficulty (2026-12-07; stopped here, (c3) not started)
 Built on `r6-life` on top of the accepted (c1). The (c1) follow-ups are done as part of it.
