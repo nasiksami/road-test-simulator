@@ -17,5 +17,11 @@ export function detectTrafficConflicts(s: SimState, report: TrafficReport): void
       record(s, 'yield.crossTraffic', 'Intersection');
     }
   }
+  // Drove into the intersection while another car was already crossing it.
+  for (const car of report.enteredOnAi) {
+    if (car.penalized) continue;
+    car.penalized = true;
+    record(s, 'yield.crossTraffic', 'Intersection');
+  }
   if (report.collided) record(s, 'collision.vehicle');
 }

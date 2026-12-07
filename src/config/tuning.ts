@@ -229,6 +229,7 @@ export const TUNING_SPEC = {
     markingOpacity: p(1, 0.2, 1, 0.05, '', 'Road paint and decal opacity'),
     // Debug view of the lane graph (R6 stage (a)): lanes, turns, stubs, pedestrian paths, holds and conflicts.
     laneGraph: choice(0, 'Lane graph overlay (debug)', OFF_ON),
+    aiPaths: choice(0, 'Traffic AI: planned paths and states (debug)', OFF_ON),
     markingFarBoost: p(1.5, 0, 4, 0.1, '×', 'Road paint opacity boost far away (offsets mipmap thinning)'),
     markingFarStart: p(25, 5, 100, 1, 'm', 'Paint boost starts'),
     markingFarFull: p(150, 30, 400, 5, 'm', 'Paint boost full'),
@@ -366,6 +367,30 @@ export const TUNING_SPEC = {
     maxPixelRatio: p(2, 0.5, 2, 0.25, '×', 'Resolution cap (device pixels per CSS pixel)'),
     detailRange: p(1, 0.4, 1, 0.05, '×', 'Detail distance: scales how far trees, shrubs, houses, furniture and parked-car detail reach'),
   },
+  traffic: {
+    // R6 stage (c1): the traffic AI. Read by the simulation, so every number here is part of what a replay needs.
+    // The car count is taken at the start of each test from the preset then in force.
+    carsLow: p(10, 0, 32, 1, '', 'Cars in town on the Low preset (next test)'),
+    carsMedium: p(16, 0, 32, 1, '', 'Cars in town on the Medium preset (next test)'),
+    carsHigh: p(24, 0, 32, 1, '', 'Cars in town on High and Custom (next test)'),
+    accel: p(1.5, 0.5, 3, 0.05, 'm/s²', 'Following: easy acceleration'),
+    startAccel: p(2.0, 0.5, 3.5, 0.05, 'm/s²', 'Acceleration away from a stop line'),
+    comfortBrake: p(2.2, 1, 4, 0.05, 'm/s²', 'Following: comfortable braking'),
+    maxBrake: p(7.5, 4, 9.5, 0.1, 'm/s²', 'Hardest braking (emergencies only)'),
+    headway: p(2.0, 1, 3, 0.05, 's', 'Following gap at speed (each driver ±0.25 s)'),
+    minGap: p(2.0, 1, 4, 0.1, 'm', 'Gap to the car ahead when stopped'),
+    jerk: p(3.0, 1, 10, 0.1, 'm/s³', 'Most the acceleration changes per second (smooth starts and stops)'),
+    speedSpread: p(0.07, 0, 0.15, 0.01, '', 'Drivers keep this share under the limit, at most (seeded per driver)'),
+    reactionMin: p(0.4, 0, 2, 0.05, 's', 'Reaction before moving off: quickest driver'),
+    reactionMax: p(1.0, 0, 3, 0.05, 's', 'Reaction before moving off: slowest driver'),
+    stopWait: p(1.0, 0.5, 4, 0.1, 's', 'Shortest full stop at a stop sign'),
+    gapStraight: p(7.0, 3, 12, 0.1, 's', 'Gap accepted from a stop to cross a through street'),
+    gapRight: p(6.5, 3, 12, 0.1, 's', 'Gap accepted from a stop to turn right into a through street'),
+    gapLeft: p(7.5, 3, 12, 0.1, 's', 'Gap accepted to turn left across traffic'),
+    signalLead: p(30, 10, 60, 1, 'm', 'Turn signal on this far before the turn'),
+    spawnDistance: p(120, 40, 300, 5, 'm', 'New cars appear at least this far from the player'),
+    stuckDespawn: p(90, 30, 600, 5, 's', 'A car stopped this long, out of sight, is taken away'),
+  },
 } as const satisfies Record<string, Record<string, ParamSpec>>;
 
 export type TuningSection = keyof typeof TUNING_SPEC;
@@ -378,6 +403,7 @@ export type CarTuning = Values<typeof TUNING_SPEC.car>;
 export type DriverTuning = Values<typeof TUNING_SPEC.driver>;
 export type CameraTuning = Values<typeof TUNING_SPEC.camera>;
 export type QualityTuning = Values<typeof TUNING_SPEC.quality>;
+export type TrafficTuning = Values<typeof TUNING_SPEC.traffic>;
 export interface Tuning {
   vehicle: VehicleTuning;
   input: InputTuning;
@@ -386,6 +412,7 @@ export interface Tuning {
   driver: DriverTuning;
   camera: CameraTuning;
   quality: QualityTuning;
+  traffic: TrafficTuning;
 }
 
 export const TUNING_SECTIONS: { key: TuningSection; title: string }[] = [
@@ -396,6 +423,7 @@ export const TUNING_SECTIONS: { key: TuningSection; title: string }[] = [
   { key: 'quality', title: 'Quality' },
   { key: 'render', title: 'Lighting, shadows and effects' },
   { key: 'car', title: 'Car look, cockpit and body lean' },
+  { key: 'traffic', title: 'Traffic AI' },
 ];
 
 /** A fresh, independent copy of the starting values. */

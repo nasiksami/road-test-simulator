@@ -14,6 +14,7 @@ import { InputReader, type Action } from './ui/input';
 import { QualityControl } from './ui/qualityControl';
 import { benchReport } from './ui/benchReport';
 import { hideScoreSheet, showScoreSheet } from './ui/scoreSheet';
+import { aiObb, obbOverlap } from './sim/traffic';
 import { phase0World } from './world';
 
 /* Wires the pure simulation to the renderer, input and UI.
@@ -77,12 +78,15 @@ function bookmarkFromUrl(): Bookmark | undefined {
   const id = Number(params.get('shot'));
   const bookmark = Number.isInteger(id) ? findBookmark(id) : undefined;
   // For looking closely at something: ?shot=5&cam=x,y,z,lookX,lookY,lookZ,fov moves that bookmark's camera.
+  // &pre=N runs N ticks before the car is placed instead of the bookmark's own (traffic at another moment).
+  const pre = Number(params.get('pre'));
+  const timed = bookmark && Number.isInteger(pre) && pre > 0 ? { ...bookmark, preRollTicks: pre } : bookmark;
   const cam = params.get('cam')?.split(',').map(Number);
-  if (bookmark && cam?.length === 7 && cam.every(Number.isFinite)) {
+  if (timed && cam?.length === 7 && cam.every(Number.isFinite)) {
     const [x, y, z, lx, ly, lz, fov] = cam as [number, number, number, number, number, number, number];
-    return { ...bookmark, camera: { position: [x, y, z], lookAt: [lx, ly, lz], fov } };
+    return { ...timed, camera: { position: [x, y, z], lookAt: [lx, ly, lz], fov } };
   }
-  return bookmark;
+  return timed;
 }
 
 function showLoadError(message: string): void {
@@ -97,6 +101,7 @@ async function boot(): Promise<void> {
   const tuning = loadTuning();
   // &lanes=1 shows the lane graph overlay (screenshots of the debug view).
   if (new URLSearchParams(window.location.search).get('lanes') === '1') tuning.render.laneGraph = 1;
+  if (new URLSearchParams(window.location.search).get('ai') === '1') tuning.render.aiPaths = 1;
   let view: View;
   try {
     view = new View(canvas, world, tuning);
@@ -352,6 +357,9 @@ async function boot(): Promise<void> {
     for (let i = 0; i < b.preRollTicks; i++) step(sim, hold, FIXED_DT);
     const at = extras.player ?? b.car;
     Object.assign(sim.car, { x: at.x, z: at.z, h: at.h, v: 0, vy: 0, r: 0 });
+    // The car is put down by hand: take away any traffic car standing where it lands (screenshots only).
+    const clear = { x: at.x, z: at.z, h: at.h, hl: world.vehicle.length / 2 + 1, hw: world.vehicle.width / 2 + 0.5 };
+    sim.ai = sim.ai.filter((o) => !obbOverlap(aiObb(o), clear));
     for (const prop of extras.props) view.addProp(prop.x, prop.z, prop.h);
     for (let i = 0; i < b.settleTicks; i++) step(sim, hold, FIXED_DT);
 

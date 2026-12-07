@@ -29,6 +29,10 @@ export interface PoseInput {
   reverse: boolean;
   /** Tail and head lamps on (night, from R7); daytime running lamps glow regardless. */
   lights: boolean;
+  /** The sim's own longitudinal and sideways acceleration (m/s²). When given, the body leans from these; otherwise
+      from the change in speed and heading between frames (screenshot props). */
+  ax?: number;
+  ay?: number;
 }
 
 export interface PoseTuning {
@@ -66,9 +70,9 @@ export interface TrafficPose {
 
 export const newPoseState = (): PoseState => ({ spin: 0, pitch: 0, roll: 0, v: 0, heading: 0, started: false });
 
-/** The Phase 0 cross traffic: straight along PRAIRIE ST, east (dir 1) or west (dir -1). Stage (c) replaces it. */
-export function phase0Input(ai: AiCar): PoseInput {
-  return { x: ai.x, z: ai.z, heading: ai.dir === 1 ? Math.PI / 2 : -Math.PI / 2, v: ai.v, steer: 0, braking: ai.braking, signal: 0, reverse: false, lights: false };
+/** An AI car as the sim has it (R6 stage (c1)): pitch, roll, brake lamps and indicators come from what it does. */
+export function aiInput(ai: AiCar): PoseInput {
+  return { x: ai.x, z: ai.z, heading: ai.h, v: ai.v, steer: ai.steer, braking: ai.braking, signal: ai.signal, reverse: false, lights: false, ax: ai.a, ay: ai.ay };
 }
 
 /** Is an indicator lit at sim time t? `phase` (0 to 1) staggers cars so they do not all blink together. */
@@ -95,9 +99,9 @@ export function stepPose(state: PoseState, input: PoseInput, dt: number, wheelRa
     state.v = input.v;
     state.heading = input.heading;
   }
-  const ax = dt > 0 ? (input.v - state.v) / dt : 0;
   const yawRate = dt > 0 ? wrapAngle(input.heading - state.heading) / dt : 0;
-  const ay = input.v * yawRate;
+  const ax = input.ax ?? (dt > 0 ? (input.v - state.v) / dt : 0);
+  const ay = input.ay ?? input.v * yawRate;
   const follow = Math.min(1, dt * tune.ease);
   const clamp = (a: number): number => Math.max(-tune.maxTilt, Math.min(tune.maxTilt, a));
   state.pitch += (clamp(ax * tune.pitchPerAccel) - state.pitch) * follow;

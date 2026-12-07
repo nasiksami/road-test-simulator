@@ -4,10 +4,10 @@
   "points": 0,
   "autoFail": null,
   "passed": true,
-  "t": 39.166667,
+  "t": 42.066667,
   "events": [],
-  "ticks": 2350,
-  "trace": "fe037c2d",
+  "ticks": 2524,
+  "trace": "2ad481a4",
   "replay": true
  },
  "careful seed 2": {
@@ -15,10 +15,10 @@
   "points": 0,
   "autoFail": null,
   "passed": true,
-  "t": 51.3,
+  "t": 40,
   "events": [],
-  "ticks": 3078,
-  "trace": "82066c33",
+  "ticks": 2400,
+  "trace": "b89c47a6",
   "replay": true
  },
  "careful seed 3": {
@@ -26,10 +26,10 @@
   "points": 0,
   "autoFail": null,
   "passed": true,
-  "t": 58.133333,
+  "t": 75.483333,
   "events": [],
-  "ticks": 3488,
-  "trace": "312b46ef",
+  "ticks": 4529,
+  "trace": "381fdee0",
   "replay": true
  },
  "careful seed 4": {
@@ -37,10 +37,10 @@
   "points": 0,
   "autoFail": null,
   "passed": true,
-  "t": 61.116667,
+  "t": 50.7,
   "events": [],
-  "ticks": 3667,
-  "trace": "df2cf927",
+  "ticks": 3042,
+  "trace": "0c19d443",
   "replay": true
  },
  "careful seed 5": {
@@ -48,10 +48,10 @@
   "points": 0,
   "autoFail": null,
   "passed": true,
-  "t": 78.233333,
+  "t": 44.933333,
   "events": [],
-  "ticks": 4694,
-  "trace": "5763bb84",
+  "ticks": 2696,
+  "trace": "9e0cee73",
   "replay": true
  },
  "careful seed 6": {
@@ -59,10 +59,10 @@
   "points": 0,
   "autoFail": null,
   "passed": true,
-  "t": 38.766667,
+  "t": 45.866667,
   "events": [],
-  "ticks": 2326,
-  "trace": "d5075ee4",
+  "ticks": 2752,
+  "trace": "5e946400",
   "replay": true
  },
  "careful seed 7": {
@@ -70,10 +70,10 @@
   "points": 0,
   "autoFail": null,
   "passed": true,
-  "t": 46.65,
+  "t": 42.316667,
   "events": [],
-  "ticks": 2799,
-  "trace": "e57197ca",
+  "ticks": 2539,
+  "trace": "1c0db132",
   "replay": true
  },
  "careful seed 8": {
@@ -81,10 +81,10 @@
   "points": 0,
   "autoFail": null,
   "passed": true,
-  "t": 60.483333,
+  "t": 45.433333,
   "events": [],
-  "ticks": 3629,
-  "trace": "c0e10283",
+  "ticks": 2726,
+  "trace": "e1db338f",
   "replay": true
  },
  "careful seed 9": {
@@ -92,10 +92,10 @@
   "points": 0,
   "autoFail": null,
   "passed": true,
-  "t": 65,
+  "t": 42.416667,
   "events": [],
-  "ticks": 3900,
-  "trace": "1a7a96ac",
+  "ticks": 2545,
+  "trace": "7da3544f",
   "replay": true
  },
  "careful seed 10": {
@@ -103,10 +103,10 @@
   "points": 0,
   "autoFail": null,
   "passed": true,
-  "t": 92.05,
+  "t": 52.033333,
   "events": [],
-  "ticks": 5523,
-  "trace": "57a8f3e2",
+  "ticks": 3122,
+  "trace": "ee1c445e",
   "replay": true
  },
  "careful seed 11": {
@@ -114,10 +114,10 @@
   "points": 0,
   "autoFail": null,
   "passed": true,
-  "t": 40.95,
+  "t": 66.1,
   "events": [],
-  "ticks": 2457,
-  "trace": "f9c95b26",
+  "ticks": 3966,
+  "trace": "e31fc304",
   "replay": true
  },
  "careful seed 12": {
@@ -125,15 +125,15 @@
   "points": 0,
   "autoFail": null,
   "passed": true,
-  "t": 76,
+  "t": 45.7,
   "events": [],
-  "ticks": 4560,
-  "trace": "79a286c4",
+  "ticks": 2742,
+  "trace": "efc770ea",
   "replay": true
  },
  "rolling seed 1": {
   "outcome": "finished",
-  "points": 10,
+  "points": 15,
   "autoFail": null,
   "passed": false,
   "t": 35.316667,
@@ -152,6 +152,14 @@
     "pts": 2,
     "where": "Start",
     "t": 0.3,
+    "auto": false
+   },
+   {
+    "ruleId": "yield.pedestrian",
+    "label": "Did not yield to a pedestrian in the crosswalk",
+    "pts": 5,
+    "where": "Crosswalk",
+    "t": 16.01666666666704,
     "auto": false
    },
    {
@@ -188,7 +196,7 @@
    }
   ],
   "ticks": 2119,
-  "trace": "484f6f35",
+  "trace": "05dd8d3f",
   "replay": true
  },
  "rolling seed 2": {
@@ -256,12 +264,12 @@
    }
   ],
   "ticks": 2119,
-  "trace": "5b5e09d7",
+  "trace": "4b745053",
   "replay": true
  },
  "rolling seed 3": {
   "outcome": "finished",
-  "points": 15,
+  "points": 20,
   "autoFail": null,
   "passed": false,
   "t": 35.316667,
@@ -288,6 +296,14 @@
     "pts": 5,
     "where": "Crosswalk",
     "t": 16.01666666666704,
+    "auto": false
+   },
+   {
+    "ruleId": "yield.crossTraffic",
+    "label": "Did not yield to cross traffic: another driver had to brake hard",
+    "pts": 5,
+    "where": "Intersection",
+    "t": 16.31666666666702,
     "auto": false
    },
    {
@@ -324,7 +340,7 @@
    }
   ],
   "ticks": 2119,
-  "trace": "0a40e646",
+  "trace": "c508a0ee",
   "replay": true
  },
  "rolling seed 4": {
@@ -384,10 +400,70 @@
    }
   ],
   "ticks": 2119,
-  "trace": "7b12c3e0",
+  "trace": "efe1bb42",
   "replay": true
  },
  "rolling seed 5": {
+  "outcome": "finished",
+  "points": 10,
+  "autoFail": null,
+  "passed": false,
+  "t": 35.316667,
+  "events": [
+   {
+    "ruleId": "pullOut.noSignal",
+    "label": "No left signal before pulling out",
+    "pts": 1,
+    "where": "Start",
+    "t": 0.3,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOut.noShoulderCheck",
+    "label": "No left shoulder check before pulling out",
+    "pts": 2,
+    "where": "Start",
+    "t": 0.3,
+    "auto": false
+   },
+   {
+    "ruleId": "stop.rolling",
+    "label": "Rolling stop at the stop sign",
+    "pts": 4,
+    "where": "Stop sign",
+    "t": 17.18333333333364,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.noSignal",
+    "label": "No right signal before pulling over",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.noShoulderCheck",
+    "label": "No right shoulder check before pulling over",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.farFromCurb",
+    "label": "Parked too far from the curb",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   }
+  ],
+  "ticks": 2119,
+  "trace": "4d7ff690",
+  "replay": true
+ },
+ "rolling seed 6": {
   "outcome": "finished",
   "points": 15,
   "autoFail": null,
@@ -411,71 +487,11 @@
     "auto": false
    },
    {
-    "ruleId": "stop.rolling",
-    "label": "Rolling stop at the stop sign",
-    "pts": 4,
-    "where": "Stop sign",
-    "t": 17.18333333333364,
-    "auto": false
-   },
-   {
-    "ruleId": "yield.crossTraffic",
-    "label": "Did not yield to cross traffic: another driver had to brake hard",
+    "ruleId": "yield.pedestrian",
+    "label": "Did not yield to a pedestrian in the crosswalk",
     "pts": 5,
-    "where": "Intersection",
-    "t": 18.016666666666925,
-    "auto": false
-   },
-   {
-    "ruleId": "pullOver.noSignal",
-    "label": "No right signal before pulling over",
-    "pts": 1,
-    "where": "Pull-over",
-    "t": 35.316666666665945,
-    "auto": false
-   },
-   {
-    "ruleId": "pullOver.noShoulderCheck",
-    "label": "No right shoulder check before pulling over",
-    "pts": 1,
-    "where": "Pull-over",
-    "t": 35.316666666665945,
-    "auto": false
-   },
-   {
-    "ruleId": "pullOver.farFromCurb",
-    "label": "Parked too far from the curb",
-    "pts": 1,
-    "where": "Pull-over",
-    "t": 35.316666666665945,
-    "auto": false
-   }
-  ],
-  "ticks": 2119,
-  "trace": "5503b5ea",
-  "replay": true
- },
- "rolling seed 6": {
-  "outcome": "finished",
-  "points": 10,
-  "autoFail": null,
-  "passed": false,
-  "t": 35.316667,
-  "events": [
-   {
-    "ruleId": "pullOut.noSignal",
-    "label": "No left signal before pulling out",
-    "pts": 1,
-    "where": "Start",
-    "t": 0.3,
-    "auto": false
-   },
-   {
-    "ruleId": "pullOut.noShoulderCheck",
-    "label": "No left shoulder check before pulling out",
-    "pts": 2,
-    "where": "Start",
-    "t": 0.3,
+    "where": "Crosswalk",
+    "t": 16.01666666666704,
     "auto": false
    },
    {
@@ -512,11 +528,79 @@
    }
   ],
   "ticks": 2119,
-  "trace": "b6c0e34e",
+  "trace": "e430b105",
   "replay": true
  },
  "rolling seed 7": {
   "outcome": "finished",
+  "points": 15,
+  "autoFail": null,
+  "passed": false,
+  "t": 35.316667,
+  "events": [
+   {
+    "ruleId": "pullOut.noSignal",
+    "label": "No left signal before pulling out",
+    "pts": 1,
+    "where": "Start",
+    "t": 0.3,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOut.noShoulderCheck",
+    "label": "No left shoulder check before pulling out",
+    "pts": 2,
+    "where": "Start",
+    "t": 0.3,
+    "auto": false
+   },
+   {
+    "ruleId": "yield.pedestrian",
+    "label": "Did not yield to a pedestrian in the crosswalk",
+    "pts": 5,
+    "where": "Crosswalk",
+    "t": 16.01666666666704,
+    "auto": false
+   },
+   {
+    "ruleId": "stop.rolling",
+    "label": "Rolling stop at the stop sign",
+    "pts": 4,
+    "where": "Stop sign",
+    "t": 17.18333333333364,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.noSignal",
+    "label": "No right signal before pulling over",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.noShoulderCheck",
+    "label": "No right shoulder check before pulling over",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   },
+   {
+    "ruleId": "pullOver.farFromCurb",
+    "label": "Parked too far from the curb",
+    "pts": 1,
+    "where": "Pull-over",
+    "t": 35.316666666665945,
+    "auto": false
+   }
+  ],
+  "ticks": 2119,
+  "trace": "3a94a4c3",
+  "replay": true
+ },
+ "rolling seed 8": {
+  "outcome": "finished",
   "points": 10,
   "autoFail": null,
   "passed": false,
@@ -572,72 +656,12 @@
    }
   ],
   "ticks": 2119,
-  "trace": "33e609a1",
-  "replay": true
- },
- "rolling seed 8": {
-  "outcome": "failed",
-  "points": 17,
-  "autoFail": "Collision with another vehicle",
-  "passed": false,
-  "t": 18.133333,
-  "events": [
-   {
-    "ruleId": "pullOut.noSignal",
-    "label": "No left signal before pulling out",
-    "pts": 1,
-    "where": "Start",
-    "t": 0.3,
-    "auto": false
-   },
-   {
-    "ruleId": "pullOut.noShoulderCheck",
-    "label": "No left shoulder check before pulling out",
-    "pts": 2,
-    "where": "Start",
-    "t": 0.3,
-    "auto": false
-   },
-   {
-    "ruleId": "yield.pedestrian",
-    "label": "Did not yield to a pedestrian in the crosswalk",
-    "pts": 5,
-    "where": "Crosswalk",
-    "t": 16.01666666666704,
-    "auto": false
-   },
-   {
-    "ruleId": "stop.rolling",
-    "label": "Rolling stop at the stop sign",
-    "pts": 4,
-    "where": "Stop sign",
-    "t": 17.18333333333364,
-    "auto": false
-   },
-   {
-    "ruleId": "yield.crossTraffic",
-    "label": "Did not yield to cross traffic: another driver had to brake hard",
-    "pts": 5,
-    "where": "Intersection",
-    "t": 18.016666666666925,
-    "auto": false
-   },
-   {
-    "ruleId": "collision.vehicle",
-    "label": "Collision with another vehicle",
-    "pts": null,
-    "where": "Intersection",
-    "t": 18.133333333333585,
-    "auto": true
-   }
-  ],
-  "ticks": 1088,
-  "trace": "457fdd26",
+  "trace": "e5a603c7",
   "replay": true
  },
  "rolling seed 9": {
   "outcome": "finished",
-  "points": 20,
+  "points": 15,
   "autoFail": null,
   "passed": false,
   "t": 35.316667,
@@ -659,11 +683,11 @@
     "auto": false
    },
    {
-    "ruleId": "yield.pedestrian",
-    "label": "Did not yield to a pedestrian in the crosswalk",
+    "ruleId": "yield.crossTraffic",
+    "label": "Did not yield to cross traffic: another driver had to brake hard",
     "pts": 5,
-    "where": "Crosswalk",
-    "t": 16.01666666666704,
+    "where": "Intersection",
+    "t": 16.31666666666702,
     "auto": false
    },
    {
@@ -672,14 +696,6 @@
     "pts": 4,
     "where": "Stop sign",
     "t": 17.18333333333364,
-    "auto": false
-   },
-   {
-    "ruleId": "yield.crossTraffic",
-    "label": "Did not yield to cross traffic: another driver had to brake hard",
-    "pts": 5,
-    "where": "Intersection",
-    "t": 18.016666666666925,
     "auto": false
    },
    {
@@ -708,12 +724,12 @@
    }
   ],
   "ticks": 2119,
-  "trace": "b3866e06",
+  "trace": "6796bd67",
   "replay": true
  },
  "rolling seed 10": {
   "outcome": "finished",
-  "points": 20,
+  "points": 10,
   "autoFail": null,
   "passed": false,
   "t": 35.316667,
@@ -735,27 +751,11 @@
     "auto": false
    },
    {
-    "ruleId": "yield.pedestrian",
-    "label": "Did not yield to a pedestrian in the crosswalk",
-    "pts": 5,
-    "where": "Crosswalk",
-    "t": 16.01666666666704,
-    "auto": false
-   },
-   {
     "ruleId": "stop.rolling",
     "label": "Rolling stop at the stop sign",
     "pts": 4,
     "where": "Stop sign",
     "t": 17.18333333333364,
-    "auto": false
-   },
-   {
-    "ruleId": "yield.crossTraffic",
-    "label": "Did not yield to cross traffic: another driver had to brake hard",
-    "pts": 5,
-    "where": "Intersection",
-    "t": 18.016666666666925,
     "auto": false
    },
    {
@@ -784,7 +784,7 @@
    }
   ],
   "ticks": 2119,
-  "trace": "b6527a39",
+  "trace": "078686e4",
   "replay": true
  },
  "rolling seed 11": {
@@ -852,12 +852,12 @@
    }
   ],
   "ticks": 2119,
-  "trace": "03d43a80",
+  "trace": "28685331",
   "replay": true
  },
  "rolling seed 12": {
   "outcome": "finished",
-  "points": 10,
+  "points": 15,
   "autoFail": null,
   "passed": false,
   "t": 35.316667,
@@ -876,6 +876,14 @@
     "pts": 2,
     "where": "Start",
     "t": 0.3,
+    "auto": false
+   },
+   {
+    "ruleId": "yield.pedestrian",
+    "label": "Did not yield to a pedestrian in the crosswalk",
+    "pts": 5,
+    "where": "Crosswalk",
+    "t": 16.01666666666704,
     "auto": false
    },
    {
@@ -912,7 +920,7 @@
    }
   ],
   "ticks": 2119,
-  "trace": "56b46283",
+  "trace": "59a2c6db",
   "replay": true
  },
  "flatOut seed 1": {
@@ -964,7 +972,7 @@
    }
   ],
   "ticks": 449,
-  "trace": "13d948b5",
+  "trace": "34d2f6ae",
   "replay": true
  },
  "flatOut seed 2": {
@@ -1016,7 +1024,7 @@
    }
   ],
   "ticks": 449,
-  "trace": "ad264ad5",
+  "trace": "28ae7fe1",
   "replay": true
  },
  "flatOut seed 3": {
@@ -1068,7 +1076,7 @@
    }
   ],
   "ticks": 449,
-  "trace": "21f77424",
+  "trace": "0789ea6f",
   "replay": true
  },
  "flatOut seed 4": {
@@ -1120,7 +1128,7 @@
    }
   ],
   "ticks": 449,
-  "trace": "0f1cbbe7",
+  "trace": "7daeda56",
   "replay": true
  },
  "flatOut seed 5": {
@@ -1172,7 +1180,7 @@
    }
   ],
   "ticks": 449,
-  "trace": "a9f06636",
+  "trace": "531758d9",
   "replay": true
  },
  "flatOut seed 6": {
@@ -1224,7 +1232,7 @@
    }
   ],
   "ticks": 449,
-  "trace": "4a95b23b",
+  "trace": "f1095c13",
   "replay": true
  },
  "flatOut seed 7": {
@@ -1276,7 +1284,7 @@
    }
   ],
   "ticks": 449,
-  "trace": "c7ac403c",
+  "trace": "6f1a1003",
   "replay": true
  },
  "flatOut seed 8": {
@@ -1328,7 +1336,7 @@
    }
   ],
   "ticks": 449,
-  "trace": "221e55c8",
+  "trace": "41574401",
   "replay": true
  },
  "flatOut seed 9": {
@@ -1380,7 +1388,7 @@
    }
   ],
   "ticks": 449,
-  "trace": "5ecaa9f5",
+  "trace": "ca9800fc",
   "replay": true
  },
  "flatOut seed 10": {
@@ -1432,7 +1440,7 @@
    }
   ],
   "ticks": 449,
-  "trace": "6119c94f",
+  "trace": "0083226e",
   "replay": true
  },
  "flatOut seed 11": {
@@ -1484,7 +1492,7 @@
    }
   ],
   "ticks": 449,
-  "trace": "29fc6b1e",
+  "trace": "110a6c89",
   "replay": true
  },
  "flatOut seed 12": {
@@ -1536,7 +1544,7 @@
    }
   ],
   "ticks": 449,
-  "trace": "04af463e",
+  "trace": "08d37199",
   "replay": true
  },
  "careful, no head turns, seed 1": {
@@ -1544,7 +1552,7 @@
   "points": 3,
   "autoFail": null,
   "passed": true,
-  "t": 39.166667,
+  "t": 42.066667,
   "events": [
    {
     "ruleId": "pullOut.noShoulderCheck",
@@ -1559,12 +1567,12 @@
     "label": "No right shoulder check before pulling over",
     "pts": 1,
     "where": "Pull-over",
-    "t": 39.166666666665726,
+    "t": 42.06666666666556,
     "auto": false
    }
   ],
-  "ticks": 2350,
-  "trace": "8e479b01",
+  "ticks": 2524,
+  "trace": "d4735448",
   "replay": true
  },
  "careful, no head turns, seed 2": {
@@ -1572,7 +1580,7 @@
   "points": 3,
   "autoFail": null,
   "passed": true,
-  "t": 51.3,
+  "t": 40,
   "events": [
    {
     "ruleId": "pullOut.noShoulderCheck",
@@ -1587,12 +1595,12 @@
     "label": "No right shoulder check before pulling over",
     "pts": 1,
     "where": "Pull-over",
-    "t": 51.29999999999837,
+    "t": 39.99999999999901,
     "auto": false
    }
   ],
-  "ticks": 3078,
-  "trace": "58d905dd",
+  "ticks": 2400,
+  "trace": "0d5398a2",
   "replay": true
  },
  "careful, no head turns, seed 3": {
@@ -1600,7 +1608,7 @@
   "points": 3,
   "autoFail": null,
   "passed": true,
-  "t": 58.133333,
+  "t": 75.483333,
   "events": [
    {
     "ruleId": "pullOut.noShoulderCheck",
@@ -1615,12 +1623,12 @@
     "label": "No right shoulder check before pulling over",
     "pts": 1,
     "where": "Pull-over",
-    "t": 58.133333333331315,
+    "t": 75.48333333333034,
     "auto": false
    }
   ],
-  "ticks": 3488,
-  "trace": "e7cee6f5",
+  "ticks": 4529,
+  "trace": "463ca7cd",
   "replay": true
  },
  "careful, no head turns, seed 4": {
@@ -1628,7 +1636,7 @@
   "points": 3,
   "autoFail": null,
   "passed": true,
-  "t": 61.116667,
+  "t": 50.7,
   "events": [
    {
     "ruleId": "pullOut.noShoulderCheck",
@@ -1643,12 +1651,12 @@
     "label": "No right shoulder check before pulling over",
     "pts": 1,
     "where": "Pull-over",
-    "t": 61.11666666666448,
+    "t": 50.699999999998404,
     "auto": false
    }
   ],
-  "ticks": 3667,
-  "trace": "184b0e24",
+  "ticks": 3042,
+  "trace": "17303e2f",
   "replay": true
  },
  "careful, no head turns, seed 5": {
@@ -1656,7 +1664,7 @@
   "points": 3,
   "autoFail": null,
   "passed": true,
-  "t": 78.233333,
+  "t": 44.933333,
   "events": [
    {
     "ruleId": "pullOut.noShoulderCheck",
@@ -1671,12 +1679,12 @@
     "label": "No right shoulder check before pulling over",
     "pts": 1,
     "where": "Pull-over",
-    "t": 78.23333333333018,
+    "t": 44.933333333332065,
     "auto": false
    }
   ],
-  "ticks": 4694,
-  "trace": "e77839a4",
+  "ticks": 2696,
+  "trace": "b219b18b",
   "replay": true
  },
  "careful, no head turns, seed 6": {
@@ -1684,7 +1692,7 @@
   "points": 3,
   "autoFail": null,
   "passed": true,
-  "t": 38.766667,
+  "t": 45.866667,
   "events": [
    {
     "ruleId": "pullOut.noShoulderCheck",
@@ -1699,12 +1707,12 @@
     "label": "No right shoulder check before pulling over",
     "pts": 1,
     "where": "Pull-over",
-    "t": 38.76666666666575,
+    "t": 45.866666666665346,
     "auto": false
    }
   ],
-  "ticks": 2326,
-  "trace": "c6313ff6",
+  "ticks": 2752,
+  "trace": "c3ee4ec2",
   "replay": true
  },
  "careful in the parking lane": {
@@ -1724,7 +1732,7 @@
    }
   ],
   "ticks": 259,
-  "trace": "05d8eb32",
+  "trace": "0ea47651",
   "replay": true
  },
  "careful, pulls over far out": {
@@ -1732,19 +1740,19 @@
   "points": 1,
   "autoFail": null,
   "passed": true,
-  "t": 39.15,
+  "t": 42.05,
   "events": [
    {
     "ruleId": "pullOver.farFromCurb",
     "label": "Parked too far from the curb",
     "pts": 1,
     "where": "Pull-over",
-    "t": 39.14999999999906,
+    "t": 42.049999999998896,
     "auto": false
    }
   ],
-  "ticks": 2349,
-  "trace": "3d9885c2",
+  "ticks": 2523,
+  "trace": "42908b39",
   "replay": true
  },
  "careful, hugging the curb": {
@@ -1772,7 +1780,7 @@
    }
   ],
   "ticks": 259,
-  "trace": "65a98388",
+  "trace": "38f32e63",
   "replay": true
  },
  "careful, near the curb": {
@@ -1792,7 +1800,7 @@
    }
   ],
   "ticks": 259,
-  "trace": "9ea72887",
+  "trace": "d1c6a564",
   "replay": true
  }
 }

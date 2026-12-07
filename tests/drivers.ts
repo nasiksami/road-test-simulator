@@ -104,14 +104,19 @@ export function runDrive(seed: number, mode: DriverMode, options: DriveOptions =
           if (kmh < 0.1) {
             waited += FIXED_DT;
             const pedClear = !pedRelevant(s.ped, W);
+            // Clear: nothing in the intersection, and nothing on PRAIRIE ST heading for it within 95 m.
             const aiClear = s.ai.every((o) => {
-              const ahead = (0 - o.x) * o.dir;
-              return ahead < -8 || ahead > 95;
+              if (Math.abs(o.x) < 14 && Math.abs(o.z) < 14) return false;
+              if (Math.abs(o.z) > 4) return true;
+              const toward = -o.x * Math.sin(o.h) > 0;
+              return !toward || Math.abs(o.x) > 95;
             });
             if (waited > 1 && pedClear && aiClear) go = true;
           }
         }
-        if (go) target = 30;
+        // Going, but not into a car that has the intersection now: wait while one is in it and this car is not yet over
+        // its own line.
+        if (go) target = d > -1 && s.ai.some((o) => Math.abs(o.x) < 12 && Math.abs(o.z) < 12) ? 0 : 30;
       } else if (Math.abs(c.z) < 8) {
         target = 30;
       }

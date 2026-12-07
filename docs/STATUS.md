@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-04 (R6 stage (b) accepted with fixes; fixes done, the pickup added. Stopped before stage (c1).)
+Last updated: 2026-12-07 (R6 stage (c1) built: traffic AI on the lane graph. Stopped before stage (c2).)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -15,13 +15,172 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | Done. All three stages accepted, merged into master. Smaller HUD in the bonnet view too (the user's last fix). **Frame rate on the reference machine still not reported.** |
 | R4 Sound | Engine loops by rpm and load, tyres, wind, indicator, horn, ambience | Not started |
 | R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | Done. Declared complete by the user, merged into master and deployed. Stage (e) part one (Copy results, Low preset) shipped; **the benchmark was never pasted**, so detail distances and budgets were not tuned. |
-| R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | (a0), (a) and (b) accepted; stage (b) fixes done. **Stage (c1) not started.** Branch `r6-life`. Plan approved: `docs/R6-PLAN.md`. |
+| R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | (a0), (a) and (b) accepted. **Stage (c1) built, waiting for your look; (c2) not started.** Branch `r6-life`. Plan approved: `docs/R6-PLAN.md`. |
 | R7 Atmosphere | Time of day, night, rain, snow, grip by conditions | Not started |
 | Later | Rules and score sheet v2 with replay, Saskatoon slice from OpenStreetMap, parking | Not started |
 
 R2 was built in four stages with a stop after each; all four were accepted.
 
-## R6 stage (b) fixes (2026-12-04, after the user's look; stopped here, stage (c1) not started)
+## R6 stage (c1): traffic AI on the lane graph (2026-12-07; stopped here, stage (c2) not started)
+Step 1 (the e2e waits) is committed on its own (`3476788`). boot, head and pause now step the sim through a test
+hook (`__rts.advance`) instead of waiting on frames. Run alone, all three pass: boot 3.8 min, head 6.8 min, pause
+16 min on the software renderer. They check the same things as before.
+
+### What was built
+- **Where it lives:** `src/sim/traffic.ts` and `src/sim/trafficMap.ts`. Pure sim: fixed 60 Hz, its own seeded
+  random stream (`aiRng`), no Three.js; the ESLint purity rule passes. Replays from seed plus input log still match
+  (worldGuard checks all 46 scripted drives tick by tick).
+- **Routes:** each car drives lane edges and turning paths from a town edge to a town edge. At each intersection it
+  goes straight (55 %), right (22.5 %) or left (22.5 %).
+- **Speed:** each driver's speed is the limit less up to 7 %. Cars slow ahead of turns to the lane graph's turn
+  speeds, and in the school zone.
+- **Following:** IDM.
+  - Gap: 2 s at speed, 2 m standing.
+  - Acceleration: 1.5 m/s² (2.0 from a stop). Comfortable braking 2.2 m/s², at most 7.5.
+  - Jerk is limited to 3 m/s³, so stops and starts are smooth. In the soak, less than 0.2 % of ticks brake harder
+    than comfortable.
+  - It also sweeps the path ahead for other cars, the player and the pedestrian.
+- **Stop signs:** a full stop with the front bumper behind the line, for 1 s plus up to 0.8 s by driver. Then the
+  car goes when the way is clear. **Crosswalk holds:** it waits for the pedestrian.
+- **Who goes (a cautious stand-in until (c2)):**
+  - Through traffic before cars from a stop.
+  - First stopped, first to go.
+  - Gaps: 7 s straight, 6.5 s right, 7.5 s left.
+  - It never enters a conflicting path that another car has taken, nor a box with no room on the far side.
+- **The player at the same intersection** (your rules from this session):
+  - A player who stopped first goes first. If they then sit still for 4 s, the AI takes it as being waved on.
+  - A car that has taken the intersection but is still behind its line holds back when the player moves off.
+  - A car over its line clears the intersection. It does not slow or yield for the player there; it stops only short
+    of actually driving into the player's car.
+  - A player who enters while such a car is in the box gets `yield.crossTraffic`, scored under the existing rule.
+- **Indicators:** on 30 m before a turn (or while waiting at its line), off once round it.
+- **The car models:** pitch, roll, brake lamps and indicators come from the sim's real acceleration, lateral
+  acceleration and signal (`aiInput`), not from guesses.
+- **Spawning:**
+  - Cars spawn at town edges more than 120 m from the player.
+  - At the start they fill the roads at least 50 m from the player.
+  - They despawn when they reach their edge.
+  - A watchdog removes a car stood still 90 s out of sight; it never fired in any test.
+- **Count by preset:** Low 10, Medium 16, High 24 (F1 panel, Traffic AI). The count is read at the start of each
+  test.
+- **F1 panel, "Traffic AI: planned paths and states":** each car's next 60 m as a dashed line, and its outline,
+  coloured by state:
+  - green: cruising;
+  - cyan: following;
+  - orange: slowing for a line or a gap;
+  - red: holding;
+  - violet: turning.
+
+  `&ai=1` in the URL turns it on.
+
+### Not as planned / left for (c2)
+- **Not covered:**
+  - Back lanes, driveways and parking.
+  - Proper all-way-stop etiquette: only first-come-first-go and through-before-stop are done, with no "car on the
+    right" rule.
+  - Yielding to the player by the rules' own right-of-way judgement.
+- **Your rule clashes with the plan for (c2):** the plan says the AI brakes hard when the player takes a right of
+  way they don't have. Your rule from this session says a car past its line clears and does not dodge. I followed
+  your rule. (c2) needs to settle which applies where.
+- **Soak length:** 400 s per seed, not the plan's 10 minutes, because a test ends at 420 s.
+  - High count: 8 seeds.
+  - Low and Medium counts: 2 seeds each.
+  - The standstill limit is 45 s, not 30 s. At a busy two-way stop, a car waiting for a 7.5 s gap can wait longer
+    than 30 s.
+
+### Tests (`npm run check`: typecheck, lint, 375 tests, all pass; the five bookmark shots pass)
+- **Overlap and stuck checks:** over 8 seeds × 400 s at 24 cars, plus 4 runs at 10 and 16 cars:
+  - no two cars ever overlap, and nothing goes NaN;
+  - no car is stuck;
+  - every car leaves at an edge;
+  - the count holds.
+- **Stop lines:** obeyed every time (full stop behind the line).
+- **Smoothness:** braking never beyond 7.5 m/s², hard braking rare, signals on at least 2 s before every turn.
+- **Determinism:** the same seed gives the same traffic; another seed gives different traffic.
+- **Each checker fails on a broken case:** overlapping cars, and a car rolling through a stop line.
+- **Queue behind the player:** cars queue behind the player parked in their lane and stop 0.8 to 6 m short.
+- **The two cases you asked for:**
+  - a car behind its line holds back when the player moves off (with the rule switched off, this test fails);
+  - a car past its line clears without slowing, and the player who drives in on it gets `yield.crossTraffic`.
+- **Recorded results, re-recorded deliberately** (`drives.test.ts` and the worldGuard fixture; reasons in each
+  file's header). The two scripted cross-traffic cars are gone, and the traffic draws on its own random stream:
+  - the careful driver is still clean on every seed; only its wait at the stop sign changed;
+  - the flat-out driver fails the same way;
+  - the rolling driver's pedestrian and cross-traffic marks moved between seeds;
+  - rolling seed 8 used to end in a collision with the old scripted car (which could not brake) and no longer does.
+
+### Sim cost per tick (whole sim, Node, this machine)
+| Cars | Preset | µs per tick | Share of a 16.7 ms frame |
+| --- | --- | --- | --- |
+| 10 | Low | 78 | 0.5 % |
+| 16 | Medium | 157 | 0.9 % |
+| 24 | High | 267 | 1.6 % |
+| 32 | most the panel allows | 406 | 2.4 % |
+
+### What to compare in the F1 benchmark (you run it)
+- **What to run:**
+  - Low on the AMD chip and Medium on the RTX, as last time: fps, and the frame-time line, sim ms in particular.
+  - Then the same with the traffic count set to 0 in the F1 panel. That is the cost of the traffic.
+- **What to expect:**
+  - The sim should add well under 1 ms a frame.
+  - Drawing costs more than the sim. Before (c1) there were only the two scripted cars; now there are 10 on Low and
+    16 on Medium, each a full car model with lamps (see the draw-call counts in the bookmark log).
+  - If Low drops below 60, try 6 cars and tell me.
+
+### Shots (`docs/shots/r6c1/`)
+- `traffic-prairie.png`: PRAIRIE from a raised corner. One car is mid left turn and another mid right turn, while
+  parked cars line the cross street.
+- `traffic-aspen.png`: ASPEN, an all-way stop. A car crosses the box while two wait at the far stop line and one
+  comes from the east.
+- `traffic-signal-turn.png`: from behind the left-turning car. Its rear left indicator is lit amber.
+- `traffic-queue-stop-line.png`: three cars nose to tail at the southbound WILLOW stop line on PRAIRIE, waiting for
+  through traffic on PRAIRIE.
+- `traffic-ai-overlay.png`: the F1 overlay over the lane graph. The two turning cars are outlined in violet, with
+  their dashed paths.
+- Bookmarks `1` to `5`, `-before` and `-after`. The before set is stage (b)'s after set: nothing drawn changed
+  between them.
+- The traffic shots use bookmark 3 with `&pre=<ticks>`, a new screenshot-only URL option that runs to another moment
+  of seed 1. The player's car stays at the start curb.
+- **Found and fixed:** the first bookmark 3 after shot had a traffic car inside the player's car. A bookmark puts the
+  player's car down by hand after the pre-roll, and an AI car was standing on that spot. Bookmarks now take away any
+  traffic car where the player's car lands; this is screenshot code only, not the sim.
+- **Bookmark 3 has lost its cross traffic.** Its timing was set for the two old scripted cars, and at that tick the AI
+  cars are elsewhere. I left the bookmark as it is (bookmarks are not moved casually); `traffic-prairie.png` is the
+  view with traffic. Say if you want its moment moved.
+
+| Bookmark (High, software renderer, counts only) | Draw calls (b) → (c1) | Triangles (b) → (c1) |
+| --- | --- | --- |
+| 1 Driver's seat | 182 → 188 | 2.47 M → 2.51 M |
+| 2 Chase at the stop sign | 143 → 144 | 1.83 M → 1.92 M |
+| 3 Raised corner | 132 → 131 | 1.65 M → 1.62 M |
+| 4 School zone | 133 → 137 | 1.39 M → 1.42 M |
+| 5 Pull-over | 129 → 135 | 1.26 M → 1.30 M |
+
+All traffic is still one merged mesh, so the 24 cars add almost no draw calls.
+
+### Falls short
+- In daylight the indicator is visible but not bright at 20 m. In the queue shot the front indicators can't be seen
+  at all from that angle.
+- The overlay's dashed paths are thin, one pixel wide, and fade at a distance. They read best close up.
+- Traffic is still light for a town this size: with 24 cars, queues of three are rare (one in 400 s on seed 1).
+- The AI waits a long time at a two-way stop for a 7 s gap (up to about 15 s in the queue shot). It is
+  cautious by design ("if in doubt, wait") and will feel timid.
+
+### What to watch while driving
+1. **Smoothness:** cars ahead of you should brake early and smoothly, and pull away gently. Brake lamps should come
+   on as they slow, not only when stopped.
+2. **Indicators:** they should come on about 30 m before a turn and go off after it.
+3. **Stop signs:** cars should stop fully behind the line, pause about 1 to 2 s, then go.
+4. **The PRAIRIE face-off:**
+   - Stop at your line, then go. A car waiting opposite should let you through.
+   - Wait 4 s or more without moving and it should go. If you move off just as it starts, it should stop again if
+     it has not yet crossed its line.
+   - Once it is over its line, driving in front of it costs you `yield.crossTraffic`.
+5. **Lean:** cars leaning in turns and nosing down when braking should look natural, not exaggerated.
+6. **Spawning:** no car should pop in or out where you can see it.
+7. **Frame rate:** see the benchmark section above.
+
+## R6 stage (b) fixes (2026-12-04, after the user's look)
 The user accepted stage (b) with fixes. Done in this order:
 
 ### Browsers: audit of today's launches

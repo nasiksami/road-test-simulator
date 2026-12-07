@@ -66,19 +66,63 @@ export interface Car {
   ay: number;
 }
 
+/** What an AI car is doing, for the F1 overlay: free on the road, following a car (or the player), slowing for a stop
+    line, crosswalk or a gap it is waiting for, standing at one, or going round a corner. */
+export type AiState = 'cruising' | 'following' | 'stopping' | 'holding' | 'turning';
+
+/** An AI car driving the lane graph (R6 stage (c1), src/sim/traffic.ts). */
 export interface AiCar {
   id: number;
-  x: number;
-  z: number;
-  /** 1 = eastbound, -1 = westbound */
-  dir: Direction;
-  v: number;
-  cruise: number;
   /** Colour index for the renderer. */
   hue: number;
+  /** Size of its model (the renderer picks the model from the id the same way). */
+  length: number;
+  width: number;
+  /** Lane-graph edge ids from where it came in to where it leaves, the leg it is on and how far along it (m). */
+  route: number[];
+  leg: number;
+  s: number;
+  x: number;
+  z: number;
+  /** Heading, radians: 0 = north, clockwise. */
+  h: number;
+  /** Speed along the path, m/s (never negative), and its acceleration, m/s². */
+  v: number;
+  a: number;
+  /** Front-wheel angle (radians, positive right) and sideways acceleration (m/s², positive right), from the path. */
+  steer: number;
+  ay: number;
+  /** This driver's own habits, seeded: share of the limit it drives at, following gap (s), reaction (s), shortest
+      full stop (s). */
+  vFactor: number;
+  headway: number;
+  reaction: number;
+  stopWait: number;
+  state: AiState;
   braking: boolean;
+  signal: -1 | 0 | 1;
+  /** The stop line this car has made its full stop at (entry node id, -1 none), seconds stood at it, and the sim time
+      it came to rest there (first stopped goes first). */
+  stopNode: number;
+  stopT: number;
+  arrivedT: number;
+  /** The turning path through an intersection this car has taken (edge id, -1 none): from then on it has the box. */
+  committed: number;
+  /** Seconds it has wanted to move off from a standstill (its reaction runs out first). */
+  goT: number;
+  /** Seconds standing still (stuck watchdog). */
+  stillT: number;
   /** True once the player has been marked for making this car brake hard. */
   penalized: boolean;
+}
+
+/** Running totals of the traffic, for the tests and the F1 panel. */
+export interface AiStats {
+  spawned: number;
+  /** Reached the end of their route and left the town. */
+  arrived: number;
+  /** Taken away by the stuck watchdog. */
+  stuck: number;
 }
 
 export interface Pedestrian {
@@ -174,8 +218,19 @@ export interface SimState {
   curbDone: boolean;
   ai: AiCar[];
   aiId: number;
-  spawnE: number;
-  spawnW: number;
+  /** The traffic's own random stream, so traffic and the pedestrian do not shift each other's draws. */
+  aiRng: Rng;
+  /** How many cars the town keeps (fixed for the test, from the preset when it began). */
+  aiTarget: number;
+  /** Seconds until the next try at bringing a car in. */
+  aiSpawnT: number;
+  aiStats: AiStats;
+  /** The stop line the player is standing at (entry node id) and since when, so an AI car that stopped later lets
+      them go first. Null when the player is not at one. */
+  aiPlayerStop: { node: number; t: number } | null;
+  /** The intersection box the player's car was in last tick (id), or null: entering one is checked against the AI
+      cars already in it. */
+  aiPlayerBox: string | null;
   ped: Pedestrian | null;
   pedPlanned: boolean;
 }

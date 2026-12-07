@@ -11,9 +11,10 @@ import { Houses } from './houses';
 import { Trees } from './trees';
 import { Furniture } from './furniture';
 import { LaneOverlay } from './laneOverlay';
+import { AiOverlay } from './aiOverlay';
 import { Parked } from './parked';
 import { Traffic, type TrafficCar } from './traffic';
-import { phase0Input } from './trafficPose';
+import { aiInput } from './trafficPose';
 import { Signs } from './signs';
 import { Mirrors, type MirrorName } from './mirrors';
 import { PostFx } from './postfx';
@@ -50,6 +51,7 @@ export class View {
   private readonly furniture: Furniture;
   private readonly parked: Parked;
   private readonly lanes: LaneOverlay;
+  private readonly aiPaths: AiOverlay;
   private textureSizes: readonly number[] = [];
   /** Texture size last asked for, or -1 before the first load. */
   private textureSize = -1;
@@ -114,11 +116,12 @@ export class View {
     this.parked = new Parked(world);
     this.traffic = new Traffic(world);
     this.lanes = new LaneOverlay(world);
+    this.aiPaths = new AiOverlay(world);
     this.shadows = new Shadows(this.renderer, this.scene, this.camera);
     this.post = new PostFx(this.renderer, this.scene, this.camera, this.environment.overlay);
     this.mirrors = new Mirrors(this.renderer, this.scene);
 
-    this.scene.add(buildScenery(world), this.houses.group, this.trees.group, this.signs.group, this.furniture.group, this.parked.group, this.traffic.group, this.lanes.group);
+    this.scene.add(buildScenery(world), this.houses.group, this.trees.group, this.signs.group, this.furniture.group, this.parked.group, this.traffic.group, this.lanes.group, this.aiPaths.group);
     this.scene.add(this.player.group, this.pedestrian);
     this.shadows.register(this.scene);
     this.applyQuality();
@@ -354,11 +357,12 @@ export class View {
     this.camera.updateProjectionMatrix();
   }
 
-  /** The sim's cars as the traffic renderer wants them. Phase 0's PRAIRIE ST cross traffic until stage (c). */
+  /** The sim's AI cars as the traffic renderer wants them, and the AI overlay when it is on. */
   private syncTraffic(sim: SimState, dt: number): void {
     const cars = this.trafficCars;
     cars.length = sim.ai.length;
-    sim.ai.forEach((o, i) => { cars[i] = { id: o.id, hue: o.hue, input: phase0Input(o) }; });
+    sim.ai.forEach((o, i) => { cars[i] = { id: o.id, hue: o.hue, input: aiInput(o) }; });
     this.traffic.update(cars, sim.t, dt, this.render, this.quality, this.camera);
+    this.aiPaths.update(sim, this.render.aiPaths === 1);
   }
 }

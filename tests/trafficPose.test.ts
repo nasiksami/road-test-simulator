@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LAMP_BITS, indicatorLit, lampBits, newPoseState, phase0Input, stepPose, type PoseInput, type PoseTuning } from '../src/render/trafficPose';
+import { LAMP_BITS, indicatorLit, lampBits, newPoseState, aiInput, stepPose, type PoseInput, type PoseTuning } from '../src/render/trafficPose';
 
 const TUNE: PoseTuning = { pitchPerAccel: 0.006, rollPerAccel: 0.008, ease: 6, maxTilt: 0.05 };
 const DT = 1 / 60;
@@ -62,10 +62,21 @@ describe('traffic pose', () => {
     expect(on / 600).toBeCloseTo(0.5, 1);
   });
 
-  it('the Phase 0 PRAIRIE cars face east or west', () => {
-    const ai = { id: 1, x: 3, z: -40, dir: 1 as const, v: 11, cruise: 11, hue: 0, braking: true, penalized: false };
-    expect(phase0Input(ai).heading).toBeCloseTo(Math.PI / 2);
-    expect(phase0Input({ ...ai, dir: -1 }).heading).toBeCloseTo(-Math.PI / 2);
-    expect(phase0Input(ai).braking).toBe(true);
+  it('an AI car is drawn from what the sim says it does: heading, wheels, lamps and its own accelerations', () => {
+    const ai = { x: 3, z: -40, h: 1.2, v: 9, a: -2.5, ay: 1.5, steer: 0.2, braking: true, signal: -1 as const } as unknown as Parameters<typeof aiInput>[0];
+    const input = aiInput(ai);
+    expect(input).toMatchObject({ x: 3, z: -40, heading: 1.2, v: 9, steer: 0.2, braking: true, signal: -1, ax: -2.5, ay: 1.5 });
+  });
+
+  it("given the sim's accelerations, the body leans from them, not from frame-to-frame differences", () => {
+    // Speed and heading never change between frames, so finite differences would say level; the sim says braking
+    // (-4 m/s²) in a right-hand curve (+3 m/s²): nose down, body leaning out to the left (right side up).
+    const pose = drive(2, () => base({ ax: -4, ay: 3 }));
+    expect(pose.pitch).toBeCloseTo(-4 * TUNE.pitchPerAccel, 3);
+    expect(pose.roll).toBeCloseTo(3 * TUNE.rollPerAccel, 3);   // right side up: positive
+    // The same frames without the sim's numbers sit level: the leaning above came from ax and ay.
+    const flat = drive(2, () => base());
+    expect(flat.pitch).toBeCloseTo(0, 6);
+    expect(flat.roll).toBeCloseTo(0, 6);
   });
 });

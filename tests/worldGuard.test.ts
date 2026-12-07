@@ -11,7 +11,14 @@ import { runDrive, type DriveOptions, type DriverMode } from './drivers';
 
    The fixture was recorded before stage (a0) touched any code:
      RECORD_WORLD_GUARD=1 npx vitest run tests/worldGuard.test.ts
-   Never re-record it to make this pass. A difference is a change to the road test: find out why. */
+   Never re-record it to make this pass. A difference is a change to the road test: find out why.
+
+   Re-recorded deliberately on 2026-12-04 for R6 stage (c1), which replaced the two scripted cross-traffic cars with the
+   town's traffic AI (its own random stream, so the pedestrian plan moved as well). Every replay still matches its
+   drive. What changed: the careful driver is still clean on every case, with different waits at the stop sign; the
+   flat-out driver fails the same way; the rolling driver's pedestrian and cross-traffic marks moved between seeds
+   (seeds 1, 6, 7, 12 now cut off the pedestrian; 3 gains and 5, 10 lose yield.crossTraffic; 9 swaps the pedestrian
+   for cross traffic), and seed 8 no longer ends in a collision (the old scripted car could not brake; the AI does). */
 
 const DIR = new URL('./fixtures/', import.meta.url);
 const FIXTURE = new URL('./fixtures/world-guard.json', import.meta.url);
