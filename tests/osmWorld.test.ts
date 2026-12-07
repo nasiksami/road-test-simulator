@@ -53,6 +53,7 @@ const overrides = (junctions: Overrides['junctions'] = {}): Overrides => ({
   defaults: { speedKmh: 50, width: { residential: 9, tertiary: 12, secondary: 12 }, laneWidthMin: 3.3, onewayLaneWidth: 3.7, parkingClasses: ['residential'], lanesEachWay: { residential: 1, tertiary: 1, secondary: 2 }, storeysByArea: [[300, 1], [1e9, 3]], storeyHeight: 3.5 },
   merge: { junctionRadius: 32, controlRadius: 45, connectorMax: 45 },
   start: { on: 'Main Street', near: [50, 4], curbGap: 1.2 },
+  lanePlan: { curveLateralAccel: 2.5, laneWidthMax: 3.7, laneWidthMin: 2.8, parkingWidth: 2.4, crosswalkDepth: 3, stopLineGap: 1.2, cornerMargin: 1, joinSetback: 7, turningCircleMax: 120, maxSetback: 45, noLaneChangeNearEnd: 25, sidewalkOffset: 3.4, bendRadius: 12, vehicleWidth: 1.8 },
   examCentre: { osmWay: shop, label: 'Driver exam centre' },
   zones: [], junctions,
 });
@@ -166,14 +167,13 @@ const junctions = new Map(world.junctions.map((j) => [j.id, j]));
 /** Where a car can go next from the end of a street, obeying one-ways and the map's turn rules. */
 function next(s: Street, dir: 1 | -1): [Street, 1 | -1][] {
   const e = dir === 1 ? s.b : s.a;
-  if (!('junction' in e)) return [];
+  // At a dead end of a two-way street a car turns round.
+  if (!('junction' in e)) return e.end === 'deadEnd' && !s.oneway ? [[s, dir === 1 ? -1 : 1]] : [];
   const j = junctions.get(e.junction)!;
-  const only = j.turns.filter((t) => t.rule === 'only' && t.from === s.id).map((t) => t.to);
   const out: [Street, 1 | -1][] = [];
   for (const a of j.arms) {
     if (!a.out || (a.street === s.id && a.end === (dir === 1 ? 'b' : 'a'))) continue;
-    if (only.length && !only.includes(a.street)) continue;
-    if (j.turns.some((t) => t.rule === 'no' && t.from === s.id && t.to === a.street)) continue;
+    if (!j.moves.some((m) => m.from === s.id && m.to === a.street)) continue;
     out.push([streets.get(a.street)!, a.end === 'a' ? 1 : -1]);
   }
   return out;
@@ -235,7 +235,7 @@ describe('the committed Saskatoon world', () => {
     expect(world.junctions.filter((j) => j.controlSrc === 'override').map((j) => j.id).sort()).toEqual(Object.keys(real.junctions).sort());
   });
 
-  it('every street that does not run off the edge can be driven to from the start, and back', () => {
+  it('every street can be driven to, from the start or from where traffic enters the area, and left again', () => {
     const key = (s: Street, d: 1 | -1): string => `${s.id}:${d}`;
     const start = streets.get(world.start.street)!;
     const reach = (from: [Street, 1 | -1][], step: (s: Street, d: 1 | -1) => [Street, 1 | -1][]): Set<string> => {
@@ -246,7 +246,9 @@ describe('the committed Saskatoon world', () => {
     // Backwards: which states lead to a given state.
     const prev = new Map<string, [Street, 1 | -1][]>();
     for (const s of world.streets) for (const d of [1, -1] as const) { if (d === -1 && s.oneway) continue; for (const n of next(s, d)) { const l = prev.get(key(...n)); if (l) l.push([s, d]); else prev.set(key(...n), [[s, d]]); } }
-    const forward = reach([[start, 1]], next);
+    // Some one-way pieces (the lanes off the University Bridge, say) can only be reached from outside the area.
+    const entries: [Street, 1 | -1][] = world.streets.flatMap((s): [Street, 1 | -1][] => ('end' in s.a && s.a.end === 'edge' ? [[s, 1]] : []).concat('end' in s.b && s.b.end === 'edge' && !s.oneway ? [[s, -1]] : []) as [Street, 1 | -1][]);
+    const forward = reach([[start, 1], ...entries], next);
     // "Back" also counts leaving the area: a ramp that only leads off the edge is not a trap.
     const exits: [Street, 1 | -1][] = world.streets.flatMap((s): [Street, 1 | -1][] => ('end' in s.b && s.b.end === 'edge' ? [[s, 1]] : []).concat('end' in s.a && s.a.end === 'edge' && !s.oneway ? [[s, -1]] : []) as [Street, 1 | -1][]);
     const back = reach([[start, 1], ...exits], (s, d) => prev.get(key(s, d)) ?? []);

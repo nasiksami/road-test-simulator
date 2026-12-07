@@ -21,6 +21,20 @@
   },
   "merge": { "junctionRadius": 32, "controlRadius": 45, "connectorMax": 45 },
   "start": { "on": "2nd Avenue North", "near": [0, 0], "curbGap": 1.2 },
+  "lanePlan": {
+    "curveLateralAccel": 2.5,
+    "laneWidthMax": 3.7,
+    "laneWidthMin": 2.8,
+    "parkingWidth": 2.4,
+    "crosswalkDepth": 3,
+    "stopLineGap": 1.2,
+    "cornerMargin": 1, "joinSetback": 7, "turningCircleMax": 120,
+    "maxSetback": 45,
+    "noLaneChangeNearEnd": 25,
+    "sidewalkOffset": 3.4,
+    "bendRadius": 12,
+    "vehicleWidth": 1.8
+  },
   "examCentre": { "osmWay": 544563814, "label": "Driver exam centre" },
   "zones": [
     {

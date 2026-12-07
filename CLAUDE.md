@@ -16,7 +16,7 @@ Planning lives in `docs/`. Read `docs/SPEC.md` and `docs/STATUS.md` before start
 - `npm run check` - typecheck + lint + test
 - `npm run build` - production build
 - `npm run assets` - optimise `assets-src/` into `public/assets/` (added in R1)
-- `npm run world:update` - download the Saskatoon box from OpenStreetMap again and rebuild `src/world/saskatoon.json` (R8). `npm run world:osm` rebuilds without downloading; `npm run world:picture` draws it.
+- `npm run world:update` - download the Saskatoon box from OpenStreetMap again and rebuild `src/world/saskatoon.json` (R8). `npm run world:osm` rebuilds without downloading; `npm run world:picture` draws it. `npm run world:lanes` draws its lane graph and people network and prints the checks.
 
 ## Architecture rules
 1. `src/sim/` is pure TypeScript: no Three.js, no DOM, no `Math.random`, no wall-clock time. Fixed 60 Hz step, seeded RNG. It must run in Node so every rule is unit-testable and every drive is replayable from (seed + input log).

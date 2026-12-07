@@ -561,6 +561,74 @@ After R8: R6 (c3) pedestrians and (d) animated people, on this map.
 - **Not in the world yet:** parking aisles and driveways (the pay lot beside the office among them), building parts
   mapped as relations (3), street lamps and bus stops. Stage (d) decides which it needs.
 
+## Stage (b) as built (2026-12-07)
+- **Generator:** `src/world/streetLaneGraph.ts`, pure. It makes the same `LaneGraph` the grid town has, from world
+  format v2. `npm run world:lanes` draws it and prints the checks. Nothing in the game loads it yet.
+- **Movements come from the map.** The converter now lists, for every junction, each movement the map allows
+  (`junction.moves`), by walking through the junction's inner links and obeying one-way flow and every turn
+  restriction, including those on nodes inside a merged junction (the ones stage (a) had to skip). U-turns round a
+  median and hairpins back down a road that forks at under 25 degrees are left out. 712 movements.
+- **Lanes:** each street's centre line with sharp bends rounded (12 m), moved sideways per lane. Lane width from the
+  street's width less its parking, kept between 2.8 and 3.7 m. One-way streets carry lanes one way only.
+- **Junctions of any shape:** each lane stops at a setback found from where the curbs of neighbouring legs meet, plus
+  room for the crosswalk and stop line. A path joins lanes for each movement: left turns from the left lane, right
+  turns from the right lane, straight on from every lane. Speeds come from the curve (2.5 m/s² sideways).
+- **Holds:** stop, signal, yield, and a new one, `uncontrolled` (yield to the right), plus the crosswalk.
+- **Lane changes:** 48 stretches between neighbouring lanes, none in the last 25 m before a junction.
+- **Numbers:** 81 intersections (17 signal, 2 all-way, 30 stop, 3 yield, 29 uncontrolled) and 6 joins with no cross
+  street. By legs: 1 with two, 31 with three, 47 with four, 1 with five (25th and Spadina), 1 with seven (33rd and
+  Warman). 39.2 km of lanes in 390 pieces; 766 paths through junctions (310 straight, 224 left, 232 right); 1,436
+  conflict points (868 crossing, 568 merging); lane ends holding: 91 signal, 49 stop, 5 yield, 106 uncontrolled;
+  32 entries, 32 exits, 3 dead ends.
+- **People:** the map's 398 sidewalk pieces, 259 crossings and 328 paths, split where they meet; 59 sidewalks generated
+  where the street has one and the map drew none; 68 crossings generated across legs the map gave none; 219 short
+  links. 41.8 km, 90.7 % of it in one connected piece (23 pieces in all).
+- **Checks** (`streetLaneGraphProblems`, 0 problems): every node has a way in and out and is reachable; every lane of
+  every street exists and runs the legal way; every allowed movement has a path and no other has one; every arriving
+  lane leads somewhere; holds match the arm's control; paths meet their lanes without a kink and stay in the junction;
+  every crossing pair of paths has a conflict point; lane changes join neighbours; generated crossings meet traffic.
+- **Tunables** are data in `saskatoon-overrides.json` under `lanePlan` (14 numbers), copied into the world file.
+- **Left for later stages, on purpose:** back lanes, driveways and parking spaces are not in this graph (stage (d),
+  with the lots). Whether a turning path clears the curb is not checked: there is no curb until stage (c) builds
+  the junction surfaces. Signal phases are stage (f). The game's AI does not use lane changes or `uncontrolled` yet.
+- **Known rough spots:** see docs/STATUS.md.
+
+## School zones: survey and a proposal (2026-12-07; the route is unchanged until you answer)
+Asked by the user: the route needs a real school zone. Source: a second OpenStreetMap download
+(`scripts/osm/schools.overpassql`, map state 2026-12-07T21:34:50Z) of every `amenity=school`, every speed-tagged
+street and every traffic sign node within about 1.5 km of the core.
+
+**What the map cannot tell us:** none of these schools has a grade or level tag (`isced:level`, `grades`), so the
+map does not say which is an elementary school. No school-zone sign nodes are mapped anywhere in the box; the zones
+show only as 30 km/h pieces of street. Which school is elementary below is my own general knowledge, marked as such.
+
+| School | Where (x east, z south of the office) | Distance from the core | Speed tags near it in the map |
+| --- | --- | --- | --- |
+| City Park Collegiate (way 23454630) | 815, -263: inside the core, on the route | 0 m | `maxspeed=30` on Duke St, 9th Ave N, 10th Ave, King Cres and Duchess St beside it. A high school. |
+| North Park Wilson School (way 23464358) | 652, -1139 | 421 m north of 33rd St | `maxspeed=30` on 8th Ave N (two pieces, 310 m and 520 m north of 33rd St), Balmoral St (7th to 9th Ave), 9th Ave N (the same blocks), Windsor St. I believe it is an elementary school; the map does not say. |
+| St. Paul School (way 23464426) | 985, -1194 | 476 m north | `maxspeed=30` on Windsor St, Alexandra Ave, Edward Ave. I believe elementary; the map does not say. |
+| St. Michael Community School (way 291836850) | -450, -761 | 465 m west | `maxspeed:conditional = 30 @ (07:00-19:00)` on 33rd St E, Alberta Ave, Ontario Ave. Beyond the 33rd and Warman junction and the rail yard: not on any sensible route. |
+
+Nothing else is within 500 m (Caswell School is over 650 m away, across Idylwyld Dr).
+
+**Proposal: a spur north past North Park Wilson School.** The smallest change that passes an elementary school's zone:
+- Where the route now runs along 33rd St E, turn north on 8th Ave N, drive 350 m to Balmoral St, turn right, one
+  block east on Balmoral St (the school's frontage, 30 km/h), turn right on 9th Ave N, back south to 33rd St E and
+  carry on as before.
+- It adds about 0.9 km (route 4.7 km to about 5.6 km) and three turns. Still inside 15 to 20 minutes.
+- **Cost:** the built area must grow about 450 m north of 33rd St between 7th Ave and 10th Ave: roughly 12 more
+  streets pieces, 8 more intersections (all of them untagged in the map, so 8 more for your ground check) and about
+  150 more houses. That is a larger download box, a rebuild, and more for stage (c) and (d) to draw.
+- **What I do not know:** the zone's hours and whether the 30 km/h pieces in the map match the signs. The first
+  300 m of 8th Ave N north of 33rd St carries no speed tag.
+
+**Otherwise:** keep the City Park Collegiate zone as it is (data, switched off) and decide after your ground check
+whether it is signed. If it is, switching it on costs nothing and the route already passes it on Duke St and 9th Ave N.
+
+**Added to your ground-check list:** (1) is there a school zone at City Park Collegiate, and its hours;
+(2) if you want the spur: the zone signs and hours on 8th Ave N, Balmoral St and 9th Ave N, and the controls at the
+8 new intersections.
+
 ## What I cannot judge
 - Whether the streets look like Saskatoon. I have only the map data, by rule. You will see it at stage (c).
 - Real signal timings, real stop signs, the zone signs: your ground check.

@@ -1,7 +1,8 @@
 # Status
 
-Last updated: 2026-12-07 (R8 plan reviewed by the user; R8 stage (a), the world format and the OpenStreetMap
-converter, is built on branch `r8-osm` and waiting for the user's look. Stage (b) not started.)
+Last updated: 2026-12-07 (R8 stage (a) accepted by the user. R8 stage (b), the lane graph and people network on the
+real streets, is built on branch `r8-osm` and waiting for the user's look. Stage (c) not started. A school-zone
+route change is proposed in `docs/R8-PLAN.md`; the route is unchanged until the user answers.)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -18,12 +19,61 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | Done. Declared complete by the user, merged into master and deployed. Stage (e) part one (Copy results, Low preset) shipped; **the benchmark was never pasted**, so detail distances and budgets were not tuned. |
 | R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | **Paused after (c2)** (user, 2026-12-07). (a0) to (c2) accepted (the user drove (c2), 2026-12-07). Merged into master and deployed. (c3) pedestrians and (d) animated people follow R8, on the real map. (e) traffic lights moved into R8. Plan approved: `docs/R6-PLAN.md`. |
 | R7 Atmosphere | Time of day, night, rain, snow, grip by conditions | Not started |
-| R8 Saskatoon slice | The real neighbourhood from OpenStreetMap (credit "Map data from OpenStreetMap") | Plan reviewed (`docs/R8-PLAN.md`). **Stage (a) built, waiting for your look.** Stages (b) to (h) not started. Branch `r8-osm`. |
+| R8 Saskatoon slice | The real neighbourhood from OpenStreetMap (credit "Map data from OpenStreetMap") | Plan reviewed (`docs/R8-PLAN.md`). Stage (a) accepted. **Stage (b) built, waiting for your look.** Stages (c) to (h) not started. Branch `r8-osm`. |
 | Later | Rules and score sheet v2 with replay, parking | Not started |
 
 R2 was built in four stages with a stop after each; all four were accepted.
 
-## R8 stage (a): world format v2 and the OpenStreetMap converter (2026-12-07; stopped here, (b) not started)
+## R8 stage (b): the lane graph and people network on real streets (2026-12-07; stopped here, (c) not started)
+The game plays exactly as before: nothing loads the new world or this graph yet. This stage is a generator, a checker,
+tests and pictures.
+
+**Done**
+- `src/world/streetLaneGraph.ts`: lanes, turning paths, holds, conflicts, lane changes and the people network for
+  world format v2. Details and numbers: `docs/R8-PLAN.md`, "Stage (b) as built".
+- The converter lists each junction's allowed movements (`junction.moves`), so the big merged junctions and the
+  map's turn restrictions are handled as data. World rebuilt; route unchanged (4,685 m); no control changed.
+- `laneGraph.ts` gained optional fields only (street, direction and lane on an edge; `uncontrolled` hold; `path`
+  for people; lane changes). The grid town's graph and its tests are untouched.
+- `npm run world:lanes` draws the pictures in `docs/shots/r8b/` and prints the checks and counts (about 2 minutes).
+- School survey and a route proposal: `docs/R8-PLAN.md`, "School zones". **Route not changed.**
+- `npm run check`: typecheck, lint, 435 tests, all pass (19 new in `tests/streetLaneGraph.test.ts`).
+
+**Pictures (opened and looked at)**: `docs/shots/r8b/` lanes.png, people.png, junction-33rd-warman.png,
+junction-25th-spadina.png, junction-divided-signal.png, junction-skew-fork.png, junction-residential.png,
+people-downtown.png, people-citypark.png, people-33rd-warman.png. No "before": this is new data, not a changed view.
+
+**What falls short**
+- 33rd and Warman: every allowed movement has a path and the banned turns have none, but the paths are long (up to
+  about 130 m), cross one another freely and are not what a driver would call lanes through the junction. Good
+  enough for traffic to get through; it will need guide paths by hand or by rule once stage (c) shows the surface.
+- 25th and Spadina: the 42 m link between the two junctions is squeezed to almost nothing, so the paths bunch into a
+  knot there. Five streets are squeezed this way (listed by `npm run world:lanes`).
+- A two-way road that becomes a divided pair shifts its lanes sideways over 14 m: a visible S.
+- Where a road has more lanes after a junction than before, or fewer, lanes spread or merge inside the junction.
+  No map data says which lane does what (no `turn:lanes` in the core), so left-from-left, right-from-right is assumed.
+- Lane counts are taken from the approach end of each street and held along it. Only one street varies
+  (Spadina Cres at the bridge ramp).
+- Some one-way pieces can only be reached from outside the area (the lanes off the University Bridge, 33rd St
+  eastbound west of Warman Rd): traffic can use them, the test route cannot. U-turns round a median are not offered.
+- People: generated sidewalks are a fixed 3.4 m outside the road edge, not placed against real lots; a few stubs
+  remain beside Warman Rd; generated crossings at the west side of 33rd and 2nd Ave N run at odd angles; 9 % of the
+  network (22 small pieces, mostly park and campus paths) is not joined to the main piece.
+- **A likely map-reading error, for your ground check:** at the fork where 2nd Ave N leaves 3rd Ave N (just south of
+  Duke St) the map has a yield sign tagged `direction=south`. Stage (a) reads that as "southbound traffic yields",
+  which puts the yield on the four-lane road. The one-lane northbound piece of 3rd Ave N joining there is the
+  likelier one. One line in `saskatoon-overrides.json` fixes it once you say which.
+- Curb clearance of turning paths is unchecked until stage (c).
+
+**For the user to judge**
+1. `docs/shots/r8b/lanes.png` and the five junction close-ups: do the paths go where traffic really goes?
+2. `people.png` and its close-ups: are generated sidewalks (orange) and crossings (dashed) where you would expect?
+3. The school-zone proposal (spur past North Park Wilson School, about 0.9 km more and a bigger area) or keep
+   City Park Collegiate switchable.
+4. The yield at the 2nd Ave N / 3rd Ave N fork.
+5. Stage (a) answer 1 to 3 arrived with its "[or: change ...]" placeholder unedited; read as "OK as drawn".
+
+## R8 stage (a): world format v2 and the OpenStreetMap converter (2026-12-07; accepted by the user)
 The game itself plays exactly as before: nothing loads the new world yet. This stage is data, a converter and tests.
 
 **Done**

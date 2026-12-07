@@ -18,7 +18,8 @@
     "world": "node scripts/world-lots.mjs",
     "world:osm": "node scripts/osm-world.mjs",
     "world:update": "node scripts/osm-world.mjs --download",
-    "world:picture": "node scripts/osm-picture.mjs"
+    "world:picture": "node scripts/osm-picture.mjs",
+    "world:lanes": "node scripts/lane-picture.mjs"
   },
   "dependencies": {
     "three": "^0.187.0"

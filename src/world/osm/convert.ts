@@ -6,7 +6,7 @@
    imports. Everything specific to Saskatoon comes from the overrides file, not from this code. */
 
 import type {
-  Area, ArmControl, BackLane, Building, CrossingPoint, Junction, JunctionArm, JunctionControl, ParkingSide, Pt, Route,
+  Area, ArmControl, BackLane, Building, CrossingPoint, Junction, JunctionArm, JunctionControl, LanePlan, ParkingSide, Pt, Route,
   RouteLeg, RouteStep, Source, SpeedZone, StartPoint, Street, StreetClass, StreetEnd, StreetPiece, StreetWorld,
   TurnRule, Walk,
 } from '../streetWorld';
@@ -71,6 +71,7 @@ export interface Overrides {
   /** Junction clustering and control search radii. */
   merge: { junctionRadius: number; controlRadius: number; connectorMax: number };
   start: { on: string; near: Pt; curbGap: number };
+  lanePlan: LanePlan;
   examCentre: { osmWay: number; label: string };
   zones: (SpeedZone & { match: { maxspeedAtMost: number; box: [number, number, number, number] } })[];
   /** Hand-set controls by junction id. */
@@ -265,6 +266,8 @@ export function convert(osm: OsmFile, ov: Overrides, sourceFile: string): { worl
   const visited = new Set<string>();
   const raws: Raw[] = [];
   let connectors = 0;
+  /** Short links between two nodes of one junction (a median crossing, the inside of a ramp junction). */
+  const links: { cluster: number; nodes: number[]; hops: Hop[] }[] = [];
   function walk(start: number, first: Hop, from: Raw['a']): void {
     if (visited.has(first.key)) return;
     const raw: Raw = { nodes: [start], hops: [], a: from, b: 'deadEnd' };
@@ -281,7 +284,7 @@ export function convert(osm: OsmFile, ov: Overrides, sourceFile: string): { worl
       hop = next[0]!;
     }
     // A short link between two nodes of the same junction is part of the junction, not a street.
-    if (typeof raw.a === 'number' && raw.a === raw.b && lineLength(raw.nodes.map(pt)) < ov.merge.connectorMax) { connectors++; return; }
+    if (typeof raw.a === 'number' && raw.a === raw.b && lineLength(raw.nodes.map(pt)) < ov.merge.connectorMax) { connectors++; links.push({ cluster: raw.a, nodes: raw.nodes, hops: raw.hops }); return; }
     raws.push(raw);
   }
   for (const id of breaks) for (const hop of adj.get(id) ?? []) walk(id, hop, clusterOf.get(id)!);
@@ -331,7 +334,7 @@ export function convert(osm: OsmFile, ov: Overrides, sourceFile: string): { worl
 
   // --- Turn each raw street into a Street, oriented so one-way traffic runs a to b.
   const D = ov.defaults;
-  interface Built { street: Street; raw: Raw; nodes: number[]; ways: Set<number> }
+  interface Built { street: Street; raw: Raw; nodes: number[]; ways: Set<number>; endWay: { a: number; b: number } }
   const built: Built[] = [];
   for (const raw of raws) {
     const flows = raw.hops.map(flow);
@@ -357,7 +360,7 @@ export function convert(osm: OsmFile, ov: Overrides, sourceFile: string): { worl
     const end = (e: Raw['a']): StreetEnd => (typeof e === 'number' ? { junction: String(e) } : { end: e });
     built.push({
       street: { id: '', name: longest.name, cls: longest.cls, line: line.map((p): Pt => [r2(p[0]), r2(p[1])]), length: r2(m), oneway: isOneway, a: end(against ? raw.b : raw.a), b: end(against ? raw.a : raw.b), pieces },
-      raw, nodes: ids, ways: new Set(hops.map((h) => h.way.id)),
+      raw, nodes: ids, ways: new Set(hops.map((h) => h.way.id)), endWay: { a: hops[0]!.way.id, b: hops[hops.length - 1]!.way.id },
     });
   }
 
@@ -441,7 +444,7 @@ export function convert(osm: OsmFile, ov: Overrides, sourceFile: string): { worl
 
   const rawJunctions = clusters.map((ids, ci) => {
     const centre = centres[ci]!;
-    const arms: (JunctionArm & { nodes: number[]; ways: Set<number> })[] = [];
+    const arms: (JunctionArm & { nodes: number[]; ways: Set<number>; node: number; way: number })[] = [];
     for (const b of order) {
       for (const end of ['a', 'b'] as const) {
         const e = b.street[end];
@@ -451,6 +454,7 @@ export function convert(osm: OsmFile, ov: Overrides, sourceFile: string): { worl
         arms.push({
           street: b.street.id, end, name: b.street.name, cls: b.street.cls, bearing: Math.round(bearing(near, far)) % 360,
           in: !b.street.oneway || end === 'b', out: !b.street.oneway || end === 'a', control: 'free', nodes: b.nodes, ways: b.ways,
+          node: end === 'a' ? b.nodes[0]! : b.nodes[b.nodes.length - 1]!, way: b.endWay[end],
         });
       }
     }
@@ -556,7 +560,7 @@ export function convert(osm: OsmFile, ov: Overrides, sourceFile: string): { worl
     const out: Junction = {
       id, name, x: r2(j.centre[0]), z: r2(j.centre[1]), radius: r2(radius), legs: j.legs, control, controlSrc: src, needsCheck: src === 'default',
       arms: j.arms.map((a): JunctionArm => ({ street: a.street, end: a.end, name: a.name, cls: a.cls, bearing: a.bearing, in: a.in, out: a.out, control: a.control })),
-      turns: [], osmNodes: [...j.ids].sort((a, b) => a - b),
+      moves: [], turns: [], osmNodes: [...j.ids].sort((a, b) => a - b),
     };
     if (note !== undefined) out.note = note;
     junctions.push(out);
@@ -581,6 +585,56 @@ export function convert(osm: OsmFile, ov: Overrides, sourceFile: string): { worl
     const rule: TurnRule = { from: fa.street, to: ta.street, rule: tag.startsWith('no') ? 'no' : 'only', osm: tag };
     const list = junctionById.get(jid)!.turns;
     if (!list.some((t) => t.from === rule.from && t.to === rule.to && t.rule === rule.rule)) list.push(rule);
+  }
+
+  // --- Movements: which street leads to which through each junction. Follow the map's own links inside the junction
+  // (so a left turn across a median, or a path through a ramp junction, exists only if the map connects it), obeying
+  // one-ways and every turn restriction on the way, including those on a merged junction's inner nodes.
+  const restrAt = new Map<number, { from: number; to: number; only: boolean }[]>();
+  for (const r of relations) {
+    const tag = r.tags!.restriction ?? '';
+    const from = r.members?.find((m) => m.role === 'from' && m.type === 'way'), to = r.members?.find((m) => m.role === 'to' && m.type === 'way');
+    const via = r.members?.find((m) => m.role === 'via' && m.type === 'node');
+    if (!from || !to || !via || !/^(no|only)_/.test(tag)) continue;
+    const list = restrAt.get(via.ref) ?? [];
+    list.push({ from: from.ref, to: to.ref, only: tag.startsWith('only') });
+    restrAt.set(via.ref, list);
+  }
+  const mayTurn = (lastWay: number, node: number, toWay: number): boolean => {
+    const rs = (restrAt.get(node) ?? []).filter((r) => r.from === lastWay);
+    const only = rs.filter((r) => r.only);
+    if (only.length && !only.some((r) => r.to === toWay)) return false;
+    return !rs.some((r) => !r.only && r.to === toWay);
+  };
+  for (const j of jOrder) {
+    const out = junctionById.get(idOfCluster.get(j.ci)!)!;
+    const inner = links.filter((l) => l.cluster === j.ci);
+    const seen = new Set<string>();
+    for (const arm of j.arms) {
+      if (!arm.in) continue;
+      const visit = (node: number, lastWay: number, visited: Set<number>): void => {
+        for (const ex of j.arms) {
+          if (!ex.out || ex.node !== node || ex === arm) continue;
+          // A U-turn round the median, or a hairpin back down a road that forks off at a sharp angle.
+          if (angleDiff(ex.bearing, arm.bearing) < (ex.name === arm.name ? 35 : 25)) continue;
+          if (!mayTurn(lastWay, node, ex.way)) continue;
+          const key = `${arm.street}|${ex.street}`;
+          if (!seen.has(key)) { seen.add(key); out.moves.push({ from: arm.street, to: ex.street }); }
+        }
+        for (const l of inner) {
+          for (const rev of [false, true]) {
+            const first = rev ? l.nodes[l.nodes.length - 1]! : l.nodes[0]!, last = rev ? l.nodes[0]! : l.nodes[l.nodes.length - 1]!;
+            if (first !== node || visited.has(last)) continue;
+            // One-way links are followed only with the flow.
+            if (l.hops.some((h) => flow(h) * (rev ? -1 : 1) < 0)) continue;
+            const firstWay = (rev ? l.hops[l.hops.length - 1]! : l.hops[0]!).way.id, lastWay2 = (rev ? l.hops[0]! : l.hops[l.hops.length - 1]!).way.id;
+            if (!mayTurn(lastWay, node, firstWay)) continue;
+            visit(last, lastWay2, new Set([...visited, last]));
+          }
+        }
+      };
+      visit(arm.node, arm.way, new Set([arm.node]));
+    }
   }
 
   // --- Which street a map node lies on (for back lanes and crossings).
@@ -752,14 +806,12 @@ export function convert(osm: OsmFile, ov: Overrides, sourceFile: string): { worl
       const e = dir === 1 ? s.b : s.a;
       if (!('junction' in e)) return [];
       const j = junctionById.get(e.junction)!;
-      const only = j.turns.filter((t) => t.rule === 'only' && t.from === s.id).map((t) => t.to);
       const out: number[] = [];
       for (const a of j.arms) {
         if (!a.out) continue;
         if (a.street === s.id && a.end === (dir === 1 ? 'b' : 'a')) continue;                       // no U-turn onto the same street
         if (a.name === s.name && angleDiff(a.bearing, j.arms.find((b) => b.street === s.id && b.end === (dir === 1 ? 'b' : 'a'))!.bearing) < 25) continue;   // nor onto the other side of a divided road
-        if (only.length && !only.includes(a.street)) continue;
-        if (j.turns.some((t) => t.rule === 'no' && t.from === s.id && t.to === a.street)) continue;
+        if (!j.moves.some((m) => m.from === s.id && m.to === a.street)) continue;
         out.push(state(idx.get(a.street)!, a.end === 'a' ? 1 : -1));
       }
       return out;
@@ -893,7 +945,7 @@ export function convert(osm: OsmFile, ov: Overrides, sourceFile: string): { worl
   const world: StreetWorld = {
     version: 2, name: ov.name,
     source: { osmBase: report.osmBase, file: sourceFile, licence: 'ODbL-1.0', attribution: '© OpenStreetMap contributors', attributionUrl: 'https://www.openstreetmap.org/copyright' },
-    origin: ov.origin, outline, start, zones, streets, junctions, backLanes, walks, crossings, buildings, areas, trees, water, backdropRoads,
+    origin: ov.origin, outline, start, lanePlan: ov.lanePlan, zones, streets, junctions, backLanes, walks, crossings, buildings, areas, trees, water, backdropRoads,
   };
   if (route) world.route = route;
   return { world, report };

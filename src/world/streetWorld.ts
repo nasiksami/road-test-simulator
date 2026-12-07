@@ -108,6 +108,10 @@ export interface Junction {
   needsCheck: boolean;
   note?: string;
   arms: JunctionArm[];
+  /** Every movement the map allows through the junction: from the street a driver arrives on to the street they
+      leave by. Worked out from the map's own links inside the junction and its turn restrictions; U-turns left out. */
+  moves: { from: string; to: string }[];
+  /** The map's turn restrictions that name two arms directly, for reading. `moves` already obeys all of them. */
   turns: TurnRule[];
   osmNodes: number[];
 }
@@ -213,6 +217,35 @@ export interface StartPoint {
   heading: number;
 }
 
+/** Numbers the lane graph is built with (metres, m/s²). Kept in the world so every reader agrees on them. */
+export interface LanePlan {
+  /** Sideways acceleration that sets the speed of a turning path. */
+  curveLateralAccel: number;
+  /** A travel lane is the street's width shared out, but never wider or narrower than these. */
+  laneWidthMax: number;
+  laneWidthMin: number;
+  /** Width a parallel parking lane takes from the street. */
+  parkingWidth: number;
+  /** Depth of a crosswalk, the gap from it back to a stop line, and the least distance from a junction's corner
+      to where a lane ends. */
+  crosswalkDepth: number;
+  stopLineGap: number;
+  cornerMargin: number;
+  /** How far the lanes stop short of a join with no cross street (a one-way pair beginning, a change of name). */
+  joinSetback: number;
+  /** A two-way street shorter than this that loops back to the junction it left is a turning circle. */
+  turningCircleMax: number;
+  /** No lane ends further than this from its junction, however wide the junction. */
+  maxSetback: number;
+  /** Lane changes stop this far before the end of an approach (the solid line). */
+  noLaneChangeNearEnd: number;
+  /** Centre of the sidewalk, measured out from the curb, where a sidewalk has to be generated. */
+  sidewalkOffset: number;
+  /** A sharp bend in a street's centre line is rounded to this radius. */
+  bendRadius: number;
+  vehicleWidth: number;
+}
+
 export interface StreetWorld {
   version: 2;
   name: string;
@@ -228,6 +261,7 @@ export interface StreetWorld {
   /** Outline of the driveable area, clockwise. */
   outline: Pt[];
   start: StartPoint;
+  lanePlan: LanePlan;
   zones: SpeedZone[];
   streets: Street[];
   junctions: Junction[];
