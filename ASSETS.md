@@ -74,24 +74,24 @@ where that asset first ships. (The Kiri '86 and the station wagon shipped in R5 
 stage (b); all three moved to the first table.)
 - This work is based on "Powe Poles" (https://sketchfab.com/3d-models/powe-poles-cbc37f2a61a9416eaa33aad157507670) by Gunnar Correa (https://sketchfab.com/gunnarcorrea) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
 
-## Map data (downloaded for the R8 plan; nothing from it is in the game yet)
-OpenStreetMap is the map source named in `CLAUDE.md`. Its licence is the Open Database License (ODbL 1.0), not CC0 or
-CC BY, so it has duties of its own: see "Data and licences" in `docs/R8-PLAN.md`. Checked on
-https://www.openstreetmap.org/copyright, 2026-12-07.
+## Map data (OpenStreetMap, ODbL: the one exception to "CC0 or CC BY only", for map data only)
+Decision (user, 2026-12-07): ODbL is accepted for OpenStreetMap map data only, and the world data generated from it is
+offered under the ODbL. Licence checked on https://www.openstreetmap.org/copyright, 2026-12-07.
 
 | Asset | Author | Used for | Source URL | Licence | Original file in `assets-src/` | Output | Changes made | Added |
 |---|---|---|---|---|---|---|---|---|
-| OpenStreetMap extract, Saskatoon exam-office box (south 52.1300, west −106.6715, north 52.1450, east −106.6395; OSM state 2026-12-07 20:41:50 UTC) | © OpenStreetMap contributors | R8 planning: the coverage report and the three pictures in `docs/shots/r8-plan/`. Later, the R8 world. | Overpass API, https://overpass-api.de/api/interpreter, with the query saved beside the file (`saskatoon-exam-box-2026-12-07.overpassql`). The address was geocoded with Nominatim (OpenStreetMap's own geocoder, same licence). | ODbL 1.0 | `osm/saskatoon-exam-box-2026-12-07.osm.json` (5.1 MB), with the query and a README | None in the game yet. Pictures: `docs/shots/r8-plan/coverage.png`, `controls.png`, `route.png`, each carrying the credit. | Pictures are drawn from the data (a "produced work" under ODbL). No data file derived from it is committed. | 2026-12-07 |
+| OpenStreetMap extract, Saskatoon exam-office box (south 52.1300, west −106.6715, north 52.1450, east −106.6395; OSM state 2026-12-07 21:20:36 UTC) | © OpenStreetMap contributors | The R8 Saskatoon world: streets, junctions and their controls, back lanes, sidewalks, crossings, building outlines, parks, trees. Also the R8 plan's coverage report. | Overpass API, https://overpass-api.de/api/interpreter, with the query in `scripts/osm/saskatoon.overpassql`. The office address was geocoded with Nominatim (OpenStreetMap's own geocoder, same licence). | ODbL 1.0 | `osm/saskatoon-exam-box-2026-12-07.osm.json` (5.1 MB), with a copy of the query and a README | `src/world/saskatoon.json` (a derived database, offered under the ODbL: see `src/world/SASKATOON-README.md`); `docs/R8-JUNCTIONS.md`; pictures in `docs/shots/r8-plan/` and `docs/shots/r8a/`, each carrying the credit. Not loaded by the game yet (R8 stage (b) onwards). | Converted by `src/world/osm/convert.ts`: projected to metres around the exam office, cut to the driveable area, ways joined into streets between junctions, both sides of divided roads merged into one junction, gaps filled with defaults (each marked `default`), hand settings from `src/world/saskatoon-overrides.json` (each marked `override`). | 2026-12-07 |
 
-- **Credit to show:** "© OpenStreetMap contributors", with a link to https://www.openstreetmap.org/copyright where a link
-  is possible. It goes in the menu and the credits in the first R8 building stage; the pictures already carry it.
-- **To fetch it again:** send the saved query to the Overpass endpoint (`curl --data-urlencode "data@<query file>"
-  <endpoint>`). A later download will differ: OSM changes daily.
-- **City of Saskatoon open data: not used.** Its site (opendata.saskatoon.ca, read 2026-12-07) says the City "is
-  currently investigating options for formal open data licensing" and grants, in the meantime, "a broad license to use
-  the currently published data ... for your own analysis and applications", with all rights staying with the City and
-  credit appreciated but not required. The site's own record also carries the label "CC-BY-SA". That is an unclear
-  licence under our rules, so nothing from it is downloaded or shipped. The user decides (see `docs/R8-PLAN.md`).
+- **Credit shown:** "© OpenStreetMap contributors", linked to https://www.openstreetmap.org/copyright: on the start card
+  (the menu), in the in-game credits, in `src/world/SASKATOON-README.md`, and on every picture.
+- **To fetch it again:** `npm run world:update` (downloads, then rebuilds the world). A later download will differ:
+  OpenStreetMap changes daily. The first download of 2026-12-07 (state 20:41:50 UTC, used for the plan's numbers) was
+  replaced by the second of the same day; the generated world was identical apart from the timestamp.
+- **City of Saskatoon open data: not used** (user, 2026-12-07). Its site (opendata.saskatoon.ca, read 2026-12-07) says
+  the City "is currently investigating options for formal open data licensing" and grants, in the meantime, "a broad
+  license to use the currently published data ... for your own analysis and applications", with all rights staying
+  with the City. The site's own record also carries the label "CC-BY-SA". That is an unclear licence under our rules.
+- **Not used:** Google Maps, Street View, or any other map.
 
 ## Made here (no third-party content)
 | Item | Output | How |

@@ -1,0 +1,60 @@
+{
+  "name": "Saskatoon: City Park and downtown north (core, east of 1st Ave N)",
+  "origin": { "lat": 52.1376882, "lon": -106.6601439 },
+  "area": {
+    "north": { "street": "33rd Street East", "margin": 30 },
+    "south": { "street": "25th Street East", "margin": 30 },
+    "west": { "street": "1st Avenue North", "margin": 40 },
+    "east": { "street": "Spadina Crescent", "margin": 30 },
+    "backdropWest": -701,
+    "backdropMargin": 60
+  },
+  "defaults": {
+    "speedKmh": 50,
+    "width": { "residential": 9, "unclassified": 9, "tertiary": 12, "secondary": 12, "primary": 12, "tertiary_link": 5, "secondary_link": 5, "primary_link": 5 },
+    "laneWidthMin": 3.3,
+    "onewayLaneWidth": 3.7,
+    "parkingClasses": ["residential", "unclassified"],
+    "lanesEachWay": { "residential": 1, "unclassified": 1, "tertiary": 1, "secondary": 2, "primary": 2, "tertiary_link": 1, "secondary_link": 1, "primary_link": 1 },
+    "storeysByArea": [[300, 1], [1000, 2], [1000000000, 3]],
+    "storeyHeight": 3.5
+  },
+  "merge": { "junctionRadius": 32, "controlRadius": 45, "connectorMax": 45 },
+  "start": { "on": "2nd Avenue North", "near": [0, 0], "curbGap": 1.2 },
+  "examCentre": { "osmWay": 544563814, "label": "Driver exam centre" },
+  "zones": [
+    {
+      "id": "city-park-collegiate",
+      "label": "City Park Collegiate and the park beside it",
+      "kind": "school",
+      "limitKmh": 30,
+      "hours": "07:00-19:00, every day",
+      "enabled": false,
+      "note": "The map tags 30 km/h here. The City removed the reduced limit from high-school zones in 2022, so this is off until checked on the ground (user, 2026-12-07).",
+      "match": { "maxspeedAtMost": 30, "box": [640, -640, 1100, 0] }
+    }
+  ],
+  "junctions": {},
+  "route": {
+    "via": [
+      { "near": [0, 0], "on": "2nd Avenue North", "kind": "start", "text": "Start at the curb outside the exam centre. Pull out onto 2nd Ave N, southbound." },
+      { "near": [-20, 215], "on": "2nd Avenue North", "kind": "laneChange", "text": "Change to the left lane (two lanes, one way)." },
+      { "near": [-20, 494], "on": "25th Street East", "text": "At the signal, turn left onto 25th St E." },
+      { "near": [50, 400], "on": "3rd Avenue North", "text": "At the signal, turn left onto 3rd Ave N, across oncoming traffic." },
+      { "near": [180, 330], "on": "26th Street East", "text": "Turn right onto 26th St E." },
+      { "near": [310, 240], "on": "5th Avenue North", "text": "Turn left onto 5th Ave N." },
+      { "near": [440, 118], "on": "Queen Street", "text": "Turn right onto Queen St." },
+      { "near": [548, -300], "on": "7th Avenue North", "text": "At the all-way stop, turn left onto 7th Ave N." },
+      { "near": [850, -688], "on": "33rd Street East", "text": "At the all-way stop, turn right onto 33rd St E." },
+      { "near": [1100, -480], "on": "Spadina Crescent", "text": "Keep right at the slip lane onto Spadina Cres." },
+      { "near": [1000, -332], "on": "Duke Street", "text": "Turn right onto Duke St." },
+      { "near": [761, -280], "on": "9th Avenue North", "text": "Turn left onto 9th Ave N." },
+      { "near": [825, -192], "on": "Princess Street", "kind": "threePointTurn", "turnAround": true, "text": "Turn left onto Princess St. Mid-block, make a three-point turn and come back." },
+      { "near": [705, -192.5], "on": "Princess Street", "kind": "park", "text": "Past 9th Ave, parallel park at the right curb. Then pull out and carry on." },
+      { "near": [505, -193.5], "on": "Princess Street", "kind": "reverse", "text": "Past 7th Ave, stop beyond the back lane on your right and reverse into it. Then drive out, turning right." },
+      { "near": [180, -197], "on": "Princess Street" },
+      { "near": [60, -110], "on": "2nd Avenue North", "text": "At the stop sign, turn left onto 2nd Ave N." },
+      { "near": [0, 0], "on": "2nd Avenue North", "kind": "end", "text": "Go through the King St signal, then pull over at the curb outside the exam centre." }
+    ]
+  }
+}

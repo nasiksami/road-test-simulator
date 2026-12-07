@@ -158,4 +158,5 @@ td.clean { color: var(--go); font-weight: 600; }
 .credits { flex: 1 1 100%; }
 .credits summary { cursor: pointer; }
 .credits p { margin: 0.4rem 0 0; }
-.credits a { color: inherit; }
+.credits a, #mapCredit a { color: inherit; }
+#mapCredit { flex: 1 1 100%; }

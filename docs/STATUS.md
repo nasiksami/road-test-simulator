@@ -1,7 +1,7 @@
 # Status
 
-Last updated: 2026-12-07 (R6 (c2) accepted by the user. R8 planning done on branch `r8-osm`: `docs/R8-PLAN.md` is
-waiting for the user's review. No game code changed; nothing is built.)
+Last updated: 2026-12-07 (R8 plan reviewed by the user; R8 stage (a), the world format and the OpenStreetMap
+converter, is built on branch `r8-osm` and waiting for the user's look. Stage (b) not started.)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -18,12 +18,83 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | Done. Declared complete by the user, merged into master and deployed. Stage (e) part one (Copy results, Low preset) shipped; **the benchmark was never pasted**, so detail distances and budgets were not tuned. |
 | R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | **Paused after (c2)** (user, 2026-12-07). (a0) to (c2) accepted (the user drove (c2), 2026-12-07). Merged into master and deployed. (c3) pedestrians and (d) animated people follow R8, on the real map. (e) traffic lights moved into R8. Plan approved: `docs/R6-PLAN.md`. |
 | R7 Atmosphere | Time of day, night, rain, snow, grip by conditions | Not started |
-| R8 Saskatoon slice | The real neighbourhood from OpenStreetMap (credit "Map data from OpenStreetMap") | **Planned, waiting for the user's review** (`docs/R8-PLAN.md`). Branch `r8-osm`. Nothing built. |
+| R8 Saskatoon slice | The real neighbourhood from OpenStreetMap (credit "Map data from OpenStreetMap") | Plan reviewed (`docs/R8-PLAN.md`). **Stage (a) built, waiting for your look.** Stages (b) to (h) not started. Branch `r8-osm`. |
 | Later | Rules and score sheet v2 with replay, parking | Not started |
 
 R2 was built in four stages with a stop after each; all four were accepted.
 
-## R8 planning (2026-12-07; stopped for review, nothing built)
+## R8 stage (a): world format v2 and the OpenStreetMap converter (2026-12-07; stopped here, (b) not started)
+The game itself plays exactly as before: nothing loads the new world yet. This stage is data, a converter and tests.
+
+**Done**
+- **World format v2** (`src/world/streetWorld.ts`): streets from junction to junction with a cross-section per piece;
+  junctions with their arms, each arm's control and the map's turn restrictions. Every value records whether it came
+  from the map, from a default, or from the overrides file.
+- **Converter** (`src/world/osm/convert.ts`, pure and deterministic) and three commands:
+  - `npm run world:update`: downloads the box from OpenStreetMap and rebuilds the world. One command. It prints which
+    junction controls changed, so your map edits are visible when they arrive.
+  - `npm run world:osm`: rebuilds without downloading (after editing the overrides file).
+  - `npm run world:picture`: draws the world into `docs/shots/r8a/`.
+- **The core converted** (`src/world/saskatoon.json`, 0.8 MB): 193 streets (24.0 km), 81 intersections, 45 back lanes,
+  1468 buildings (and 409 backdrop ones), sidewalks, crossings, parks, trees, the river bank.
+  - Controls: 17 signals, 2 all-way stops, 30 stop-sign junctions, 3 yields, 29 uncontrolled.
+  - **22 controls are from the map; 59 are our defaults** (stop on the smaller street, or uncontrolled
+    between equal streets). `docs/R8-JUNCTIONS.md` lists every junction with its id.
+- **Overrides file** (`src/world/saskatoon-overrides.json`): area, defaults, the start (one value), the exam centre's
+  label, the City Park Collegiate zone (**off**), junction controls set by hand (**none yet**) and the route's points.
+  `docs/R8-PLAN.md` lists them. An override naming a junction that does not exist stops the build with a message.
+- **The route** is found by the converter: 4.7 km, 17 steps, with the three-point turn and the back-lane reversing
+  added on Princess St.
+- **Start card:** "R3 VIEWS · ROUTE 1" is now "ROAD TEST PRACTICE · ROUTE 1". "Map data © OpenStreetMap contributors"
+  (linked) is on the start card and in the credits.
+- **Licence:** `CLAUDE.md` allows ODbL for OpenStreetMap map data only. `src/world/SASKATOON-README.md` offers the
+  world data under the ODbL. `ASSETS.md` updated.
+- **Plan updated** with your eight decisions, the overrides in force, the rule table with proposed placeholder points,
+  the route as built, and "Stage (a) as built".
+
+**Checked**
+- `npm run check` passes: 416 tests, 19 of them new (`tests/osmWorld.test.ts`): each converter rule on a small
+  hand-made map; the committed world's references, controls, reachability and route; and that converting the download
+  again gives the committed file byte for byte.
+- `npm run world:update` was run for real once: Overpass refused the first try (HTTP 502), answered the second, and the
+  rebuilt world was identical apart from the map timestamp.
+- Pictures opened and looked at: `docs/shots/r8a/world.png`, `route.png`, `detail-downtown.png`, `detail-citypark.png`,
+  `start-card-before.png`, `start-card-after.png`, `start-card-credits-after.png`.
+- `npm run e2e` was **not** run: the only change the game shows is two lines of text on the start card, which the
+  screenshots cover.
+
+**What falls short**
+- The pictures are a flat drawing of the data, not the game. Nothing here shows how the streets will look.
+- Street widths are the map's where tagged (40 % of length) and class defaults elsewhere, so some streets are
+  drawn wider or narrower than they are.
+- Streets that leave the area end as stubs at the first map point outside it; some stubs south of 25th St are over
+  100 m long. Stage (c) has to end them properly.
+- Each junction is a point with a radius, not a shape. The big ones (33rd/Warman with 7 legs, 25th/Spadina at the
+  bridge) are only merged, not understood; stage (b) has to draw their turn paths.
+- Only 8 of the map's turn restrictions are attached to junctions. The rest name median links that were folded
+  into a junction; stage (b) must handle them.
+- Parking aisles, driveways and the pay lot beside the office are not in the world.
+- With the zone off, nothing on the route is a school zone.
+- The start card's headline still describes the grid town ("One stop sign, one school zone, one examiner"). It
+  changes when the Saskatoon route becomes playable.
+
+**For you to judge**
+1. `docs/shots/r8a/world.png`: is this the right area? Is the west edge (just beyond 1st Ave N) where you want it?
+2. `route.png`: the route with the two new manoeuvres. Is the three-point turn spot (Princess St east of 9th Ave)
+   quiet enough? Is the reversing lane (north side of Princess, between 7th and 6th) a good one?
+3. `detail-downtown.png`: the start arrow at the curb outside the exam centre, facing south. Right place?
+4. The rule table in `docs/R8-PLAN.md` section 6: change any proposed points.
+5. `docs/R8-JUNCTIONS.md`: the ids you need for overrides. The ones on the route marked "our default" are listed in
+   driving order in the plan, section 8.
+6. Try it: add a junction to `"junctions"` in the overrides file, run `npm run world:osm`, then `npm run world:picture`.
+
+**Benchmark:** nothing to compare for this stage, because the game draws nothing new. What would help now is a
+baseline of today's town, taken once, to compare against at stages (c) and (d): F1 benchmark, Copy results, on **Low
+with the AMD chip** and on **Medium with the RTX**. The figures to compare later are frames per second at each of the
+five bookmarks, draw calls, triangles, and the sim's microseconds per tick. Targets stay 60 fps on both, and under
+300 draw calls.
+
+## R8 planning (2026-12-07; reviewed by the user the same day)
 - **Done:** OpenStreetMap data for the area around the exam office downloaded (`assets-src/osm/`, git-ignored;
   `ASSETS.md` has the row and the query). Analysed. `docs/R8-PLAN.md` written, with three pictures in
   `docs/shots/r8-plan/` (coverage, controls, route). `docs/R6-PLAN.md` says (e) moved to R8.
@@ -38,8 +109,8 @@ R2 was built in four stages with a stop after each; all four were accepted.
   - City of Saskatoon open data has no clear licence. None of it was used.
 - **Not verified:** every performance figure in the plan is an estimate. The route's time (15 to 17 minutes) is an
   estimate. The per-street numbers come straight from the analysis script; I did not check them by hand against the map.
-- **The user needs to:** answer the seven decisions at the top of the plan, and do the ground check listed in its
-  section 4 (start with the 25 untagged intersections on the route).
+- **The user answered the decisions** (recorded at the top of the plan) and will do the ground check with
+  StreetComplete, adding signs to OpenStreetMap.
 - **(c2)** was accepted by the user (driven, "feels good"). The F1 benchmark is still not pasted.
 
 ## R6 paused; merged and deployed (2026-12-07)

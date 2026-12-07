@@ -1,27 +1,48 @@
-# R8 Saskatoon slice from OpenStreetMap: plan (2026-12-07, waiting for the user's review; no game code yet)
+# R8 Saskatoon slice from OpenStreetMap: plan (2026-12-07; reviewed by the user the same day, stage (a) built)
 
-Branch `r8-osm`. This step downloaded and analysed the data and wrote this plan. Nothing in `src/`, `tests/` or
-`index.html` changed. Every number below comes from the downloaded file unless it is marked as an estimate.
+Branch `r8-osm`. Sections 1 to 9 are the plan as reviewed: their numbers come from the analysis of the whole box, made
+before any code. Where the user's decisions changed something, the section says so. Numbers for the world as built
+are in "Stage (a) as built" at the end and in `docs/STATUS.md`.
 
 Pictures (drawn from the data, each carrying the OpenStreetMap credit):
 - `docs/shots/r8-plan/coverage.png`: every street coloured by how much OSM knows about it.
 - `docs/shots/r8-plan/controls.png`: signals, stop signs, crossings, speed zones, schools.
 - `docs/shots/r8-plan/route.png`: the proposed test route.
 
-## Decisions I need from you
-1. **Size.** The edges you named give 2.07 km by 1.38 km, not 1.2 by 1 km (section 1). I recommend building the part
-   east of 1st Ave first ("the core") and keeping the rail-yard strip up to Idylwyld as backdrop. Yes or no?
-2. **ODbL.** The generated world file is a database derived from OpenStreetMap, so that one file has to be offered
-   under the ODbL (section 2). Is that acceptable?
-3. **Missing stop signs.** OSM has almost none (section 3). Three ways to fill them: you check on the ground and we
-   keep a corrections file; you add them to OpenStreetMap yourself and I download again; or we accept defaults
-   everywhere. I recommend the ground check for the 25 intersections on the route and defaults elsewhere.
-4. **City of Saskatoon open data.** Its licence is unclear, so I plan to use none of it (section 2). Confirm.
-5. **The route** (section 8): 4.6 km, about 15 to 17 minutes. Change anything?
-6. **Rule gaps for signals, lane changes and parking** (section 6): a list for you to decide. I have invented no
-   point values.
-7. **Where a test starts.** OSM shows a pay parking lot beside the office. I assumed the test starts at the curb of
-   2nd Ave N in front of the office. Where do tests really start and end?
+## Decisions (user, 2026-12-07)
+1. **Size:** core first, east of 1st Ave N. The strip to Idylwyld is backdrop only.
+2. **ODbL:** accepted. The generated world data is offered under the ODbL, with "© OpenStreetMap contributors" linked
+   to openstreetmap.org/copyright in the credits and in the map data's README (`src/world/SASKATOON-README.md`).
+   `CLAUDE.md` now says: CC0 or CC BY for assets; ODbL for OpenStreetMap map data only.
+3. **Controls:** the user surveys the route's untagged intersections on the ground and adds stop and yield signs to
+   OpenStreetMap (StreetComplete). `npm run world:update` downloads and rebuilds in one command, so those edits flow
+   in. Until then:
+   - an untagged intersection between two residential streets is **uncontrolled: yield to the vehicle on the right**;
+   - the rule pack will score that, and the traffic AI will obey it (stages (e) and (g));
+   - `src/world/saskatoon-overrides.json` (data, not code) can set a control by hand for any intersection. Every
+     override is listed below.
+4. **City of Saskatoon open data:** none used.
+5. **Route:** a reversing manoeuvre in the back lane off Princess St and a three-point turn are added (section 8).
+6. **Rule gaps:** points proposed for every new rule by matching similar existing rules, all placeholders, in one
+   table (section 6). Not blocking.
+7. **Test start:** the curb of 2nd Ave N at the office. One value in the data: `start.near` in the overrides file.
+8. **School zone at City Park Collegiate:** kept as data that can be switched (`zones[].enabled` in the overrides
+   file), **off by default**, and on the ground-check list.
+
+### Overrides in force
+The file is `src/world/saskatoon-overrides.json`. `docs/R8-JUNCTIONS.md` (generated) lists every junction with its
+id, its control and where the control came from.
+
+| What | Value | Why |
+| --- | --- | --- |
+| Area | north 33rd St E, south 25th St E, east Spadina Cres (each plus 30 m), west 1st Ave N plus 40 m | Decision 1 |
+| Start | `start.near` = [0, 0] on 2nd Avenue North: the office's own position, snapped to the nearest curb of that street | Decision 7 |
+| Exam centre | OpenStreetMap building 544563814, labelled "Driver exam centre" | No SGI name or logo |
+| Zone `city-park-collegiate` | 30 km/h, 07:00-19:00, every day; **enabled: false** | Decision 8 |
+| Defaults | 50 km/h; widths 9 m residential, 12 m collector and arterial, 3.7 m a lane on one side of a divided road; parallel parking both sides on residential streets | Section 4 |
+| Route | 18 points the route must pass, in order (section 8) | Decision 5 |
+
+**Junction controls set by hand: none yet.** Every control in the world is either from the map or one of the two defaults in decision 3 and section 4.
 
 ## 1. The area
 
@@ -339,24 +360,40 @@ come from public city documents, not Street View. `R6-PLAN.md` now says (e) move
 - **Player scoring** goes through the existing pack (`src/rules/packs/saskatchewan.ts`) as data. What already covers
   signals: `yield.crossTraffic`, `yield.pedestrian`, `stop.pastLine`, the speed rules, the collision rules.
 
-**Rule gaps for you to decide** (I propose the rule ids; you give points or automatic fail, or drop them):
+**Proposed rules and points (user decision 6: propose by matching similar existing rules; all placeholders).**
+None of these is in the rule pack yet. Each is added, with `placeholder: true`, in the stage that builds its
+detector: a rule with no detector would sit on the score sheet and never fire. Change any number here and that is
+what gets built.
 
-| Proposed rule | What it would catch |
-| --- | --- |
-| `signal.ranRed` | Entered the intersection on red |
-| `signal.amberCouldStop` | Entered on amber when a comfortable stop was possible |
-| `signal.rightOnRedNoStop` | Turned right on red without a full stop |
-| `signal.blockedBox` | Entered on green with no room to clear, and was caught in the intersection |
-| `signal.stalePermissiveLeft` | Sat behind the line on a permissive left and missed a clear gap (hesitation). May be too strict |
-| `turn.wrongLane` | Turned from, or into, the wrong lane (left turn not into the nearest lane; right turn swung wide) |
-| `turn.noSignal` | No signal before a turn (today only pull-out and pull-over signals are marked) |
-| `laneChange.noSignal`, `laneChange.noShoulderCheck` | Lane change without a signal, or without a shoulder check |
-| `laneChange.inIntersection` | Changed lanes inside an intersection or over a solid line |
-| `laneChange.cutOff` | Changed lanes into a gap that made another driver brake hard (could reuse `yield.crossTraffic`) |
-| `oneWay.wrongWay` | Drove against a one-way street |
-| `yield.uncontrolled` | At an uncontrolled intersection, did not yield to the vehicle on the right (could reuse `yield.crossTraffic`) |
-| `speed.tooSlow` | Well under the limit with a clear road |
-| `park.*` | Parallel parking: touched the curb, too many moves, too far from the curb (today's `pullOver.*` covers distance and angle only) |
+| Proposed rule | What it catches | Proposed | Matched to the existing rule | Stage |
+| --- | --- | --- | --- | --- |
+| `signal.ranRed` | Entered the intersection on red | automatic fail | `stop.ranSign` (automatic fail) | (f) |
+| `signal.rightOnRedNoStop` | Turned right on red without a full stop | 4 | `stop.rolling` (4) | (f) |
+| `signal.pastLine` | Stopped for a red past the stop line or on the crosswalk | 2 | `stop.pastLine` (2) | (f) |
+| `signal.amberCouldStop` | Entered on amber when a comfortable stop was possible | 2 | `stop.pastLine` (2): a misjudged stop, not a run sign | (f) |
+| `signal.blockedBox` | Entered on green with no room to clear and was caught in the intersection | 3 | `pullOver.missed` (3): the nearest "did not do the manoeuvre" rule | (f) |
+| `signal.missedGap` | Waited behind the line on a permissive left and let a clear gap go (hesitation) | 1 | `pullOver.farFromCurb` (1): a minor fault. May be too strict; easy to drop | (f) |
+| `yield.leftTurn` | Turned left on a plain green across an oncoming driver who had to brake | 5 | `yield.crossTraffic` (5) | (f) |
+| `yield.uncontrolled` | At an uncontrolled intersection, did not yield to the vehicle on the right | 5 | `yield.crossTraffic` (5) | (g) |
+| `turn.noSignal` | No signal before a turn | 1 | `pullOut.noSignal` (1) | (g) |
+| `turn.wrongLane` | Turned from, or into, the wrong lane (left turn not into the nearest lane; right turn swung wide) | 2 | `stop.pastLine` (2): a position fault | (g) |
+| `laneChange.noSignal` | Lane change without a signal | 1 | `pullOut.noSignal` (1) | (g) |
+| `laneChange.noShoulderCheck` | Lane change without a shoulder check | 2 | `pullOut.noShoulderCheck` (2) | (g) |
+| `laneChange.inIntersection` | Changed lanes inside an intersection or over a solid line | 2 | `stop.pastLine` (2) | (g) |
+| `laneChange.cutOff` | Changed lanes into a gap that made another driver brake hard | 5 | `yield.crossTraffic` (5) | (g) |
+| `oneWay.wrongWay` | Drove against a one-way street | automatic fail | `lane.leftRoadway` (automatic fail). `lane.wrongSide` (4) is the milder match if you prefer | (g) |
+| `speed.tooSlow` | Well under the limit with a clear road, for a sustained stretch | 1 | `pullOver.farFromCurb` (1): a minor fault | (g) |
+| `park.noSignal`, `park.noShoulderCheck` | Parallel parking without a signal, or pulling out again without a shoulder check | 1, 2 | `pullOver.noSignal` (1), `pullOut.noShoulderCheck` (2) | (g) |
+| `park.farFromCurb`, `park.angle` | Finished too far from the curb, or at an angle | 1, 1 | `pullOver.farFromCurb` (1), `pullOver.angle` (1) | (g) |
+| `park.hitCurb` | Wheels on or over the curb while parking | 3 | `lane.curb` (3) | (g) |
+| `park.tooManyMoves` | More forward-and-back moves than allowed | 1 | `pullOver.angle` (1) | (g) |
+| `reverse.noLookBack` | Reversed without looking back | 2 | `pullOut.noShoulderCheck` (2) | (g) |
+| `reverse.offLine` | Reversing into the back lane: wheels over its edge or the curb | 3 | `lane.curb` (3) | (g) |
+| `threePoint.hitCurb`, `threePoint.tooManyMoves` | Three-point turn: wheels over the curb; more than three moves | 3, 1 | `lane.curb` (3), `pullOver.angle` (1) | (g) |
+| `manoeuvre.missed` | Did not do the parking, reversing or three-point turn where instructed | 3 | `pullOver.missed` (3) | (g) |
+
+Existing rules that already cover the new map with no change: `collision.*`, `speed.*`, `stop.*`, `yield.pedestrian`,
+`lane.curb`, `lane.leftRoadway`. `speed.schoolMinor` and `speed.schoolMajor` apply only while a zone is enabled.
 
 All Saskatchewan point values stay placeholders until the SGI sheet is confirmed (`CLAUDE.md`).
 
@@ -376,44 +413,67 @@ All Saskatchewan point values stay placeholders until the SGI sheet is confirmed
 
 ## 8. The test route
 
-See `route.png`. **4.6 km, about 15 to 17 minutes** (estimate: 7 minutes of driving at 40 km/h, about 5 minutes at
-36 intersections, 1 minute at 30 km/h in the zone, 2 minutes parking). The path was found by a shortest-path search
-that obeys OSM's one-ways, and I checked it against the turn restrictions.
+See `docs/shots/r8a/route.png` (drawn from the generated world). **4.7 km, about 17 to 20 minutes** (estimate:
+about 7.5 minutes of driving at 40 km/h, 5 to 6 minutes at 34 intersections, and about 5 minutes for the three
+manoeuvres). The converter finds the path itself: the shortest legal way through 18 points listed in the overrides
+file, obeying one-ways and the map's turn restrictions. A test checks every turn on it is legal.
 
-| # | Where | What it tests |
+**Changed after review (decision 5):** a three-point turn on Princess St east of 9th Ave N (129 m long, 10.6 m wide,
+ends at King Crescent: quiet), and reversing into the back lane that opens onto the north side of Princess St between
+7th and 6th Ave N. The route was 4.6 km before; the three-point spur adds about 130 m and the rest is unchanged.
+
+| # | Instruction | What it tests |
 | --- | --- | --- |
-| 1 | Leave the exam centre, right onto 2nd Ave N southbound | Pull-out: signal, shoulder check |
-| 2 | 2nd Ave N, King to 25th (two lanes one way, 3 signals) | **Lane change** to the left lane; signals |
-| 3 | 2nd Ave N at 25th St E | **Signalled left turn** from a one-way side of a divided road |
-| 4 | 25th St E at 3rd Ave N, 115 m on | **Signalled left turn across oncoming traffic** |
-| 5 | 3rd Ave N to 26th St E, right | Right turn into a residential street |
-| 6 | 26th St E to 5th Ave N, left | Uncontrolled or yield intersections (to be checked) |
-| 7 | 5th Ave N to Queen St, right | Entering a collector from a side street |
-| 8 | Queen St at 7th Ave N | **All-way stop**, left turn |
-| 9 | 7th Ave N, 800 m north to 33rd St E | Collector driving, side streets; **all-way stop**, right turn |
-| 10 | 33rd St E to Spadina Crescent, right by the slip lane | A road with parking lanes; a yield or signal at the slip lane |
-| 11 | Spadina Crescent south, right onto Duke St | **Curves**; the river side; entering the 30 km/h zone |
-| 12 | Duke St to 9th Ave N, left, beside City Park Collegiate | **School or playground zone**, 30 km/h |
-| 13 | 9th Ave N to Princess St, right; park at the curb | **Residential; parallel parking**; pulling out again |
-| 14 | Princess St west, 660 m, 7 intersections, to 2nd Ave N | Residential intersections; stop sign; **left onto a divided road** |
-| 15 | 2nd Ave N south through the King St signal, right into the exam centre | Pull-over and stop |
+| 1 | Start at the curb outside the exam centre. Pull out onto 2nd Ave N, southbound. | Pull-out: signal, shoulder check |
+| 2 | Change to the left lane (two lanes, one way). | **Lane change** on a two-lane one-way street; three signals |
+| 3 | At the signal, turn left onto 25th St E. | **Signalled left turn** from one side of a divided road |
+| 4 | At the signal, turn left onto 3rd Ave N, across oncoming traffic. | **Signalled left turn across oncoming traffic** |
+| 5 | Turn right onto 26th St E. | Right turn into a residential street |
+| 6 | Turn left onto 5th Ave N. | Uncontrolled and stop-sign intersections |
+| 7 | Turn right onto Queen St. | Entering a collector from a side street |
+| 8 | At the all-way stop, turn left onto 7th Ave N. | **All-way stop**, left turn |
+| 9 | At the all-way stop, turn right onto 33rd St E. | Collector driving past side streets; **all-way stop**, right turn |
+| 10 | Keep right at the slip lane onto Spadina Cres. | A road with parking lanes; a slip lane; **curves** beside the river |
+| 11 | Turn right onto Duke St. | Residential; the zone at the collegiate (off by default) |
+| 12 | Turn left onto 9th Ave N. | Residential, beside the school |
+| 13 | Turn left onto Princess St. Mid-block, make a three-point turn and come back. | **Three-point turn** |
+| 14 | Past 9th Ave, parallel park at the right curb. Then pull out and carry on. | **Parallel parking**; pulling out again |
+| 15 | Past 7th Ave, stop beyond the back lane on your right and reverse into it. Then drive out, turning right. | **Reversing** into a back lane |
+| 16 | At the stop sign, turn left onto 2nd Ave N. | Stop sign; **left onto a divided road** |
+| 17 | Go through the King St signal, then pull over at the curb outside the exam centre. | A signal; pull-over and stop |
 
-**What a Class 5 test checks, and where the route covers it:** residential streets (5, 6, 13, 14), school zone (12),
-all-way stops (8, 9), signalled left turn (3, 4), lane change (2), parking (13), plus signals, a divided road, a
-curved road and a slip lane. **Not covered:** reversing, a three-point turn, a hill park (the area is flat), a
-railway crossing (the rail lines are west of 1st Ave, outside the core). Say if you want any added: a back lane
-off Princess St would do for reversing.
+**Covered:** residential streets, all-way stops, signalled left turns, a lane change, parallel parking, reversing, a
+three-point turn, a divided road, a curved road, a slip lane. **Not covered:** a hill park (the area is flat) and a
+railway crossing (the rail lines are west of 1st Ave, outside the core). **The school zone is on the route but
+switched off** (decision 8), so with the defaults nothing on the route is a 30 km/h zone until you switch it on.
 
-**Intersections on the route: 36.** 7 signals, 2 all-way stops, 2 with a stop tagged, and **25 with nothing tagged**:
-- on 26th St E: at 3rd Ave N, 4th Ave N, 5th Ave N;
-- 5th Ave N at Queen St; Queen St at 6th Ave N;
-- on 7th Ave N: at King St, Princess St, Duke St, Duchess St, Lauriston St, Warburton St;
-- on 33rd St E: at 8th Ave N, 10th Ave N, Edward Ave, and the slip lane to Spadina;
-- on Spadina Crescent: at Dutchess St and at Duke St;
-- on Duke St: at King Crescent, 10th Ave, 9th Ave N;
-- on Princess St: at 9th, 8th, 6th, 5th and 4th Ave N (7th is counted above).
-
-Those 25 are the heart of the ground check.
+**Intersections on the route: 34** (6 signal, 15 stop (our default), 10 uncontrolled (our default), 2 allWay, 1 stop). The 25 marked "our default" are the ground
+check, in driving order:
+- `26th-street-east-x-3rd-avenue-north`: stop assumed on 26th Street East
+- `26th-street-east-x-4th-avenue-north`: uncontrolled assumed (yield to the right)
+- `26th-street-east-x-5th-avenue-north`: uncontrolled assumed (yield to the right)
+- `5th-avenue-north-x-queen-street`: stop assumed on 5th Avenue North
+- `6th-avenue-north-x-queen-street`: stop assumed on 6th Avenue North
+- `7th-avenue-north-x-king-street`: stop assumed on King Street
+- `7th-avenue-north-x-princess-street`: stop assumed on Princess Street
+- `7th-avenue-north-x-duke-street`: stop assumed on Duke Street
+- `7th-avenue-north-x-duchess-street`: stop assumed on Duchess Street
+- `7th-avenue-north-x-lauriston-street`: stop assumed on Lauriston Street
+- `7th-avenue-north-x-warburton-street`: stop assumed on Warburton Street
+- `33rd-street-east-x-8th-avenue-north`: stop assumed on 8th Avenue North
+- `10th-avenue-north-x-33rd-street-east`: stop assumed on 10th Avenue North
+- `33rd-street-east-x-edward-avenue`: stop assumed on Edward Avenue
+- `dutchess-street-x-spadina-crescent`: stop assumed on Dutchess Street
+- `duke-street-x-spadina-crescent`: stop assumed on Duke Street
+- `duke-street-x-king-crescent`: uncontrolled assumed (yield to the right)
+- `10th-avenue-x-duke-street`: uncontrolled assumed (yield to the right)
+- `9th-avenue-north-x-duke-street`: uncontrolled assumed (yield to the right)
+- `9th-avenue-north-x-princess-street`: uncontrolled assumed (yield to the right)
+- `8th-avenue-north-x-princess-street`: uncontrolled assumed (yield to the right)
+- `6th-avenue-north-x-princess-street`: uncontrolled assumed (yield to the right)
+- `5th-avenue-north-x-princess-street`: uncontrolled assumed (yield to the right)
+- `4th-avenue-north-x-princess-street`: uncontrolled assumed (yield to the right)
+- `2nd-avenue-north-x-princess-street`: stop assumed on Princess Street
 
 ## 9. Performance
 
@@ -466,7 +526,7 @@ draw-call and triangle counts, and a list for you to judge. The grid town keeps 
 
 | Stage | What | Ends with | Model |
 | --- | --- | --- | --- |
-| **(a) World v2 and the converter** | The street-and-junction world format. `scripts/osm-world.mjs` with the corrections file. The core converted. A top-down debug picture drawn from the world file. **Also: the start-card label fix ("R3 VIEWS · ROUTE 1") and the "© OpenStreetMap contributors" credit in the menu and credits.** | A picture of the generated world beside `coverage.png`; the converter's tests | **Fable** (the format decides everything after it) |
+| **(a) World v2 and the converter. Built 2026-12-07.** | The street-and-junction world format. `scripts/osm-world.mjs` with the corrections file. The core converted. A top-down debug picture drawn from the world file. **Also: the start-card label fix ("R3 VIEWS · ROUTE 1") and the "© OpenStreetMap contributors" credit in the menu and credits.** | A picture of the generated world beside `coverage.png`; the converter's tests | **Fable** (the format decides everything after it) |
 | **(b) Lane graph on real streets** | The general lane-graph generator: curves, skewed and non-four-way junctions, one-ways, multi-lane roads with lane-change links, turn restrictions. The people network from OSM sidewalks and crossings. `laneGraphCheck` passing. | The lane and people networks drawn over the map; the checks and the count of junctions by kind | **Fable** |
 | **(c) Roads you can see** | The road mesh builder: swept streets, junction surfaces, curbs, sidewalks, medians, markings, tiles. Driving the player's car on it (no traffic, no rules). | Bookmark screenshots at five real places; draw calls and triangles; **you drive it** | **Fable** for junction surfaces; Opus could do markings and tiles |
 | **(d) Buildings and the street scene** | Houses fitted to footprints, garages, downtown blocks, the exam centre, backdrop; trees, furniture, parked cars on real curbs. | Screenshots; counts; **your benchmark on Low and Medium** | **Opus** |
@@ -476,6 +536,30 @@ draw-call and triangle counts, and a list for you to judge. The grid town keeps 
 | **(h) Performance and polish** | Far-distance limits, tile tuning, shadows downtown, load time. Then the grid town retires to a test fixture. | Your benchmark, before and after; first-load size | **Opus** |
 
 After R8: R6 (c3) pedestrians and (d) animated people, on this map.
+
+## Stage (a) as built (2026-12-07)
+- **Format:** `src/world/streetWorld.ts`. Streets run junction to junction, with a cross-section for each piece and a
+  note of where each value came from (map, default, override). Junctions carry their arms, each arm's control and the
+  map's turn restrictions.
+- **Converter:** `src/world/osm/convert.ts`, a pure function. `npm run world:update` downloads and rebuilds;
+  `npm run world:osm` rebuilds; `npm run world:picture` draws it.
+- **The core, from map state 2026-12-07T21:20:36Z:** 193 streets (24.0 km), 81 intersections, 45 back lanes
+  (10.5 km), 779 houses, 459 garages and sheds, 229 blocks, the exam centre, 409 backdrop buildings,
+  182 sidewalk lines, 146 crossing lines, 137 crossing points, 82 trees.
+- **Controls:** 17 signalised, 2 all-way stops, 30 with stop signs, 3 yields, 29 uncontrolled.
+  **22 are from the map; 59 are our defaults** and are flagged `needsCheck`.
+- **From the map, by street length:** lanes 54 %, speed limit 36 %, width 40 %, parking 9 %, sidewalks 85 %.
+  The rest are defaults.
+- **Differences from the plan above:**
+  - The plan counted 85 junction clusters in the core. The world has 81 intersections: the west edge now follows 1st Ave N
+    instead of a straight line, and forks that are not intersections (a divided road starting, a slip lane leaving)
+    are no longer counted.
+  - Each traffic signal and stop sign in the map is given to its nearest junction only. The plan's count let one
+    sign mark two neighbouring junctions.
+  - Turn restrictions: 8 are kept. The others in the core sit on nodes inside a merged junction or name a median
+    link that was folded into it; stage (b) must look at those again when it draws turn paths.
+- **Not in the world yet:** parking aisles and driveways (the pay lot beside the office among them), building parts
+  mapped as relations (3), street lamps and bus stops. Stage (d) decides which it needs.
 
 ## What I cannot judge
 - Whether the streets look like Saskatoon. I have only the map data, by rule. You will see it at stage (c).

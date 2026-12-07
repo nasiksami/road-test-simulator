@@ -15,7 +15,10 @@
     "check": "npm run typecheck && npm run lint && npm run test",
     "shots": "playwright test e2e/shots.spec.ts",
     "assets": "node scripts/assets.mjs",
-    "world": "node scripts/world-lots.mjs"
+    "world": "node scripts/world-lots.mjs",
+    "world:osm": "node scripts/osm-world.mjs",
+    "world:update": "node scripts/osm-world.mjs --download",
+    "world:picture": "node scripts/osm-picture.mjs"
   },
   "dependencies": {
     "three": "^0.187.0"
