@@ -1,7 +1,7 @@
 # Status
 
-Last updated: 2026-12-07 (R6 paused after stage (c2), merged into master and deployed. R8, the Saskatoon slice from
-OpenStreetMap, is next on branch `r8-osm`; not started.)
+Last updated: 2026-12-07 (R6 (c2) accepted by the user. R8 planning done on branch `r8-osm`: `docs/R8-PLAN.md` is
+waiting for the user's review. No game code changed; nothing is built.)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -16,12 +16,31 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | Done. All three stages accepted, merged into master. Smaller HUD in the bonnet view too (the user's last fix). **Frame rate on the reference machine still not reported.** |
 | R4 Sound | Engine loops by rpm and load, tyres, wind, indicator, horn, ambience | Not started |
 | R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | Done. Declared complete by the user, merged into master and deployed. Stage (e) part one (Copy results, Low preset) shipped; **the benchmark was never pasted**, so detail distances and budgets were not tuned. |
-| R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | **Paused after (c2)** (user, 2026-12-07). (a0), (a), (b) and (c1) accepted; (c2) built and waiting for your look. Merged into master and deployed. (c3) pedestrians, (d) animated people and (e) traffic lights follow R8, on the real map. Plan approved: `docs/R6-PLAN.md`. |
+| R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | **Paused after (c2)** (user, 2026-12-07). (a0) to (c2) accepted (the user drove (c2), 2026-12-07). Merged into master and deployed. (c3) pedestrians and (d) animated people follow R8, on the real map. (e) traffic lights moved into R8. Plan approved: `docs/R6-PLAN.md`. |
 | R7 Atmosphere | Time of day, night, rain, snow, grip by conditions | Not started |
-| R8 Saskatoon slice | The real neighbourhood from OpenStreetMap (credit "Map data from OpenStreetMap") | Next. Branch `r8-osm` created from master; nothing built yet. |
+| R8 Saskatoon slice | The real neighbourhood from OpenStreetMap (credit "Map data from OpenStreetMap") | **Planned, waiting for the user's review** (`docs/R8-PLAN.md`). Branch `r8-osm`. Nothing built. |
 | Later | Rules and score sheet v2 with replay, parking | Not started |
 
 R2 was built in four stages with a stop after each; all four were accepted.
+
+## R8 planning (2026-12-07; stopped for review, nothing built)
+- **Done:** OpenStreetMap data for the area around the exam office downloaded (`assets-src/osm/`, git-ignored;
+  `ASSETS.md` has the row and the query). Analysed. `docs/R8-PLAN.md` written, with three pictures in
+  `docs/shots/r8-plan/` (coverage, controls, route). `docs/R6-PLAN.md` says (e) moved to R8.
+- **No game code changed:** nothing in `src/`, `tests/` or `index.html`. `npm run check` was not re-run, because
+  only documents changed.
+- **Main findings:**
+  - The named edges give 2.07 km by 1.38 km, not 1.2 by 1 km. The plan recommends building east of 1st Ave N first.
+  - 103 intersections; 63 have no control tagged in OSM. 25 of those are on the proposed route.
+  - Speed limits are missing on 57 % of street length, lanes on 41 %, parking on 81 %.
+  - No construction is tagged near 1st Ave: the Link work is not in the data.
+  - OpenStreetMap's licence (ODbL) is not CC0 or CC BY. The generated world file would have to be offered under it.
+  - City of Saskatoon open data has no clear licence. None of it was used.
+- **Not verified:** every performance figure in the plan is an estimate. The route's time (15 to 17 minutes) is an
+  estimate. The per-street numbers come straight from the analysis script; I did not check them by hand against the map.
+- **The user needs to:** answer the seven decisions at the top of the plan, and do the ground check listed in its
+  section 4 (start with the 25 untagged intersections on the route).
+- **(c2)** was accepted by the user (driven, "feels good"). The F1 benchmark is still not pasted.
 
 ## R6 paused; merged and deployed (2026-12-07)
 - Change of plan (user): R6 stops after stage (c2). R8, the Saskatoon slice from OpenStreetMap, starts next. R6 stages

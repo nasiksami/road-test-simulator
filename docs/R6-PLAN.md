@@ -2,7 +2,8 @@
 
 **Paused after stage (c2) (user, 2026-12-07).** Stages (a0) to (c2) are built, accepted up to (c1), and merged into
 master. R8, the Saskatoon slice from OpenStreetMap, comes next. Stages (c3) pedestrians in the sim, (d) animated
-people and (e) traffic lights follow R8 and are built on the real map, not on the grid from (a0). Where this plan
+people follow R8 and are built on the real map, not on the grid from (a0). **Stage (e) traffic lights moved into R8
+(user, 2026-12-07): downtown needs signals. See `docs/R8-PLAN.md` section 6 and stage (f).** Where this plan
 names grid streets or intersections for those stages, read it as "the matching place on the real map"; the plan for
 them will be revisited when R6 resumes.
 
@@ -166,7 +167,9 @@ one hides behind the others, and the soak test only helps if each layer is green
 - Joggers and dog walkers are pedestrian types with their own speeds. The dog follows on a leash line.
 - Expected cost: about 5 to 7 calls on High; 30 people at about 3,000 triangles near and 500 far.
 
-### (e) Traffic lights (after R8, on the real map)
+### (e) Traffic lights (moved into R8, 2026-12-07)
+**This stage is now part of R8** (`docs/R8-PLAN.md`, section 6, R8 stage (f)). The design below stands and R8 adds
+to it: timing per intersection, AI obeying signals, protected and permissive left turns, and player scoring.
 - A procedurally built Canadian vertical signal head (red over amber over green) with a backboard, on a pole with a
   mast arm, plus pedestrian heads with walk, don't walk and a countdown. No download needed. Saskatoon's details
   (backboard border, pole style) are checked from public city documents, not from Street View.
@@ -184,7 +187,9 @@ one hides behind the others, and the soak test only helps if each layer is green
   - Tests include a pass and a fail drive for each.
 - Expected cost: signal heads and poles go into the furniture BatchedMesh, so no new calls. Lit lenses are an
   instance flag.
-- **Also in (e): the strip mall on HARVEST DR's north-east corner** (held empty since (a0)).
+- **Was also in (e): the strip mall on HARVEST DR's north-east corner** (held empty since (a0)). It does not move to
+  R8, because that corner is on the grid town, which R8 keeps only for tests. The corner stays empty and the lane
+  keeps its one dead end, unless you ask for the grid town to be finished.
   - The back lane east of WILLOW AVE north of HARVEST DR stops dead in the grass at the held corner (lane graph node `deadEnd` at z −496.45).
   - When the strip mall is built, the lane must meet the mall's back (service and loading area) or be given a proper end.
   - The lane graph's single allowed dead end then goes away. Its test expects exactly one dead end until then.
