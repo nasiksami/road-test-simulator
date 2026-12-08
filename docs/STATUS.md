@@ -94,13 +94,30 @@ gauge shader: no canvas upload.
 
 - **60 fps: met on both.** Traffic costs about 1 ms of script a frame on Medium (5.7 against 4.7 before) and a few
   draw calls; Low on the AMD chip is 97 fps driving (104 before traffic).
-- **Worst frame under 25 ms: not met.** Three single frames in two drives of about five minutes each. In each one our
-  own script took 6 to 8 ms and the GPU its usual time, so the time went outside our code. The 69.6 ms one came with
-  the heap dropping 25 MB: a full garbage collection. The traffic step makes short-lived arrays and sets every tick,
-  which feeds the collector; that is the likely cause of that one. The other two (27.7 and 48.6 ms) show no heap
-  drop and no new shaders, textures or geometry: unexplained. Measured once, as asked; not chased.
-- Next step if you want it: one more run with `--trace` to see what the browser was doing in those frames, and
-  making the traffic step allocation-free.
+- **Worst frame under 25 ms: not met.** Three single frames in two drives. Looked at afterwards in the recordings
+  (`artifacts/perf/r8e-*.raw.json`), no new run:
+
+  | Frame | Where | Our script in that frame | Heap |
+  | --- | --- | --- | --- |
+  | 69.6 ms (RTX, 228 s in) | x 1144, z -658: the north-east corner, Spadina Cres at the link road | 7.7 ms | the usual 25 MB young-generation sweep |
+  | 27.7 ms (RTX, 322 s in) | x 551, z -193: City Park, Princess St at 7th Ave N | 6.8 ms | no change |
+  | 48.6 ms (AMD, 258 s in) | x 1028, z -321: Spadina Cres at Duke St | 5.9 ms | no change |
+
+  - **Not spawning and not culling.** The sim step (spawning, routes, sight checks) and all culling and drawing run
+    inside the timed frame callback, and it took its ordinary 6 to 8 ms in all three. The lost time is 3, 6 and 9
+    whole screen refreshes (6.9 ms each) spent outside the page's script.
+  - **Not new with traffic.** The runs of the performance pass, without traffic, have the same kind of frame at about
+    the same rate: one in 13.5 minutes on the AMD chip (27.7 ms), several in 20.7 minutes on the RTX (27.7 to 83 ms),
+    each with a normal script time, most of them standing still.
+  - **My first reading was wrong**: I put the 69.6 ms frame down to a garbage collection fed by the traffic step.
+    The same 25 MB drop happens every 37 frames (1452 times in that drive) with normal frames, and the page made
+    about 90 MB of garbage a second before traffic too; traffic adds about 8 %.
+  - **No cheap fix**, since nothing of ours is slow in those frames. Kept in mind for stage (f):
+    1. One `--trace` run (a visible window, your OK needed) would show what the browser or the system was doing.
+    2. The 90 MB/s of short-lived garbage (mostly the renderer, every frame) is worth cutting whether or not it is
+       the cause; it is not a small job.
+    3. Longest script frame of the Busy drives: 22.3 ms on the RTX, 16.1 ms on the AMD chip (99 % of frames under
+       9 and 7 ms). Under the target, but the nearest thing of ours to it; not yet attributed.
 
 **Broken, or short of what you asked**
 - **The start pose stands in a traffic lane** (the right lane of 2nd Ave N, which has no parking lane in the data).
