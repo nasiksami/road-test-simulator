@@ -150,8 +150,9 @@ export class Furniture {
   private readonly mesh: THREE.BatchedMesh;
   private readonly spots: Array<{ id: number; x: number; z: number }> = [];
 
-  constructor(world: Grid) {
-    this.layout = townFurniture(world);
+  /** `layout` places a real map's furniture in place of the practice town's. */
+  constructor(world: Grid, layout?: StreetFurniture) {
+    this.layout = layout ?? townFurniture(world);
     const f = this.layout;
     const lp = world.furniturePlan;
     const geoms = {

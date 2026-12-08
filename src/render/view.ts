@@ -1,9 +1,14 @@
 import * as THREE from 'three';
+import { layoutRealBuildings } from './realLayout';
+import { layoutRealTrees } from './realTrees';
+import { streetFurnitureOf } from '../world/streetScenery';
+import type { ParkedCar } from '../world/parking';
 import { SHADOW_MAP_SIZES, type CarTuning, type QualityTuning, type RenderTuning, type Tuning, type VehicleTuning } from '../config/tuning';
 import type { SimState } from '../sim/types';
 import type { Grid } from '../world/types';
 import type { StreetWorld } from '../world/streetWorld';
 import { StreetScene } from './streetScene';
+import type { StreetSurface } from '../world/streetSurface';
 import { makePedestrian } from './actors';
 import { Assets, Progress } from './assets';
 import type { Vec3 } from './bookmarks';
@@ -88,7 +93,7 @@ export class View {
   private skySize = -1;
 
   /** Throws if WebGL cannot be started. */
-  constructor(canvas: HTMLCanvasElement, private readonly world: Grid, private readonly tuning: Tuning, street?: StreetWorld) {
+  constructor(canvas: HTMLCanvasElement, private readonly world: Grid, private readonly tuning: Tuning, street?: StreetWorld, streetSurface?: StreetSurface, streetParked?: ParkedCar[]) {
     this.render = tuning.render;
     this.car = tuning.car;
     this.vehicle = tuning.vehicle;
@@ -113,11 +118,13 @@ export class View {
     this.assets = new Assets(this.renderer);
     this.environment = new Environment(this.scene, this.assets);
     this.surfaces = new Surfaces(this.assets);
-    this.houses = new Houses(world);
-    this.trees = new Trees(world);
+    // The real map (R8): the same renderers, fed from the real footprints, curbs and streets.
+    const real = street && streetSurface ? { street, surface: streetSurface } : null;
+    this.houses = new Houses(world, real ? (models) => layoutRealBuildings(real.street, real.surface, models) : undefined);
+    this.trees = new Trees(world, real ? (species) => layoutRealTrees(real.street, real.surface, species) : undefined);
     this.signs = new Signs(world);
-    this.furniture = new Furniture(world);
-    this.parked = new Parked(world);
+    this.furniture = new Furniture(world, real ? streetFurnitureOf(real.street, real.surface, world.furniturePlan) : undefined);
+    this.parked = new Parked(world, streetParked);
     this.traffic = new Traffic(world);
     this.lanes = new LaneOverlay(world);
     this.aiPaths = new AiOverlay(world);
@@ -125,8 +132,10 @@ export class View {
     this.post = new PostFx(this.renderer, this.scene, this.camera, this.environment.overlay);
     this.mirrors = new Mirrors(this.renderer, this.scene);
 
-    this.streetScene = street ? new StreetScene(street) : null;
-    if (this.streetScene) this.scene.add(this.streetScene.group);
+    this.streetScene = street ? new StreetScene(street, streetSurface) : null;
+    const streetScene = this.streetScene;
+    if (streetScene) this.mirrors.reduce = (eye) => streetScene.hideFar(eye, this.tuning.render.mirrorRange);
+    if (this.streetScene) this.scene.add(this.streetScene.group, this.houses.group, this.trees.group, this.furniture.group, this.parked.group);
     else this.scene.add(buildScenery(world), this.houses.group, this.trees.group, this.signs.group, this.furniture.group, this.parked.group, this.traffic.group, this.lanes.group, this.aiPaths.group);
     this.scene.add(this.player.group, this.pedestrian);
     this.shadows.register(this.scene);
@@ -144,12 +153,19 @@ export class View {
     const carSize = this.textureSizes[this.textureSize];
     const progress = new Progress(onProgress);
     if (this.streetScene) {
-      // The real map has roads only so far: sky, ground textures and the player's car.
+      // The real map: no signs, traffic or people yet.
+      const realTrees = progress.item(this.assets.modelBytes('trees') + this.assets.treeTextureBytes(this.textureSize));
       await Promise.all([
         this.environment.load(this.skySize, progress.item(this.assets.skyBytes(HDRI_SIZES[this.skySize] ?? '2k'))),
         this.surfaces.load(this.textureSize, this.textureSizes, progress),
         this.loadCar(this.textureSize, progress.item(this.assets.modelBytes('car', carSize))),
+        this.parked.load(this.assets, progress.item(this.assets.modelBytes('parked'))),
+        this.houses.load(this.assets, this.textureSize, progress.item(this.assets.modelBytes('houses') + this.assets.houseTextureBytes(this.textureSize))),
+        this.trees.load(this.assets, this.textureSize, null, [], realTrees),
       ]);
+      this.shadows.register(this.houses.group);
+      this.shadows.register(this.trees.group);
+      this.shadows.register(this.parked.group);
       onProgress(1);
       return;
     }
@@ -292,11 +308,9 @@ export class View {
       setDecalQuality(q.textureSize);
       this.surfaces.load(q.textureSize, this.textureSizes).catch((err: unknown) => console.warn('Texture reload failed', err));
       this.loadCar(q.textureSize).catch((err: unknown) => console.warn('Car reload failed', err));
-      if (!this.streetScene) {
-        this.houses.loadTextures(this.assets, q.textureSize).catch((err: unknown) => console.warn('House texture reload failed', err));
-        this.trees.loadTextures(this.assets, q.textureSize).catch((err: unknown) => console.warn('Tree texture reload failed', err));
-        this.signs.loadTextures(this.assets, q.textureSize).catch((err: unknown) => console.warn('Sign atlas reload failed', err));
-      }
+      this.houses.loadTextures(this.assets, q.textureSize).catch((err: unknown) => console.warn('House texture reload failed', err));
+      this.trees.loadTextures(this.assets, q.textureSize).catch((err: unknown) => console.warn('Tree texture reload failed', err));
+      if (!this.streetScene) this.signs.loadTextures(this.assets, q.textureSize).catch((err: unknown) => console.warn('Sign atlas reload failed', err));
     }
   }
 
@@ -344,12 +358,12 @@ export class View {
     this.environment.update(this.render, this.focus.set(c.x, 0, c.z), this.camera.position, this.shadows.active);
     this.shadows.update(this.render, this.environment.sunDirection, this.environment.sun.color);
     this.surfaces.update(this.render);
+    this.houses.update(this.render, this.quality, this.camera);
+    this.trees.update(this.render, this.quality, this.camera, sim.t, this.environment.sunDirection, this.shadows.cascadeInfo());
+    this.furniture.update(this.render, this.quality, this.camera);
+    this.parked.update(this.render, this.quality, this.camera, this.streetScene ? undefined : sim.parked);
     if (!this.streetScene) {
-      this.houses.update(this.render, this.quality, this.camera);
       this.lanes.setVisible(this.render.laneGraph === 1);
-      this.trees.update(this.render, this.quality, this.camera, sim.t, this.environment.sunDirection, this.shadows.cascadeInfo());
-      this.furniture.update(this.render, this.quality, this.camera);
-      this.parked.update(this.render, this.quality, this.camera, sim.parked);
       this.syncTraffic(sim, dt);
     }
     updateDecals(this.render);

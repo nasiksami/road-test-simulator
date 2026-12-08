@@ -62,6 +62,8 @@ export interface Marking {
   dashed: boolean;
 }
 
+export interface Drive { line: P2[]; width: number; kind: 'backLane' | 'driveway' }
+export interface Opening { a: P2; b: P2; n: P2 }
 export interface WalkStrip { pts: P2[]; width: number; kind: 'sidewalk' | 'path' }
 
 export interface StreetSurface {
@@ -72,10 +74,16 @@ export interface StreetSurface {
   markings: Marking[];
   walks: WalkStrip[];
   backLanes: P2[][];
+  /** Everything a car may drive along that is not a street: back lanes and driveways. */
+  drives: Drive[];
+  /** Gaps in the curb where a drive meets a street: the two ends of the gap along the curb, and the way out. */
+  openings: Opening[];
   /** Anything the builder could not shape properly. */
   problems: string[];
   /** Is the point on asphalt (or within `margin` of it)? */
   inRoad(p: P2, margin?: number): boolean;
+  /** Is the point somewhere a wheel may be without having mounted a curb: asphalt, a back lane or a driveway? */
+  drivable(p: P2): boolean;
   /** Distance to the nearest curb (m). */
   curbDistance(p: P2): number;
   /** Height of the ground at a point off the road. */
@@ -426,7 +434,69 @@ export function buildStreetSurface(world: StreetWorld, graph: LaneGraph & { info
     curbs.forEach((line, i) => { for (let k = 1; k < line.length; k++) curbGrid.add(line[k - 1]!, line[k]!, i, REACH); });
   }
 
-  const surface: StreetSurface = { roads, junctions, curbs, markings, walks: [], backLanes: world.backLanes.map((l) => l.line.map((p): P2 => [p[0], p[1]])), problems, inRoad, curbDistance, groundHeight, shoulderReach };
+  // --- Curb cuts: where a back lane (or a driveway) meets a street the curb is left out and the surface ramps up.
+  const drives: Drive[] = [
+    ...world.backLanes.map((l): Drive => ({ line: l.line.map((p): P2 => [p[0], p[1]]), width: plan.backLaneWidth, kind: 'backLane' })),
+    ...(world.driveways ?? []).map((d): Drive => ({ line: d.line.map((p): P2 => [p[0], p[1]]), width: d.width, kind: 'driveway' })),
+  ];
+  const openings: Opening[] = [];
+  {
+    const cuts = new Map<number, { s: number; w: number }[]>();
+    for (const drive of drives) {
+      for (let k = 1; k < drive.line.length; k++) {
+        const c = drive.line[k - 1]!, d = drive.line[k]!;
+        const seen = new Set<number>();
+        const D = len(sub(d, c));
+        for (let m = 0; m <= D + 12; m += 12) for (const { item } of curbGrid.at(add(c, mul(sub(d, c), Math.min(1, m / (D || 1)))))) seen.add(item);
+        for (const i of seen) {
+          const line = curbs[i]!;
+          let s0 = 0;
+          for (let n = 1; n < line.length; n++) {
+            const a = line[n - 1]!, b = line[n]!, L = len(sub(b, a));
+            const den = (b[0] - a[0]) * (d[1] - c[1]) - (b[1] - a[1]) * (d[0] - c[0]);
+            if (Math.abs(den) > 1e-9) {
+              const t = ((c[0] - a[0]) * (d[1] - c[1]) - (c[1] - a[1]) * (d[0] - c[0])) / den;
+              const u = ((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) / den;
+              // The drive crosses at an angle: the gap in the curb is as wide as the drive is along the curb.
+              const sin = Math.abs(den) / ((L || 1) * (len(sub(d, c)) || 1));
+              if (t >= 0 && t <= 1 && u >= 0 && u <= 1 && sin > 0.3) { const list = cuts.get(i) ?? []; list.push({ s: s0 + t * L, w: Math.min(drive.width / sin, drive.width * 2) }); cuts.set(i, list); }
+            }
+            s0 += L;
+          }
+        }
+      }
+    }
+    if (cuts.size) {
+      const kept: P2[][] = [];
+      curbs.forEach((line, i) => {
+        const list = (cuts.get(i) ?? []).sort((p, q) => p.s - q.s);
+        const L = lengthOf(line);
+        let from = 0;
+        for (const c of list) {
+          const a = Math.max(0, c.s - c.w / 2), b = Math.min(L, c.s + c.w / 2);
+          if (a < from) continue;   // two drives side by side: the first gap covers it
+          if (a - from > 0.3) kept.push(slice(line, from, a).pts);
+          const at = pointAt(line, c.s);
+          openings.push({ a: pointAt(line, a).p, b: pointAt(line, b).p, n: right(at.d) });
+          from = b;
+        }
+        if (L - from > 0.3) kept.push(slice(line, from, L).pts);
+      });
+      curbs.length = 0;
+      curbs.push(...kept);
+      curbGrid.clear();
+      curbs.forEach((line, i) => { for (let k = 1; k < line.length; k++) curbGrid.add(line[k - 1]!, line[k]!, i, REACH); });
+    }
+  }
+  const driveGrid = new SegmentGrid<number>(CELL);
+  drives.forEach((d) => { for (let k = 1; k < d.line.length; k++) driveGrid.add(d.line[k - 1]!, d.line[k]!, d.width / 2, d.width); });
+  const drivable = (p: P2): boolean => {
+    if (inRoad(p)) return true;
+    for (const { a, b, item } of driveGrid.at(p)) if (segDist(p, a, b).d <= item) return true;
+    return false;
+  };
+
+  const surface: StreetSurface = { roads, junctions, curbs, markings, walks: [], backLanes: world.backLanes.map((l) => l.line.map((p): P2 => [p[0], p[1]])), drives, openings, problems, inRoad, drivable, curbDistance, groundHeight, shoulderReach };
 
   // Crosswalks: two lines, one each side of every marked crossing, on the asphalt only.
   for (const e of graph.ped.edges) {

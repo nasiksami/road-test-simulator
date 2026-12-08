@@ -1,4 +1,5 @@
 import { closeSpeedEpisode } from '../rules/detectors/speed';
+import { newCurbState, type Ground } from './curb';
 import { isPass, makeRuleBook } from '../rules/scoring';
 import { defaultTuning, type Tuning } from '../config/tuning';
 import type { RulePack } from '../rules/types';
@@ -19,7 +20,7 @@ export interface SimOptions {
   trafficCars?: number;
   /** A free drive from this pose: the car and its controls only. No traffic, no pedestrian, no rules, no end
       (R8 stage (c): driving the real map before its traffic and examiner exist). */
-  free?: { x: number; z: number; heading: number };
+  free?: { x: number; z: number; heading: number; ground?: Ground };
 }
 
 /** The traffic's random stream is the seed's own, mixed so it never runs in step with the main stream. */
@@ -75,6 +76,8 @@ export function createSim({ seed, world, rules, tuning = defaultTuning(), traffi
     wrongDone: false,
     curbT: 0,
     curbDone: false,
+    ground: free?.ground ?? null,
+    curb: newCurbState(),
     ai: [],
     aiId: 0,
     aiRng: makeRng((seed ^ TRAFFIC_SEED_MIX) >>> 0),

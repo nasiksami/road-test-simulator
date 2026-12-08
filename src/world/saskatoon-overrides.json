@@ -29,7 +29,9 @@
     "parkingWidth": 2.4,
     "crosswalkDepth": 3,
     "stopLineGap": 1.2,
-    "cornerMargin": 5, "joinSetback": 7, "goreSetback": 10, "deadEndSetback": 6, "turningCircleMax": 120,
+    "cornerMargin": 5,
+    "cornerRadius": { "residential": 5, "unclassified": 5, "tertiary": 9, "tertiary_link": 9, "secondary": 10, "secondary_link": 10, "primary": 12, "primary_link": 12 },
+    "joinSetback": 7, "goreSetback": 10, "deadEndSetback": 6, "turningCircleMax": 120,
     "maxSetback": 45,
     "noLaneChangeNearEnd": 25,
     "sidewalkOffset": 3.4,
@@ -56,6 +58,12 @@
       "note": "The map puts the yield sign on the fork without saying which approach it faces. Read as: the one-lane northbound piece of 3rd Ave N yields to 2nd Ave N traffic. To be checked on the ground (user, 2026-12-07)."
     }
   },
+  "leaveOut": [
+    {
+      "ways": [4414755, 4335150, 4335066, 4377217, 4335148],
+      "note": "Spadina Cres where it passes under the University Bridge, and the ramp down to it. They are on another level; the world is flat. Left out until it has elevation (user, 2026-12-07)."
+    }
+  ],
   "route": {
     "via": [
       { "near": [0, 0], "on": "2nd Avenue North", "kind": "start", "text": "Start at the curb outside the exam centre. Pull out onto 2nd Ave N, southbound." },

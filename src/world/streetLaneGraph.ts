@@ -251,6 +251,8 @@ export function buildStreetLaneGraph(world: StreetWorld): LaneGraph & { info: St
       leg.rightEdge = { p: add(rightMost.p, mul(right(rightMost.d), rightMost.w / 2)), d: rightMost.d };
     }
     legs.sort((p, q) => ((heading(p.d) + 360) % 360) - ((heading(q.d) + 360) % 360));
+    const radiusOf = (l: (typeof legs)[number]): number => Math.max(...l.arms.map((a) => plan.cornerRadius?.[a.cls] ?? plan.cornerMargin));
+    const cornerOf = new Map<(typeof legs)[number], number>();
     // Neighbouring legs, clockwise: this one's right curb meets the next one's left curb at the corner between them.
     for (let i = 0; i < legs.length && legs.length > 1; i++) {
       const p = legs[i]!, q = legs[(i + 1) % legs.length]!;
@@ -264,14 +266,19 @@ export function buildStreetLaneGraph(world: StreetWorld): LaneGraph & { info: St
       if (Math.abs(den) < 0.64) { t = Math.min(t, plan.goreSetback); u = Math.min(u, plan.goreSetback); }
       p.setback = Math.max(p.setback, t);
       q.setback = Math.max(q.setback, u);
+      // The corner between them is as generous as the larger of the two streets calls for.
+      const rad = Math.max(radiusOf(p), radiusOf(q));
+      cornerOf.set(p, Math.max(cornerOf.get(p) ?? 0, rad));
+      cornerOf.set(q, Math.max(cornerOf.get(q) ?? 0, rad));
     }
     const real = j.control !== 'none';
     for (const leg of legs) {
       const stops = leg.arms.some((a) => a.control === 'stop' || a.control === 'signal');
       // Where a road only changes (a join with no cross street) the lanes may shift sideways: leave room to ease over.
-      const margin = real ? plan.cornerMargin + plan.crosswalkDepth + (stops ? plan.stopLineGap : 0) : plan.joinSetback;
+      const corner = cornerOf.get(leg) ?? plan.cornerMargin;
+      const margin = real ? corner + plan.crosswalkDepth + (stops ? plan.stopLineGap : 0) : plan.joinSetback;
       // The surface is cut one corner radius back from where the curbs meet; the crosswalk and stop line follow.
-      const cut = Math.min(plan.maxSetback, Math.max(0, leg.setback) + (real ? plan.cornerMargin : plan.joinSetback));
+      const cut = Math.min(plan.maxSetback, Math.max(0, leg.setback) + (real ? corner : plan.joinSetback));
       leg.setback = Math.min(plan.maxSetback, Math.max(0, leg.setback) + margin);
       for (const a of leg.arms) {
         const sl = lanes.get(a.street)!;
@@ -423,7 +430,7 @@ export function buildStreetLaneGraph(world: StreetWorld): LaneGraph & { info: St
       if (!moves.length) continue;
       // Straight on is the movement that turns least, if it turns little; the rest are left or right of it.
       const straightest = moves.reduce((p, q) => (Math.abs(q.angle) < Math.abs(p.angle) ? q : p));
-      const kindOf = (m: (typeof moves)[number]): Turn => (m === straightest && Math.abs(m.angle) < 45 ? 'straight' : Math.abs(m.angle) < 20 ? 'straight' : m.angle > 0 ? 'right' : 'left');
+      const kindOf = (m: (typeof moves)[number]): Turn => (m === straightest && Math.abs(m.angle) < 45 ? 'straight' : Math.abs(m.angle) < 20 || (Math.abs(m.angle) < 45 && Math.abs(turnAngle(straightest.angle, m.angle)) < 45 && Math.abs(straightest.angle) < 45) ? 'straight' : m.angle > 0 ? 'right' : 'left');
       const used = new Set<number>();
       const connect = (li: number, m: (typeof moves)[number], kind: Turn, into?: number): void => {
         const from = ins[li]!;

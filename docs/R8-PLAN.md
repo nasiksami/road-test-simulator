@@ -41,6 +41,8 @@ id, its control and where the control came from.
 | Zone `city-park-collegiate` | 30 km/h, 07:00-19:00, every day; **enabled: false** | Decision 8 |
 | Defaults | 50 km/h; widths 9 m residential, 12 m collector and arterial, 3.7 m a lane on one side of a divided road; parallel parking both sides on residential streets | Section 4 |
 | Route | 18 points the route must pass, in order (section 8) | Decision 5 |
+| Left out | `leaveOut`: OpenStreetMap ways 4414755, 4335150, 4335066, 4377217, 4335148 (Spadina Cres under the University Bridge and the ramp down to it) | User, 2026-12-07: back with elevation later |
+| Corner radius | `lanePlan.cornerRadius`: 5 m residential and unclassified, 9 m tertiary, 10 m secondary, 12 m primary; a corner takes the larger street's | User, 2026-12-07 |
 
 **Junction controls set by hand: one.**
 
@@ -538,8 +540,8 @@ draw-call and triangle counts, and a list for you to judge. The grid town keeps 
 | --- | --- | --- | --- |
 | **(a) World v2 and the converter. Built 2026-12-07.** | The street-and-junction world format. `scripts/osm-world.mjs` with the corrections file. The core converted. A top-down debug picture drawn from the world file. **Also: the start-card label fix ("R3 VIEWS · ROUTE 1") and the "© OpenStreetMap contributors" credit in the menu and credits.** | A picture of the generated world beside `coverage.png`; the converter's tests | **Fable** (the format decides everything after it) |
 | **(b) Lane graph on real streets. Built 2026-12-07.** | The general lane-graph generator: curves, skewed and non-four-way junctions, one-ways, multi-lane roads with lane-change links, turn restrictions. The people network from OSM sidewalks and crossings. `laneGraphCheck` passing. | The lane and people networks drawn over the map; the checks and the count of junctions by kind | **Fable** |
-| **(c) Roads you can see** | The road mesh builder: swept streets, junction surfaces, curbs, sidewalks, medians, markings, tiles. Driving the player's car on it (no traffic, no rules). | Bookmark screenshots at five real places; draw calls and triangles; **you drive it** | **Fable** for junction surfaces; Opus could do markings and tiles |
-| **(d) Buildings and the street scene** | Houses fitted to footprints, garages, downtown blocks, the exam centre, backdrop; trees, furniture, parked cars on real curbs. | Screenshots; counts; **your benchmark on Low and Medium** | **Opus** |
+| **(c) Roads you can see. Built and accepted 2026-12-07.** | The road mesh builder: swept streets, junction surfaces, curbs, sidewalks, medians, markings, tiles. Driving the player's car on it (no traffic, no rules). | Bookmark screenshots at five real places; draw calls and triangles; **you drive it** | **Fable** for junction surfaces; Opus could do markings and tiles |
+| **(d) Buildings and the street scene. Built 2026-12-07.** | Houses fitted to footprints, garages, downtown blocks, the exam centre, backdrop; trees, furniture, parked cars on real curbs. | Screenshots; counts; **your benchmark on Low and Medium** | **Opus** |
 | **(e) Traffic on the real map** | The (c1)/(c2) AI on the generated graph: lane changes, one-ways, yields and uncontrolled intersections, spawning near the player. Soak tests over many seeds. | Soak numbers; screenshots of traffic at a skewed junction, on a one-way, changing lanes | **Fable** |
 | **(f) Traffic lights** | Signal models and pedestrian heads; the controller and timing plans; AI obeying signals; protected and permissive lefts. Player rules only as you decide from section 6. | Screenshots of each signal state, a permissive left, a protected left; tests for each rule you approve | **Fable** for the controller, the AI and the rules; **Opus** for the models |
 | **(g) The route and the examiner** | Detectors re-based on the lane graph and the route (stop lines, zones, parking, lane position). The 4.6 km route with spoken-style instructions on the HUD. Scripted drives: careful scores 0, each fault has a failing drive. | Score sheets from scripted drives; **you drive the test** | **Fable** for the detectors; Opus for the HUD |
@@ -688,6 +690,138 @@ Whole frame, mirrors and shadow passes included. Roads only: there are no buildi
   skip distant tiles.
 - Triangles in the seat on Medium (450,000 to 590,000) are high for roads only. The same cause: the tiles are drawn
   once per mirror and per shadow cascade. To be cut in stage (d) once your frame rates say how much room there is.
+
+## Stage (d) as built (2026-12-07)
+
+### Before (d): your three answers, and the cost of the roads
+- **Under-bridge Spadina left out.** `leaveOut` in `saskatoon-overrides.json` lists five OpenStreetMap ways: Spadina
+  Cres where it passes under the University Bridge, and the ramp down to it. They are not built at all (no stubs
+  were needed: the streets that remain all still connect). The link from 25th St onto Spadina Cres northbound stays;
+  it is at street level. To be added back when the world has elevation.
+- **Corner radius by class.** `lanePlan.cornerRadius` in the overrides: 5 m residential and unclassified, 9 m
+  tertiary (Spadina, Queen, 7th Ave, the collector parts of 2nd and 3rd Ave), 10 m secondary (2nd Ave N, 33rd St,
+  Warman, the arterial parts of 1st, 3rd and 4th Ave), 12 m primary (25th St). A corner takes the larger of its two
+  streets. Idylwyld is outside the driveable core. One more street is squeezed by the larger corners
+  (`princess-street-03`); eight in all.
+- **Curbs you feel** (`src/sim/curb.ts`, pure). Each tick the four wheels are tested against the same surface plan
+  that is drawn. A wheel crossing a curb, up or down, jolts the body (1.6° per wheel, dying away) and takes up to
+  10 % of the speed; wheels off the road drag (3 m/s² with all four off); the body rides higher by the wheels' share
+  of the curb height. Mounting the curb is marked once under the existing rule `lane.curb` ("Wheels over the curb",
+  3 points, in a pack already marked `placeholder: true`), and again only after all four wheels have been back on
+  the road for a second. Hooks for R4: `sim.curb.hits` (wheel strikes) and `sim.curb.scrape` (a wheel up, car
+  moving). Four numbers in `tuning.ts` (vehicle group): `curbHitLoss`, `curbDrag`, `curbJoltDeg`, `curbJoltDecay`.
+  **You have to drive it: I cannot judge the feel.**
+- **Curb cuts.** Where a back lane crosses a curb the curb is left out for the lane's width and the asphalt ramps
+  from road level to the curb top over 1.2 m: 92 cuts for 45 back lanes, one of them at the reversing spot on
+  Princess St. A back lane is drivable ground, so entering one is not a curb strike. Driveways use the same code
+  (`world.driveways`), but **the map has no driveways in the core and I have generated none**: City Park's houses
+  are served from the back lanes.
+- **Roads cost less.** Road tiles and the ground sheet no longer cast shadows (they only receive). Each mirror
+  draws only the road tiles within `mirrorRange` (150 m, in the F1 panel).
+
+  Draw calls, roads only, before and after (headless counts):
+
+  | Bookmark | Low before / after | Medium before / after | High before / after |
+  | --- | --- | --- | --- |
+  | 1 Exam centre, seat | 53 / 49 | 175 / 164 | 210 / 191 |
+  | 2 Downtown signal, seat | 39 / 36 | 144 / 138 | 175 / 163 |
+  | 3 City Park, seat | 55 / 52 | 174 / 158 | 200 / 176 |
+  | 4 33rd and Warman, seat | 46 / 41 | 146 / 132 | 173 / 147 |
+  | 5 Spadina by the river, seat | 59 / 57 | 177 / 167 | 198 / 184 |
+  | 1 Exam centre, chase | 56 / 52 | 131 / 121 | 138 / 120 |
+  | 2 Downtown signal, chase | 41 / 38 | 99 / 93 | 104 / 92 |
+  | 3 City Park, chase | 48 / 44 | 112 / 105 | 117 / 104 |
+  | 4 33rd and Warman, chase | 43 / 38 | 102 / 93 | 109 / 92 |
+  | 5 Spadina by the river, chase | 60 / 58 | 138 / 133 | 141 / 132 |
+  | 6 Whole core from above | 106 / 105 | 229 / 227 | 226 / 224 |
+
+  Triangles in the shadow maps fell from 23,000 to 34,000 (Low) to 11,824, which is the player's car alone; on
+  Medium from about 105,000 to 66,066. **The saving in calls is modest (5 to 15 %)**: what is left in the seat views
+  is mostly the player's own car and cabin, drawn again for each mirror and shadow cascade, not the road.
+
+### The street scene
+- **Buildings on the real footprints** (`src/render/realLayout.ts`, pure; drawn by the existing `Houses` batch):
+  - 918 houses (139 of them backdrop): the house model whose shape is nearest the footprint, turned to face the
+    nearest street, scaled 0.7 to 1.3 to fit inside the footprint. Colours and cladding from the practice town's
+    own schemes, seeded by the building's map id.
+  - 534 garages (81 backdrop): a garage of the footprint's own width and depth (to the half metre), its door toward
+    the back lane where one is within 14 m, else the street.
+  - 417 blocks (189 backdrop): the footprint pushed up to its height, brick or stucco, a band of windows per storey,
+    a flat roof with a cap. Backdrop blocks have no windows.
+  - **The exam centre:** the office's own footprint, pale stucco with dark blue trim, glazed doors under a flat
+    canopy on the wall that faces 2nd Ave N, and a board reading "DRIVER EXAM CENTRE". No agency name, no logo.
+  - 8 footprints under 8 m² (sheds) are not built.
+  - Nothing is drawn beyond `houseDrawRange` (450 m; blocks 1.6 times as far), times the preset's detail range.
+- **Backdrop:** the 103 streets outside the driveable core are flat asphalt with no curbs or paint; backdrop houses
+  stay at their lowest detail.
+- **Trees** (`src/render/realTrees.ts`, pure; drawn by the existing `Trees`): 2,485. Boulevard elms in rows along
+  both sides of residential, collector and secondary streets, 1.7 m behind the curb, 11 to 17 m apart (1,732); the
+  76 trees the map marks; 677 scattered through the parks. None on a road, in a curb cut or against a building.
+- **Street furniture** (`src/world/streetScenery.ts`, pure; drawn by the existing `Furniture`): 601 street lights
+  staggered side to side, 145 hydrants, 239 poles with wires down the back lanes.
+- **Parked cars** (same module; drawn by the existing `Parked`): 471 at the curbs of the residential streets, with
+  the practice town's models, colours, gaps and share of curb, facing the way their side of the street flows; none
+  within 9 m of a junction, in a curb cut or within 14 m of the start.
+- **Not in this stage:** signs, signals, traffic, people (stages (e) to (g)).
+
+### Counts at the bookmarks with the scene (headless; not frame rate)
+Calls / triangles (triangles in the shadow maps). The stage (c) columns are the roads alone, after the cost cut.
+
+| Bookmark | Low: roads, then with the scene | Medium: roads, then with the scene | High with the scene |
+| --- | --- | --- | --- |
+| 1 Exam centre, seat | 49 → **69** / 252,855 (80,006) | 164 → **209** / 1,013,448 (291,694) | 246 / 1,157,049 |
+| 2 Downtown signal, seat | 36 → **48** / 135,015 (56,952) | 138 → **173** / 651,913 (129,406) | 206 / 831,152 |
+| 3 City Park, seat | 52 → **65** / 332,444 (151,132) | 158 → **195** / 1,322,765 (509,139) | 224 / 1,643,266 |
+| 4 33rd and Warman, seat | 41 → **68** / 152,871 (50,379) | 132 → **196** / 712,248 (186,213) | 218 / 844,426 |
+| 5 Spadina by the river, seat | 57 → **72** / 255,411 (88,097) | 167 → **204** / 955,404 (269,725) | 228 / 1,084,666 |
+| 1 Exam centre, chase | 52 → **71** / 211,304 (59,066) | 121 → **155** / 664,266 (217,673) | 161 / 701,169 |
+| 2 Downtown signal, chase | 38 → **50** / 164,960 (72,431) | 93 → **114** / 410,729 (151,992) | 116 / 441,975 |
+| 3 City Park, chase | 44 → **57** / 318,923 (140,350) | 105 → **128** / 986,667 (451,362) | 134 / 1,172,996 |
+| 4 33rd and Warman, chase | 38 → **64** / 165,625 (63,677) | 93 → **141** / 430,846 (170,171) | 145 / 475,523 |
+| 5 Spadina by the river, chase | 58 → **71** / 252,580 (96,342) | 133 → **155** / 686,603 (245,518) | 159 / 724,578 |
+| 6 Whole core from above | 105 → **123** / 646,374 | 227 → **260** / 1,888,771 | 256 / 1,822,692 |
+
+Read against the budget:
+- **Draw calls are fine**: the whole scene adds 12 to 27 calls on Low and 21 to 64 on Medium, because every kind
+  of object is one batch. Everything is under the 300 limit (the worst driving view is 246, on High).
+- **Triangles are the risk, and I cannot tell you whether it is a real one.** A City Park street from the seat on
+  Medium is 1.32 million triangles a frame, 509,000 of them in the shadow maps and the rest partly drawn again in
+  the mirrors. Low at the same place is 332,000. I have no frame rate for either, and none for the practice town
+  to compare with. Only your benchmark says whether these hold 60.
+- If they do not, in the order I would try: houses and trees out of the far shadow cascade on Medium; a shorter
+  `houseDrawRange`; a lower-detail tree sooner. The last two are numbers in the F1 panel; the first is a small
+  change in `src/render/shadows.ts`.
+- The road surface grew from 41 tiles and 149,788 triangles to 56 tiles and 157,734 (the tile is 400 m now, and
+  the curb cuts and backdrop roads were added).
+
+### What falls short
+- **The world stops at the edge of the box.** Looking south across 25th St from the downtown bookmark there is
+  grass to the horizon where downtown should be; the same to the west past Idylwyld. There is no skyline.
+- **No river.** East of Spadina Cres is flat grass with scattered trees. No water, no bank, no bridge. The
+  river's outline is in the world file; nothing draws it yet.
+- **Blocks are boxes.** Extruded outlines with one flat dark rectangle per storey and bay: no glass reflection, no
+  shopfronts, no doors except on the exam centre, no roof plant, one height per building. They read as
+  placeholders, and downtown is made of them.
+- **The exam centre** is a large pale block with a canopy and a board too small to read from the car. It is
+  identifiable only if you know where to look.
+- **Houses are the practice town's nine models** scaled to each footprint, so City Park's real variety (old
+  two-storey houses, apartment blocks between them) is missing, and a stretched model shows it. Lots have no
+  fences, hedges, paths to the door, driveways or garden trees: houses sit on open grass.
+- **No driveways at all.** The map has none in the core and I generated none.
+- **Furniture is thin:** lights, hydrants and back-lane poles only. No mailboxes, bins, benches, bus stops,
+  parking meters or bike racks. Street lights stand in the verge at a fixed spacing, not where the real ones are.
+- **Boulevard trees are one species at an even spacing** on every residential street; the real canopy is not
+  mapped. Park trees are a seeded scatter.
+- **Parked cars and buildings do not stop the car** in the free drive: you pass through them. Only curbs are felt.
+- **Parked cars are on residential streets only**; downtown curbs are empty, and nothing is parked in the car parks.
+- **Sidewalks** are still flat ribbons that overlap at corners and do not ramp at crossings.
+- **The view from above** draws only what is within range of the camera, so most houses and trees are missing in
+  it. It is a diagnostic.
+- **The mount is scored but you cannot see the score** in the free drive: there is no examiner sheet on this map
+  until stage (g). The mark is in the event log (and in the tests).
+- Two turning paths pass within 0.9 m of a curb (33rd St E at 2nd Ave N, 0.60 m; the one-lane piece of 3rd Ave N
+  at the fork, 0.67 m). Eight short streets are squeezed between close junctions.
+- Still flat, still no signs, signals, traffic or people.
 
 ## School zones: survey and a proposal (2026-12-07; the route is unchanged until you answer)
 Asked by the user: the route needs a real school zone. Source: a second OpenStreetMap download

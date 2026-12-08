@@ -136,7 +136,7 @@ describe('the road mesh', () => {
   const tiles = realStreetGeometry(world, surface);
   it('fits the budget: few tiles, a known number of triangles', () => {
     const t = tileTriangles(tiles);
-    expect(tiles.length).toBeLessThan(45);
+    expect(tiles.length).toBeLessThan(70);
     expect(t.total).toBe(t.asphalt + t.concrete + t.grass + t.decals);
     expect(t.total).toBeGreaterThan(80_000);
     expect(t.total).toBeLessThan(220_000);

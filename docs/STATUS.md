@@ -1,7 +1,8 @@
 # Status
 
-Last updated: 2026-12-07 (R8 stage (b) accepted by the user. R8 stage (c), the road surface of the real streets and
-a free drive on it, is built on branch `r8-osm` and waiting for the user's look, drive and benchmark. Stage (d) not
+Last updated: 2026-12-07 (R8 stage (c) accepted by the user. R8 stage (d), buildings and the street scene on the
+real map, with curbs that are felt and scored, is built on branch `r8-osm` and waiting for the user's look, drive
+and benchmark. **The benchmark the user meant to paste with the stage (c) acceptance arrived empty.** Stage (e) not
 started. The school zone and the route are unchanged, pending the user's ground check.)
 
 ## Plan in force
@@ -19,12 +20,107 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | Done. Declared complete by the user, merged into master and deployed. Stage (e) part one (Copy results, Low preset) shipped; **the benchmark was never pasted**, so detail distances and budgets were not tuned. |
 | R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | **Paused after (c2)** (user, 2026-12-07). (a0) to (c2) accepted (the user drove (c2), 2026-12-07). Merged into master and deployed. (c3) pedestrians and (d) animated people follow R8, on the real map. (e) traffic lights moved into R8. Plan approved: `docs/R6-PLAN.md`. |
 | R7 Atmosphere | Time of day, night, rain, snow, grip by conditions | Not started |
-| R8 Saskatoon slice | The real neighbourhood from OpenStreetMap (credit "Map data from OpenStreetMap") | Plan reviewed (`docs/R8-PLAN.md`). Stages (a) and (b) accepted. **Stage (c) built, waiting for your look, drive and benchmark.** Stages (d) to (h) not started. Branch `r8-osm`. |
+| R8 Saskatoon slice | The real neighbourhood from OpenStreetMap (credit "Map data from OpenStreetMap") | Plan reviewed (`docs/R8-PLAN.md`). Stages (a) to (c) accepted. **Stage (d) built, waiting for your look, drive and benchmark.** Stages (e) to (h) not started. Branch `r8-osm`. |
 | Later | Rules and score sheet v2 with replay, parking | Not started |
 
 R2 was built in four stages with a stop after each; all four were accepted.
 
-## R8 stage (c): roads you can see and drive (2026-12-07; stopped here, (d) not started)
+## R8 stage (d): buildings and the street scene (2026-12-07; stopped here, (e) not started)
+Open the game with `?world=saskatoon` (or the link at the bottom of the start card). The practice town is untouched
+and still the default. Details and every number: `docs/R8-PLAN.md`, "Stage (d) as built".
+
+**Your benchmark did not arrive.** The message ended at "My benchmark (stage (c), and the practice town for
+comparison):" with nothing after it. I have no baseline and no frame rate, so nothing here has been tuned against a
+measured number. Please paste it again, and run the new one below.
+
+**Done before (d)**
+- Spadina Cres under the University Bridge and the ramp down to it are left out (`leaveOut` in the overrides, five
+  ways). The streets that remain still connect; the route is unchanged (4,685 m).
+- Corner radius by class: 5 m residential, 9 m tertiary, 10 m secondary, 12 m primary; a corner takes the larger
+  street's.
+- Curbs are felt and scored: a jolt and up to 10 % of the speed per wheel that crosses, a drag of 3 m/s² with all
+  four wheels up, and `lane.curb` ("Wheels over the curb", 3 placeholder points; the rule already existed in the
+  pack, which is `placeholder: true`) once per mount. Sound hooks for R4: `sim.curb.hits`, `sim.curb.scrape`.
+- Curb cuts where the 45 back lanes meet a street (92 of them, one at the reversing spot), with a ramp.
+- Road tiles and the ground cast no shadows. Mirrors draw only the road tiles within 150 m (`mirrorRange`).
+  Draw calls before and after are in the plan; in short, seat views fell by 2 to 5 calls on Low and 6 to 16 on
+  Medium, and the shadow maps now hold the car alone.
+
+**Done in (d)**
+- 918 houses and 534 garages fitted to their real footprints; 417 larger buildings pushed up from their outlines
+  with window bands; the "DRIVER EXAM CENTRE" on the office's own footprint, with doors, a canopy and a board, and
+  no agency name or logo.
+- Backdrop: streets outside the core as plain asphalt, their buildings at lowest detail.
+- 2,485 trees (boulevard elm rows, the mapped trees, the parks), 601 street lights, 145 hydrants, 239 poles with
+  wires down the back lanes, 471 parked cars at residential curbs.
+- All of it drawn by the practice town's existing batches (houses, trees, furniture, parked cars); no new assets.
+- `npm run check`: typecheck, lint, 472 tests, all pass (20 new: `tests/streetCurb.test.ts`,
+  `tests/streetScenery.test.ts`).
+
+**Pictures (opened and looked at)**: `docs/shots/r8d/`, the same eleven bookmarks, each `-before.png` (stage (c))
+and `-after.png`; and the plan drawings again (`plan*.png`) with the new corners and curb cuts.
+
+**What falls short**
+- **The world stops at the edge of the box.** Looking south across 25th St from the downtown bookmark there is
+  grass to the horizon where downtown should be; the same to the west past Idylwyld. There is no skyline.
+- **No river.** East of Spadina Cres is flat grass with scattered trees. No water, no bank, no bridge. The
+  river's outline is in the world file; nothing draws it yet.
+- **Blocks are boxes.** Extruded outlines with one flat dark rectangle per storey and bay: no glass reflection, no
+  shopfronts, no doors except on the exam centre, no roof plant, one height per building. They read as
+  placeholders, and downtown is made of them.
+- **The exam centre** is a large pale block with a canopy and a board too small to read from the car. It is
+  identifiable only if you know where to look.
+- **Houses are the practice town's nine models** scaled to each footprint, so City Park's real variety (old
+  two-storey houses, apartment blocks between them) is missing, and a stretched model shows it. Lots have no
+  fences, hedges, paths to the door, driveways or garden trees: houses sit on open grass.
+- **No driveways at all.** The map has none in the core and I generated none.
+- **Furniture is thin:** lights, hydrants and back-lane poles only. No mailboxes, bins, benches, bus stops,
+  parking meters or bike racks. Street lights stand in the verge at a fixed spacing, not where the real ones are.
+- **Boulevard trees are one species at an even spacing** on every residential street; the real canopy is not
+  mapped. Park trees are a seeded scatter.
+- **Parked cars and buildings do not stop the car** in the free drive: you pass through them. Only curbs are felt.
+- **Parked cars are on residential streets only**; downtown curbs are empty, and nothing is parked in the car parks.
+- **Sidewalks** are still flat ribbons that overlap at corners and do not ramp at crossings.
+- **The view from above** draws only what is within range of the camera, so most houses and trees are missing in
+  it. It is a diagnostic.
+- **The mount is scored but you cannot see the score** in the free drive: there is no examiner sheet on this map
+  until stage (g). The mark is in the event log (and in the tests).
+- Two turning paths pass within 0.9 m of a curb (33rd St E at 2nd Ave N, 0.60 m; the one-lane piece of 3rd Ave N
+  at the fork, 0.67 m). Eight short streets are squeezed between close junctions.
+- Still flat, still no signs, signals, traffic or people.
+- Headless counts only (table in the plan). I have no frame rate for this map.
+
+**For the user to judge**
+1. **Curbs (feel; I cannot judge it).** Drive at a curb slowly, then at 30 km/h, then along one with two wheels up.
+   Is the jolt too much or too little, and does the car slow about right? Numbers: 10 % of speed per wheel
+   (`curbHitLoss`), 3 m/s² drag (`curbDrag`), 1.6° jolt (`curbJoltDeg`), all in F1 under the vehicle group.
+2. **Curb cuts.** Turn into a back lane in City Park and reverse into the one at the reversing spot on Princess St.
+   No bump, no mark? Wide enough?
+3. **Corners.** With 9 to 12 m on the bigger streets, can you now make every turn on the loop without a wheel on
+   the curb? Any corner that now looks too sweeping?
+4. **The exam centre.** Does it read as a public office you would start a test from? The board is small.
+5. **City Park streets.** Houses, garages on the back lanes, elm rows, parked cars: does it feel like the place?
+   What is most wrong?
+6. **Downtown blocks.** Plain boxes with window bands. Good enough as background, or the first thing to improve?
+7. The eleven screenshots: anything in the wrong place.
+
+**Benchmark for you to run (I have not measured frame rate)**
+1. `npm run build`, then `npm run preview`, and open the address it prints with `?world=saskatoon` on the end.
+2. Browser on the **AMD chip** (the menu shows the GPU and says integrated): press Start, stay at the curb outside
+   the exam centre, press F1, press Benchmark, wait about 12 seconds, press Copy results, paste it to me.
+3. Then drive to a **City Park residential street** (north on 2nd Ave, right on Princess or Duke, stop mid-block
+   between houses) and run it again. This is the heaviest place now: houses, trees and parked cars on both sides.
+4. Browser on the **RTX** (the menu says discrete): the same two runs.
+5. One run per GPU on the practice town (the address without `?world=saskatoon`), at its start, for comparison.
+6. The stage (c) benchmark you meant to paste, if you still have it.
+What I will read: frame rate and worst frame for **Low on the AMD chip** and **Medium on the RTX**, with the draw
+calls and triangles beside them. Target: 60 on both. If either misses, the first things I would turn down are
+`houseDrawRange` (450 m), the tree detail distances and which objects go into the shadow maps on that preset; you
+can try `houseDrawRange` yourself in F1 (render group).
+
+**Not done, on purpose**: stage (e). Nothing of it is started.
+
+## R8 stage (c): roads you can see and drive (2026-12-07; accepted by the user)
 Open the game with `?world=saskatoon` (or the link at the bottom of the start card). The practice town is untouched
 and still the default.
 

@@ -1,4 +1,5 @@
 import { detectLanePosition } from '../rules/detectors/lanePosition';
+import { stepCurb } from './curb';
 import { detectPedestrianStrike, detectPedestrianYield } from '../rules/detectors/pedestrian';
 import { detectMissedPullOver, detectPullOver, hasMissedPullOver, hasPulledOver } from '../rules/detectors/pullOver';
 import { detectPullOut } from '../rules/detectors/pullOut';
@@ -41,8 +42,9 @@ export function step(s: SimState, inp: Input, dt: number = FIXED_DT): void {
   s.brake = Math.max(0, Math.min(1, inp.brake || 0));
   s.odo += stepVehicle(c, inp, s.tuning.vehicle, dt);
   if (s.free) {
-    // The signal cancels after a turn; nothing else happens on a free drive.
+    // The signal cancels after a turn and the curbs are felt and marked; nothing else happens on a free drive.
     if (s.signal !== 0 && Math.abs(wrapAngle(c.h - s.sigHeading)) > 0.9 && Math.abs(c.steer) < 0.15) s.signal = 0;
+    if (s.ground) stepCurb(s, s.ground, dt);
     return;
   }
 

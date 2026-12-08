@@ -231,6 +231,8 @@ export interface LanePlan {
   crosswalkDepth: number;
   stopLineGap: number;
   cornerMargin: number;
+  /** Corner radius by street class; a corner takes the larger of its two streets. Classes not listed use cornerMargin. */
+  cornerRadius?: Record<string, number>;
   /** How far the lanes stop short of a join with no cross street (a one-way pair beginning, a change of name). */
   joinSetback: number;
   /** The most a shallow fork (two roads parting at under 40 degrees) may push the lanes back. */
@@ -300,6 +302,8 @@ export interface StreetWorld {
   streets: Street[];
   junctions: Junction[];
   backLanes: BackLane[];
+  /** Driveways from a street's curb to a garage or parking pad (stage (d)). */
+  driveways?: { line: Pt[]; width: number }[];
   walks: Walk[];
   crossings: CrossingPoint[];
   buildings: Building[];

@@ -77,6 +77,8 @@ export interface Overrides {
   zones: (SpeedZone & { match: { maxspeedAtMost: number; box: [number, number, number, number] } })[];
   /** Hand-set controls by junction id. */
   junctions: Record<string, JunctionOverride>;
+  /** Streets not built at all, by OpenStreetMap way id (roads on another level, until the world has levels). */
+  leaveOut?: { ways: number[]; note: string }[];
   route?: { via: RouteVia[] };
 }
 
@@ -188,7 +190,9 @@ export function convert(osm: OsmFile, ov: Overrides, sourceFile: string): { worl
   ways.sort((a, b) => a.id - b.id);
   const pt = (id: number): Pt => { const n = nodes.get(id); if (!n) throw new Error(`node ${id} is missing from the map file`); return [n.x, n.z]; };
   const has = (id: number): boolean => nodes.has(id);
-  const driveWays = ways.filter((w) => DRIVE.has(w.tags.highway ?? '') && w.nodes.every(has));
+  const leftOut = new Set((ov.leaveOut ?? []).flatMap((l) => l.ways));
+  for (const id of leftOut) if (!ways.some((w) => w.id === id && DRIVE.has(w.tags.highway ?? ''))) throw new Error(`leaveOut: way ${id} is not a street in the map file`);
+  const driveWays = ways.filter((w) => DRIVE.has(w.tags.highway ?? '') && w.nodes.every(has) && !leftOut.has(w.id));
 
   // --- The area. A limit that follows a street is that street's outermost point near each row or column.
   const streetPts = (name: string): Pt[] => driveWays.filter((w) => w.tags.name === name).flatMap((w) => w.nodes.map(pt));

@@ -1,4 +1,7 @@
 import './ui/styles.css';
+import { buildStreetLaneGraph } from './world/streetLaneGraph';
+import { buildStreetSurface } from './world/streetSurface';
+import { streetParkedCars } from './world/streetScenery';
 import { CUSTOM, HIGH, applyPreset, gpuClass, gpuLabel, matchingPreset, parsePreset, type PresetIndex } from './config/quality';
 import { BOOKMARK_SEED, findBookmark, type Bookmark } from './render/bookmarks';
 import type { Tuning } from './config/tuning';
@@ -110,18 +113,21 @@ async function boot(): Promise<void> {
   // no traffic, no rules, no end. Its data is fetched only when asked for.
   const street: StreetWorld | undefined = new URLSearchParams(window.location.search).get('world') === 'saskatoon' || bookmarkFromUrl()?.world === 'saskatoon'
     ? ((await import('./world/saskatoon.json')).default as unknown as StreetWorld) : undefined;
-  const newSim = (seed: number): SimState => createSim({ seed, world, rules, tuning, free: street ? { x: street.start.x, z: street.start.z, heading: street.start.heading } : undefined });
+  // One surface plan for both: the curbs the car feels are the curbs that are drawn.
+  const streetSurface = street ? buildStreetSurface(street, buildStreetLaneGraph(street)) : undefined;
+  const ground = street && streetSurface ? { drivable: (p: [number, number]): boolean => streetSurface.drivable(p), curbHeight: street.surfacePlan.curbHeight } : undefined;
+  const newSim = (seed: number): SimState => createSim({ seed, world, rules, tuning, free: street ? { x: street.start.x, z: street.start.z, heading: street.start.heading, ground } : undefined });
   if (street) {
-    byId('startCard').querySelector('.eyebrow')!.textContent = 'Preview · Saskatoon, roads only';
+    byId('startCard').querySelector('.eyebrow')!.textContent = 'Preview · Saskatoon, no traffic yet';
     byId('startTitle').textContent = 'The real streets, before the traffic';
-    byId('startCard').querySelector('.lede')!.textContent = 'The core around the exam centre, built from OpenStreetMap. Roads, curbs, sidewalks and painted lines only: no buildings, signs, traffic or examiner yet. Drive anywhere; nothing is scored.';
+    byId('startCard').querySelector('.lede')!.textContent = 'The core around the exam centre, built from OpenStreetMap. Streets, buildings, trees and parked cars; no signs, signals, traffic or examiner yet. Drive anywhere. Only mounting a curb is marked.';
     byId('startCard').querySelector<HTMLElement>('.route')!.hidden = true;
   }
-  byId<HTMLAnchorElement>('worldLink').textContent = street ? 'Back to the practice route' : 'Preview: the real Saskatoon streets (roads only)';
+  byId<HTMLAnchorElement>('worldLink').textContent = street ? 'Back to the practice route' : 'Preview: the real Saskatoon streets (no traffic yet)';
   byId<HTMLAnchorElement>('worldLink').href = street ? '?' : '?world=saskatoon';
   let view: View;
   try {
-    view = new View(canvas, world, tuning, street);
+    view = new View(canvas, world, tuning, street, streetSurface, street && streetSurface ? streetParkedCars(street, streetSurface, world.parkingPlan) : undefined);
   } catch (err) {
     console.warn('WebGL failed to start', err);
     showLoadError('This browser could not start WebGL, which the 3D view needs. Try another browser or turn on hardware acceleration.');

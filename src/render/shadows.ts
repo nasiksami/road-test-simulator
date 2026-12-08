@@ -55,7 +55,8 @@ export class Shadows {
       const material = lit[0];
       if (!material) return;
       o.receiveShadow = true;
-      o.castShadow = material.userData.noCast !== true && !material.transparent;
+      // Flat ground (the real map's road tiles and ground sheet) only receives: it has nothing to cast onto.
+      o.castShadow = material.userData.noCast !== true && o.userData.noCast !== true && !material.transparent;
       for (const m of lit) {
         if (this.materials.has(m)) continue;
         this.materials.add(m);

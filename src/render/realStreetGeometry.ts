@@ -26,6 +26,10 @@ const NO_WEAR: [number, number] = [99, 0];
 /** Wear is measured from a made-up centre this far left of the lane's own centre, so the shader's "distance from the
     centre line minus the lane's offset" comes out as the distance from the lane centre, on either side of the road. */
 const WEAR_BASE = 10;
+/** Width of a backdrop street by class (m); others 9. */
+const BACKDROP_WIDTH: Record<string, number> = { primary: 14, secondary: 13, tertiary: 12 };
+/** Length of the ramp at a curb cut (m). */
+const RAMP = 1.2;
 /** Metres of line the worn-paint strip in the decal atlas stands for (as in streetGeometry.ts). */
 const PAINT_STRIP = 12;
 /** Sidewalks and back lanes sit this far above the ground under them. */
@@ -121,14 +125,24 @@ export function realStreetGeometry(world: StreetWorld, surface: StreetSurface): 
   }
 
   // --- Sidewalks, paths and back lanes: ribbons lying on the ground.
+  // --- Curb cuts: asphalt that climbs from the road to the curb top over RAMP metres, then runs level to meet the
+  //     back lane or driveway.
+  for (const o of surface.openings) {
+    const t = tile(o.a), out = (p: P2, d: number): P2 => [p[0] + o.n[0] * d, p[1] + o.n[1] * d];
+    const wear: [[number, number], [number, number], [number, number], [number, number]] = [NO_WEAR, NO_WEAR, NO_WEAR, NO_WEAR];
+    t.asphalt.quad(v(o.a, LIFT), v(o.b, LIFT), v(out(o.b, RAMP), h + LIFT * 1.5), v(out(o.a, RAMP), h + LIFT * 1.5), undefined, wear);
+    t.asphalt.quad(v(out(o.a, RAMP), h + LIFT * 1.5), v(out(o.b, RAMP), h + LIFT * 1.5), v(out(o.b, RAMP + 3.5), h + LIFT * 1.5), v(out(o.a, RAMP + 3.5), h + LIFT * 1.5), undefined, wear);
+  }
+
   const ribbon = (pts: P2[], width: number, pick: 'concrete' | 'asphalt', lift: number): void => {
     if (pts.length < 2 || lineLength(pts) < 0.2) return;
     const line = resample(pts, 3);
     const l = offsetLine(line, line.map(() => -width / 2)), r = offsetLine(line, line.map(() => width / 2));
     const y = line.map((p) => surface.groundHeight(p) + lift);
-    const on = line.map((p) => surface.inRoad(p));
+    // A drive stops short of the road: the curb cut's ramp carries it down.
+    const on = line.map((p) => surface.inRoad(p, pick === 'asphalt' ? RAMP + 0.3 : 0));
     for (let i = 1; i < line.length; i++) {
-      if (on[i - 1] && on[i]) continue;   // never over the road
+      if (pick === 'asphalt' ? on[i - 1] || on[i] : on[i - 1] && on[i]) continue;   // never over the road
       const t = tile(line[i - 1]!);
       const corners: [Vec3, Vec3, Vec3, Vec3] = [v(l[i - 1]!, y[i - 1]!), v(r[i - 1]!, y[i - 1]!), v(r[i]!, y[i]!), v(l[i]!, y[i]!)];
       if (pick === 'asphalt') t.asphalt.quad(...corners, undefined, [NO_WEAR, NO_WEAR, NO_WEAR, NO_WEAR]);
@@ -136,6 +150,8 @@ export function realStreetGeometry(world: StreetWorld, surface: StreetSurface): 
     }
   };
   for (const lane of surface.backLanes) ribbon(lane, plan.backLaneWidth, 'asphalt', LIFT);
+  // Streets outside the driveable core (the backdrop): flat asphalt, no curbs, lanes or paint.
+  for (const road of world.backdropRoads) ribbon(road.line.map((p): P2 => [p[0], p[1]]), BACKDROP_WIDTH[road.cls] ?? 9, 'asphalt', LIFT);
   for (const w of surface.walks) ribbon(w.pts, w.width, 'concrete', LIFT * 2);
 
   // --- Painted lines.

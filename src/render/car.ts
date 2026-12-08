@@ -85,6 +85,7 @@ export class PlayerCar {
   });
   private distance = 0;
   private lastSimTime = Number.NaN;
+  private bodyRestY: number | null = null;
   private pitch = 0;
   private roll = 0;
 
@@ -199,7 +200,10 @@ export class PlayerCar {
     const follow = dt > 0 ? Math.min(1, dt * t.bodyEase) : 1;
     this.pitch += (car.ax * t.bodyPitchDeg * DEG - this.pitch) * follow;
     this.roll += (car.ay * t.bodyRollDeg * DEG - this.roll) * follow;
-    this.body.rotation.set(this.pitch, 0, this.roll);
+    // Curbs (the real map): a jolt per wheel strike, and the body rides higher with wheels up on the curb.
+    this.body.rotation.set(this.pitch + sim.curb.pitch, 0, this.roll + sim.curb.roll);
+    this.bodyRestY ??= this.body.position.y;
+    this.body.position.y = this.bodyRestY + sim.curb.lift;
 
     if (this.paint) {
       this.paint.color.setHSL(t.paintHue / 360, t.paintSaturation, t.paintLightness, THREE.SRGBColorSpace);

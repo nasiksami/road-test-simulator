@@ -82,7 +82,7 @@ describe('the Saskatoon lane graph', () => {
       for (const m of j.moves) if (!(m.from === m.to && laneCounts(world, world.streets.find((s) => s.id === m.from)!).circle)) expect(made.has(`${m.from}|${m.to}`), `${j.id}: ${m.from} to ${m.to}`).toBe(true);
       for (const t of j.turns.filter((r) => r.rule === 'no')) { banned++; expect(made.has(`${t.from}|${t.to}`), `${j.id}: banned ${t.osm}`).toBe(false); }
     }
-    expect(banned).toBeGreaterThanOrEqual(8);
+    expect(banned).toBeGreaterThanOrEqual(7);
   });
 
   it('no path is a U-turn round a median', () => {

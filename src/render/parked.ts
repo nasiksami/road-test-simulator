@@ -82,8 +82,9 @@ export class Parked {
   private seenList: readonly ParkedCar[] | null = null;
   private seenLength = -1;
 
-  constructor(private readonly world: Grid) {
-    this.cars = townParkedCars(world);
+  /** `cars` parks a real map's cars in place of the practice town's. */
+  constructor(private readonly world: Grid, cars?: ParkedCar[]) {
+    this.cars = cars ?? townParkedCars(world);
     this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0, side: THREE.DoubleSide });
     this.material.userData.patch = (shader: { uniforms: Record<string, unknown>; vertexShader: string; fragmentShader: string }): void => {
       Object.assign(shader.uniforms, this.uniforms);

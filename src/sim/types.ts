@@ -1,4 +1,5 @@
 import type { Tuning } from '../config/tuning';
+import type { CurbState, Ground } from './curb';
 import type { RuleDef, RuleDetail, RuleId, RulePack } from '../rules/types';
 import type { Grid } from '../world/types';
 import type { ParkedCar } from '../world/parking';
@@ -247,6 +248,9 @@ export interface SimState {
   wrongDone: boolean;
   curbT: number;
   curbDone: boolean;
+  /** The real map's ground under a free drive (null on the practice town), and what the curbs are doing to the car. */
+  readonly ground: Ground | null;
+  curb: CurbState;
   ai: AiCar[];
   aiId: number;
   /** The traffic's own random stream, so traffic and the pedestrian do not shift each other's draws. */

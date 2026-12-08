@@ -1,8 +1,9 @@
 import * as THREE from 'three';
+import type { RealBlock, RealGarage, RealHouse, RealLayout } from './realLayout';
 import type { QualityTuning, RenderTuning } from '../config/tuning';
 import type { Grid } from '../world/types';
 import type { Assets, HouseTextures } from './assets';
-import { garageGeometry, mirrored, schoolGeometry, SLOT, SLOT_COUNT } from './houseGeometry';
+import { blockGeometry, garageGeometry, mirrored, schoolGeometry, SLOT, SLOT_COUNT } from './houseGeometry';
 import { townLayout, type HouseModelInfo, type Layout, type TownLayout } from './houseLayout';
 import { townLots } from '../world/grid';
 
@@ -164,12 +165,15 @@ export class Houses {
   private mesh: THREE.BatchedMesh | null = null;
   /** Every placed building: its geometry per detail level (garages and the school have one), its level now, and
       whether it is drawn into the shadow maps. */
-  private instances: Array<{ id: number; x: number; z: number; levels: number[]; level: number; shadow: boolean }> = [];
+  private instances: Array<{ id: number; x: number; z: number; levels: number[]; level: number; shadow: boolean; hidden: boolean; reach: number }> = [];
+  /** The real map's buildings, once laid out (R8 stage (d)); null on the practice town. */
+  realLayout: RealLayout | null = null;
   /** Which pass the instances are set up for: the main view (and mirrors) shows every building, the shadow maps only
       those within the shadow range. */
   private pass: 'main' | 'shadow' = 'main';
 
-  constructor(private readonly world: Grid) {
+  /** `real` lays buildings out on a real map's footprints in place of the practice town's lots. */
+  constructor(private readonly world: Grid, private readonly real?: (models: HouseModelInfo[]) => RealLayout) {
     this.material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
     this.material.userData.patch = (shader: { uniforms: Record<string, unknown>; vertexShader: string; fragmentShader: string }): void => {
       Object.assign(shader.uniforms, this.uniforms);
@@ -227,15 +231,18 @@ export class Houses {
     if (!mesh) return;
     const k = q.detailRange;
     const near2 = (t.houseLodNear * k) ** 2, far2 = (t.houseLodFar * k) ** 2, shadow2 = (t.houseShadowRange * k) ** 2;
+    // On the real map nothing is drawn beyond the draw range (tall blocks are seen from further off).
+    const draw = this.real ? t.houseDrawRange * k : Infinity;
     const cx = camera.position.x, cz = camera.position.z;
     for (const inst of this.instances) {
       const d2 = (inst.x - cx) ** 2 + (inst.z - cz) ** 2;
       const level = Math.min(inst.levels.length - 1, d2 < near2 ? 0 : d2 < far2 ? 1 : 2);
       if (level !== inst.level) { inst.level = level; mesh.setGeometryIdAt(inst.id, inst.levels[level]!); }
-      const shadow = d2 < shadow2;
-      if (shadow !== inst.shadow) {
+      const shadow = d2 < shadow2, hidden = d2 > (draw * inst.reach) ** 2;
+      if (shadow !== inst.shadow || hidden !== inst.hidden) {
         inst.shadow = shadow;
-        if (this.pass === 'shadow') mesh.setVisibleAt(inst.id, shadow);
+        inst.hidden = hidden;
+        mesh.setVisibleAt(inst.id, !hidden && (this.pass === 'main' || shadow));
       }
     }
   }
@@ -244,7 +251,7 @@ export class Houses {
   private preparePass(pass: 'main' | 'shadow'): void {
     if (pass === this.pass || !this.mesh) return;
     this.pass = pass;
-    for (const inst of this.instances) if (!inst.shadow) this.mesh.setVisibleAt(inst.id, pass === 'main');
+    for (const inst of this.instances) if (!inst.shadow && !inst.hidden) this.mesh.setVisibleAt(inst.id, pass === 'main');
   }
 
   private build(scene: THREE.Object3D): void {
@@ -270,8 +277,10 @@ export class Houses {
       geometries.set(`${info.name}~mirror`, mirrored(g));
     });
     this.models = models;
-    this.town = townLayout(this.world, models);
-    const layout = this.town.layout;
+    const real = this.real?.(models) ?? null;
+    this.realLayout = real;
+    if (!real) this.town = townLayout(this.world, models);
+    const layout: Layout = real ? { houses: real.houses, garages: real.garages, school: null } : this.town!.layout;
     this.layout = layout;
     const lots = new Map(townLots(this.world).map(({ lot }) => [lot.id, lot]));
     for (const g of layout.garages) {
@@ -279,10 +288,11 @@ export class Houses {
       if (!geometries.has(key)) geometries.set(key, garageGeometry(g.width, g.depth));
     }
     if (layout.school) geometries.set('school', schoolGeometry(layout.school.width, layout.school.depth));
+    real?.blocks.forEach((b, i) => geometries.set(`block-${i}`, blockGeometry(b.outline, b.height, b.levels, { plain: b.backdrop, doors: b.exam, front: b.front })));
 
     let vertices = 0, indices = 0;
     for (const g of geometries.values()) { vertices += g.getAttribute('position').count; indices += g.getIndex()!.count; }
-    const count = layout.houses.length + layout.garages.length + (layout.school ? 1 : 0);
+    const count = layout.houses.length + layout.garages.length + (layout.school ? 1 : 0) + (real?.blocks.length ?? 0);
     const mesh = new THREE.BatchedMesh(count, vertices, indices, this.material);
     mesh.name = 'houses';
     const ids = new Map<string, number>();
@@ -291,24 +301,29 @@ export class Houses {
     const palette = new Float32Array(SLOT_COUNT * TEXELS * 4 * count);
     const ground = this.world.road.grassHeight;
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3();
-    const place = (key: string, x: number, z: number, rotation: number, scale: number, row: Row, levels: string[] = [key]): void => {
-      const id = mesh.addInstance(ids.get(key)!);
-      this.instances.push({ id, x, z, levels: levels.map((l) => ids.get(l) ?? ids.get(key)!), level: 0, shadow: true });
-      mesh.setMatrixAt(id, m.compose(v.set(x, ground, z), q.setFromAxisAngle(up, rotation), sc.setScalar(scale)));
+    const place = (key: string, x: number, z: number, rotation: number, scale: number, row: Row, levels: string[] = [key], y = ground, reach = 1): void => {
+      const id = mesh.addInstance(ids.get(levels[0] ?? key) ?? ids.get(key)!);
+      this.instances.push({ id, x, z, levels: levels.map((l) => ids.get(l) ?? ids.get(key)!), level: 0, shadow: true, hidden: false, reach });
+      mesh.setMatrixAt(id, m.compose(v.set(x, y, z), q.setFromAxisAngle(up, rotation), sc.setScalar(scale)));
       palette.set(row, id * SLOT_COUNT * TEXELS * 4);
     };
     const rows = new Map<string, Row>();
     for (const h of layout.houses) {
-      const lot = lots.get(h.lotId)!;
-      const row = this.houseRow(lot.seed);
+      const r = h as Partial<RealHouse>;
+      const seed = r.seed ?? lots.get(h.lotId)!.seed;
+      const row = this.houseRow(seed);
       rows.set(h.lotId, row);
-      const keys = Array.from({ length: levelCount }, (_, l) => `${h.model}${l ? `~lod${l}` : ''}${h.mirror ? '~mirror' : ''}`);
-      place(keys[0]!, h.x, h.z, h.rotation, h.scale, row, keys);
+      const all = Array.from({ length: levelCount }, (_, l) => `${h.model}${l ? `~lod${l}` : ''}${h.mirror ? '~mirror' : ''}`);
+      // Backdrop houses stay at the lowest detail whatever the distance.
+      const keys = r.backdrop ? [all[all.length - 1]!] : all;
+      place(all[0]!, h.x, h.z, h.rotation, h.scale, row, keys, r.y ?? ground);
     }
     for (const g of layout.garages) {
-      const lot = lots.get(g.lotId)!;
-      place(garageKey(g.width, g.depth), g.x, g.z, g.rotation, 1, this.garageRow(rows.get(g.lotId) ?? this.houseRow(lot.seed), lot.seed));
+      const r = g as Partial<RealGarage>;
+      const seed = r.seed ?? lots.get(g.lotId)!.seed;
+      place(garageKey(g.width, g.depth), g.x, g.z, g.rotation, 1, this.garageRow(rows.get(g.lotId) ?? this.houseRow(seed), seed), undefined, r.y ?? ground);
     }
+    real?.blocks.forEach((b, i) => place(`block-${i}`, b.x, b.z, 0, 1, b.exam ? this.examRow() : this.blockRow(b.seed), undefined, b.y, 1.6));
     if (layout.school) place('school', layout.school.x, layout.school.z, layout.school.rotation, 1, this.schoolRow());
 
     const texture = new THREE.DataTexture(palette, SLOT_COUNT * TEXELS, count, THREE.RGBAFormat, THREE.FloatType);
@@ -323,6 +338,8 @@ export class Houses {
     mesh.onBeforeShadow = (...args) => { this.preparePass('shadow'); shadow(...args); };
     this.mesh = mesh;
     this.group.add(mesh);
+    const exam = real?.blocks.find((b) => b.exam);
+    if (exam) this.group.add(examSign(exam));
   }
 
   private layerIndex(name: LayerName): number {
@@ -378,6 +395,36 @@ export class Houses {
     return row;
   }
 
+  /** A downtown or mid-size block: brick or stucco in a muted colour, a dark flat roof, pale trim. */
+  private blockRow(seed: number): Row {
+    const r = rng(seed ^ 0xb10c);
+    const row = new Float32Array(SLOT_COUNT * TEXELS * 4);
+    const stucco = pick(STUCCO, r), brick = pick(BRICK, r), layer: LayerName = r() < 0.55 ? 'brick' : 'stucco';
+    this.wall(row, SLOT.accent, layer, stucco, stucco, brick);
+    this.wall(row, SLOT.cladding, layer, stucco, stucco, brick);
+    this.slot(row, SLOT.roof, linear('#3a3a3a'), null, 0.9);
+    this.slot(row, SLOT.trim, linear(pick(TRIM, r)), null, ROUGH.trim);
+    this.slot(row, SLOT.glass, linear(GLASS), null, 0.08);
+    this.slot(row, SLOT.metal, linear('#3a3632'), null, ROUGH.metal);
+    this.slot(row, SLOT.slab, linear('#9c9a94'), null, ROUGH.slab);
+    this.slot(row, SLOT.door, linear('#3b3128'), null, 0.4);
+    return row;
+  }
+
+  /** The driver exam centre: plain pale stucco with a dark blue canopy and trim. Generic: no name, no logo. */
+  private examRow(): Row {
+    const row = new Float32Array(SLOT_COUNT * TEXELS * 4);
+    this.slot(row, SLOT.accent, linear('#d9d4c8'), 'stucco', ROUGH.wall);
+    this.slot(row, SLOT.cladding, linear('#d9d4c8'), 'stucco', ROUGH.wall);
+    this.slot(row, SLOT.roof, linear('#3a3a3a'), null, 0.9);
+    this.slot(row, SLOT.trim, linear('#1f3a5f'), null, 0.6);
+    this.slot(row, SLOT.glass, linear(GLASS), null, 0.08);
+    this.slot(row, SLOT.metal, linear('#2a2a2c'), null, ROUGH.metal);
+    this.slot(row, SLOT.slab, linear('#9c9a94'), null, ROUGH.slab);
+    this.slot(row, SLOT.door, linear('#22364f'), null, 0.3);
+    return row;
+  }
+
   private schoolRow(): Row {
     const row = new Float32Array(SLOT_COUNT * TEXELS * 4);
     this.brickSlot(row, SLOT.accent, [0.5, 0.42, 0.38]);
@@ -390,6 +437,32 @@ export class Houses {
     this.slot(row, SLOT.door, linear('#3b3128'), null, 0.4);
     return row;
   }
+}
+
+/** The board over the exam centre's doors. Generic words only: no agency name, no logo. */
+function examSign(b: RealBlock): THREE.Mesh {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 128;
+  const g = canvas.getContext('2d')!;
+  g.fillStyle = '#1f3a5f';
+  g.fillRect(0, 0, canvas.width, canvas.height);
+  g.fillStyle = '#f2f0ea';
+  g.font = '600 76px system-ui, Arial, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText('DRIVER EXAM CENTRE', canvas.width / 2, canvas.height / 2 + 4);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 0.8), new THREE.MeshStandardMaterial({ map, roughness: 0.7, metalness: 0 }));
+  mesh.name = 'exam-sign';
+  const a = b.front.a, e = b.front.b, l = Math.hypot(e[0] - a[0], e[1] - a[1]) || 1;
+  const out: [number, number] = [(e[1] - a[1]) / l, -(e[0] - a[0]) / l];
+  // On the wall above the canopy, facing the street.
+  mesh.position.set(b.x + (a[0] + e[0]) / 2 + out[0] * 0.08, b.y + 4.1, b.z + (a[1] + e[1]) / 2 + out[1] * 0.08);
+  mesh.rotation.y = Math.atan2(out[0], out[1]);
+  return mesh;
 }
 
 const garageKey = (width: number, depth: number): string => `garage-${width.toFixed(2)}x${depth.toFixed(2)}`;

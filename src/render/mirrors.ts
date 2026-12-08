@@ -116,6 +116,9 @@ export class Mirrors {
   /** Draw the mirrors due this frame. `eye` is the driver's eye in world space, or null when the camera is outside
       the car (the mirrors then show dark glass and cost nothing). Call before the main picture is drawn: the
       pictures are shown on the glass in the same frame. */
+  /** Set by the view: hides what a mirror need not draw (far road tiles) and returns the undo. */
+  reduce: ((eye: THREE.Vector3) => () => void) | null = null;
+
   render(eye: THREE.Vector3 | null, q: QualityTuning, t: CarTuning): void {
     this.frame++;
     const enabled: Record<MirrorName, boolean> = { rear: q.mirrorRear === 1, left: q.mirrorLeft === 1, right: q.mirrorRight === 1 };
@@ -145,6 +148,7 @@ export class Mirrors {
     const before = this.renderer.getRenderTarget();
     const shadowUpdate = this.renderer.shadowMap.needsUpdate;
     this.renderer.shadowMap.needsUpdate = false;   // reuse the shadow maps; never redraw them per mirror
+    const restore = this.reduce?.(eye);
     for (const mirror of due) {
       this.place(mirror, eye, t);
       const calls = this.renderer.info.render.calls;
@@ -152,6 +156,7 @@ export class Mirrors {
       this.renderer.render(this.scene, mirror.camera);
       mirror.calls = this.renderer.info.render.calls - calls;
     }
+    restore?.();
     this.renderer.setRenderTarget(before);
     this.renderer.shadowMap.needsUpdate = shadowUpdate;
     for (const mesh of hidden) mesh.visible = true;
