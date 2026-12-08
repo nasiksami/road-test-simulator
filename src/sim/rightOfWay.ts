@@ -1,5 +1,5 @@
 import type { LaneEdge, Turn } from '../world/laneGraph';
-import type { EntryInfo, TrafficMap } from './trafficMap';
+import { insideHull, type EntryInfo, type TrafficMap } from './trafficMap';
 import type { AiCar, SimState } from './types';
 
 /* Right of way at an intersection (R6 stage (c2)): one judgement, used by the traffic AI to decide whom it lets go
@@ -8,12 +8,16 @@ import type { AiCar, SimState } from './types';
 
    Who goes first, between two road users whose paths through the box cross or merge:
      1. One already in the box (over its line) has it.
-     2. A through street before a stop street.
+     2. A through street before a yield sign, and a yield sign before a stop sign.
      3. Both on the through street: a left turn gives way to oncoming traffic going straight on or right; otherwise the
         one on the right goes first.
      4. Both from a stop: the first to stop goes first. Stopped together (within SIMULTANEOUS seconds): facing each
         other, a left turn gives way; otherwise the one on the right goes first. A stand-off (four cars each with a car
         on its right) is broken by the caller: after its patience a car falls back to first-stopped, then lowest id.
+     5. No sign or signal at all (an uncontrolled intersection, street worlds): as 3, so the one on the right goes
+        first. The caller breaks a stand-off there too.
+   A signal with no lights yet is driven as an all-way stop (`EntryInfo.scored` is false there: the player is not
+   marked at it).
    Two on the same approach lane are a queue, not a conflict.
 
    When the player breaks it (decided by the user, 2026-12-07):
@@ -95,7 +99,8 @@ export function aiMover(map: TrafficMap, c: AiCar, ap: Approach | null): Mover |
 
 export function playerInBox(s: SimState, map: TrafficMap, id: string, margin: number): boolean {
   const b = map.boxes.get(id)!;
-  return Math.abs(s.car.x - b.x) < b.hx + margin && Math.abs(s.car.z - b.z) < b.hz + margin;
+  if (Math.abs(s.car.x - b.x) >= b.hx + margin || Math.abs(s.car.z - b.z) >= b.hz + margin) return false;
+  return b.hull ? insideHull(b.hull, s.car.x, s.car.z, margin) : true;
 }
 
 /** The box (id) the player's car is in, or null. */
@@ -108,18 +113,25 @@ export function playerBoxId(s: SimState, map: TrafficMap): string | null {
     APPROACH_RANGE before it (or up to 2 m past it). Its node id and the distance from the player's front to the line. */
 export function playerEntryAhead(s: SimState, map: TrafficMap): { entry: EntryInfo; front: number } | null {
   const c = s.car;
+  // Asked many times a tick (once for every car that weighs the player up): the answer for this pose is kept.
+  const kept = aheadMemo.get(s);
+  if (kept && kept.map === map && kept.x === c.x && kept.z === c.z && kept.h === c.h) return kept.ahead;
   const fx = Math.sin(c.h), fz = -Math.cos(c.h);
   const half = s.world.vehicle.length / 2;
-  let best: { entry: EntryInfo; front: number } | null = null;
+  let best: { entry: EntryInfo; front: number } | null = null, bestSide = Infinity;
   for (const e of map.entries.values()) {
     if (e.dx * fx + e.dz * fz < 0.7) continue;
     const rx = e.node.x - c.x, rz = e.node.z - c.z;
     const front = rx * e.dx + rz * e.dz - half, side = Math.abs(rx * -e.dz + rz * e.dx);
     if (side > 3 || front < -2 - half || front > APPROACH_RANGE) continue;
-    if (!best || front < best.front) best = { entry: e, front };
+    // Two lanes of one approach end side by side (street worlds): the lane the player is in.
+    if (!best || front < best.front - (map.local ? 0.5 : 0) || (map.local !== undefined && front < best.front + 0.5 && side < bestSide)) { best = { entry: e, front }; bestSide = side; }
   }
+  aheadMemo.set(s, { map, x: c.x, z: c.z, h: c.h, ahead: best });
   return best;
 }
+
+const aheadMemo = new WeakMap<SimState, { map: TrafficMap; x: number; z: number; h: number; ahead: { entry: EntryInfo; front: number } | null }>();
 
 /** The player's turning path from an entry: the way they signal (left or right), else straight on. */
 function playerTurn(s: SimState, map: TrafficMap, entry: EntryInfo): LaneEdge | undefined {
@@ -176,6 +188,7 @@ export function whoFirst(map: TrafficMap, a: Mover, b: Mover, fifo = false): 'a'
   if (a.inBox !== b.inBox) return a.inBox ? 'a' : 'b';
   if (a.inBox) return 'tie';
   if (a.entry.stops !== b.entry.stops) return a.entry.stops ? 'b' : 'a';
+  if (a.entry.gives !== b.entry.gives) return a.entry.gives ? 'b' : 'a';
   if (a.entry.stops) {
     if ((a.stoppedAt === null) !== (b.stoppedAt === null)) return a.stoppedAt !== null ? 'a' : 'b';
     if (a.stoppedAt !== null && b.stoppedAt !== null && Math.abs(a.stoppedAt - b.stoppedAt) > SIMULTANEOUS) return a.stoppedAt < b.stoppedAt ? 'a' : 'b';

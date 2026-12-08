@@ -36,7 +36,8 @@
     "noLaneChangeNearEnd": 25,
     "sidewalkOffset": 3.4,
     "bendRadius": 12,
-    "vehicleWidth": 1.8
+    "vehicleWidth": 1.8,
+    "signalStandIn": "allWayStop"
   },
   "examCentre": { "osmWay": 544563814, "label": "Driver exam centre" },
   "zones": [

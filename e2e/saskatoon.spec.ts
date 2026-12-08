@@ -57,9 +57,10 @@ test('the real map can be driven: Start, Drive, pull away from the exam centre',
   await simWait(page, 6);
   await page.keyboard.up('KeyW');
   const after = await page.evaluate(() => { const s = window.__rts!.sim; return { x: s.car.x, z: s.car.z, phase: s.phase, points: s.points, ai: s.ai.length, events: s.events.length }; });
-  // It moved a good way, nothing scored it, and nothing else is on the road.
+  // It moved a good way, nothing scored it, and there is traffic on the streets round it.
   expect(Math.hypot(after.x - before.x, after.z - before.z)).toBeGreaterThan(20);
-  expect(after).toMatchObject({ phase: 'driving', points: 0, ai: 0, events: 0 });
+  expect(after).toMatchObject({ phase: 'driving', points: 0, events: 0 });
+  expect(after.ai).toBeGreaterThan(3);
   await page.screenshot({ path: 'artifacts/saskatoon-drive.png' });
   expect(problems, problems.join('\n')).toEqual([]);
 });

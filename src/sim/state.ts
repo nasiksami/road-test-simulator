@@ -7,6 +7,7 @@ import type { Grid } from '../world/types';
 import { townParkedCars } from '../world/parking';
 import { makeRng } from './rng';
 import { fillTraffic, trafficTarget } from './traffic';
+import { trafficMapFor, type TrafficMap } from './trafficMap';
 import { FRONT_OFFSET, newCar } from './vehicle';
 import type { Outcome, SimState } from './types';
 
@@ -20,7 +21,10 @@ export interface SimOptions {
   trafficCars?: number;
   /** A free drive from this pose: the car and its controls only. No traffic, no pedestrian, no rules, no end
       (R8 stage (c): driving the real map before its traffic and examiner exist). */
-  free?: { x: number; z: number; heading: number; ground?: Ground };
+  free?: { x: number; z: number; heading: number; ground?: Ground;
+    /** The street world's lanes (R8 stage (e)): with them the free drive has traffic around the player, and the
+        player is marked for right of way and for hitting a car. */
+    traffic?: TrafficMap };
 }
 
 /** The traffic's random stream is the seed's own, mixed so it never runs in step with the main stream. */
@@ -33,6 +37,8 @@ export function createSim({ seed, world, rules, tuning = defaultTuning(), traffi
   const start = free ?? world.start;
   const s: SimState = {
     world,
+    map: free?.traffic ?? trafficMapFor(world),
+    streetTraffic: free?.traffic !== undefined,
     free: free !== undefined,
     parked,
     spacesTaken: new Set(parked.map((p) => p.space!)),
@@ -81,14 +87,16 @@ export function createSim({ seed, world, rules, tuning = defaultTuning(), traffi
     ai: [],
     aiId: 0,
     aiRng: makeRng((seed ^ TRAFFIC_SEED_MIX) >>> 0),
-    aiTarget: free ? 0 : trafficCars ?? trafficTarget(tuning.traffic, tuning.quality.preset),
+    aiTarget: free && !free.traffic ? 0 : trafficCars ?? trafficTarget(tuning.traffic, tuning.quality.preset),
     aiSpawnT: 0,
-    aiStats: { spawned: 0, arrived: 0, stuck: 0, parkedIn: 0, pulledOut: 0 },
+    aiStats: { spawned: 0, arrived: 0, stuck: 0, parkedIn: 0, pulledOut: 0, retired: 0, laneChanges: 0, laneChangesDropped: 0 },
     aiPullOutT: 20,
     aiBunch: null,
     aiPlayerStop: null,
     aiPlayerBox: null,
     aiPlayerEntry: null,
+    aiTouching: false,
+    aiPlayerStill: 0,
     ped: null,
     pedPlanned: false,
   };

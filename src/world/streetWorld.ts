@@ -250,6 +250,10 @@ export interface LanePlan {
   /** A sharp bend in a street's centre line is rounded to this radius. */
   bendRadius: number;
   vehicleWidth: number;
+  /** Until traffic lights exist (R8 stage (f)): what a signalised junction is driven as. `allWayStop`: every arm
+      stops and they go in turn, and the player is not marked there for stopping or right of way. Stage (f) removes
+      this line from the overrides file, and the signals take over. */
+  signalStandIn?: 'allWayStop';
 }
 
 /** The numbers the road surface is built from (R8 stage (c)). */

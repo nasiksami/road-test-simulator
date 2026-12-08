@@ -137,13 +137,13 @@ export class View {
     this.parked = new Parked(world, streetParked);
     this.traffic = new Traffic(world);
     this.lanes = new LaneOverlay(world);
-    this.aiPaths = new AiOverlay(world);
+    this.aiPaths = new AiOverlay();
     this.shadows = new Shadows(this.renderer, this.scene, this.camera);
     this.post = new PostFx(this.renderer, this.scene, this.camera, this.environment.overlay);
     this.mirrors = new Mirrors(this.renderer, this.scene);
 
     this.streetScene = street ? new StreetScene(street, streetSurface) : null;
-    if (this.streetScene) this.scene.add(this.streetScene.group, this.houses.group, this.trees.group, this.furniture.group, this.parked.group);
+    if (this.streetScene) this.scene.add(this.streetScene.group, this.houses.group, this.trees.group, this.furniture.group, this.parked.group, this.traffic.group, this.aiPaths.group);
     else this.scene.add(buildScenery(world), this.houses.group, this.trees.group, this.signs.group, this.furniture.group, this.parked.group, this.traffic.group, this.lanes.group, this.aiPaths.group);
     this.scene.add(this.player.group, this.pedestrian);
     this.shadows.register(this.scene);
@@ -161,16 +161,18 @@ export class View {
     const carSize = this.textureSizes[this.textureSize];
     const progress = new Progress(onProgress);
     if (this.streetScene) {
-      // The real map: no signs, traffic or people yet.
+      // The real map: no signs or people yet.
       const realTrees = progress.item(this.assets.modelBytes('trees') + this.assets.treeTextureBytes(this.textureSize));
       await Promise.all([
         this.environment.load(this.skySize, progress.item(this.assets.skyBytes(HDRI_SIZES[this.skySize] ?? '2k'))),
         this.surfaces.load(this.textureSize, this.textureSizes, progress),
         this.loadCar(this.textureSize, progress.item(this.assets.modelBytes('car', carSize))),
         this.parked.load(this.assets, progress.item(this.assets.modelBytes('parked'))),
+        this.traffic.load(this.assets, progress.item(this.assets.modelBytes('traffic'))),
         this.houses.load(this.assets, this.textureSize, progress.item(this.assets.modelBytes('houses') + this.assets.houseTextureBytes(this.textureSize))),
         this.trees.load(this.assets, this.textureSize, null, [], realTrees),
       ]);
+      this.shadows.register(this.traffic.group);
       this.shadows.register(this.houses.group);
       this.shadows.register(this.trees.group);
       this.shadows.register(this.parked.group);
@@ -389,10 +391,8 @@ export class View {
     this.trees.update(this.render, this.quality, this.camera, sim.t, this.environment.sunDirection, this.shadows.cascadeInfo());
     this.furniture.update(this.render, this.quality, this.camera);
     this.parked.update(this.render, this.quality, this.camera, this.streetScene ? undefined : sim.parked);
-    if (!this.streetScene) {
-      this.lanes.setVisible(this.render.laneGraph === 1);
-      this.syncTraffic(sim, dt);
-    }
+    if (!this.streetScene) this.lanes.setVisible(this.render.laneGraph === 1);
+    this.syncTraffic(sim, dt);
     updateDecals(this.render);
 
     // Mirrors first, so their pictures are on the glass in this frame. They reuse last frame's shadow maps.

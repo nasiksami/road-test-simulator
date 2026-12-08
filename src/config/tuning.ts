@@ -417,6 +417,17 @@ export const TUNING_SPEC = {
     signalLead: p(30, 10, 60, 1, 'm', 'Turn signal on this far before the turn'),
     spawnDistance: p(120, 40, 300, 5, 'm', 'New cars appear at least this far from the player'),
     stuckDespawn: p(90, 30, 600, 5, 's', 'A car stopped this long, out of sight, is taken away'),
+    // R8 stage (e): the real map. Cars live around the player, and change lanes.
+    spawnFar: p(260, 120, 600, 10, 'm', 'Real map: new cars appear no further than this from the player (and only out of sight)'),
+    sightTrust: p(250, 100, 600, 10, 'm', 'Real map: only a building this near the player counts as hiding a car'),
+    retireDistance: p(300, 150, 800, 10, 'm', 'Real map: a car this far off is taken away once out of sight'),
+    retireFar: p(500, 200, 1500, 10, 'm', 'Real map: a car this far off is taken away, seen or not'),
+    laneChangeSignal: p(2.0, 0.5, 6, 0.1, 's', 'Lane change: signal on this long before moving over'),
+    laneChangeTime: p(3.5, 2, 8, 0.1, 's', 'Lane change: time to move across'),
+    laneChangeMin: p(14, 8, 40, 1, 'm', 'Lane change: shortest distance to move across (slow traffic)'),
+    laneChangeMax: p(45, 20, 90, 1, 'm', 'Lane change: longest distance to move across'),
+    laneChangeGap: p(1.2, 0.5, 4, 0.1, 's', 'Lane change: gap left to the car behind in the new lane'),
+    laneChangeBrake: p(1.5, 0.5, 4, 0.1, 'm/s²', 'Lane change: the car behind must not need to brake harder than this'),
   },
 } as const satisfies Record<string, Record<string, ParamSpec>>;
 

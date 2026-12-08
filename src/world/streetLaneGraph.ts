@@ -187,6 +187,47 @@ class Builder {
   }
 }
 
+/** Move the two sides of a divided road apart near the junction where the map runs them into one point: `sa` arrives
+    there (at its `endA`), `sc` leaves (from its `endC`). Each is moved to the right of its own traffic by half of
+    what the gap between their centre lines lacks. Returns false if they never come too close, or lie the other way
+    round. */
+function partSides(sa: StreetLanes, endA: 'a' | 'b', sc: StreetLanes, endC: 'a' | 'b'): boolean {
+  const REACH = 160, STEP = 3;
+  const need = (sa.street.pieces[endA === 'a' ? 0 : sa.street.pieces.length - 1]!.width + sc.street.pieces[endC === 'a' ? 0 : sc.street.pieces.length - 1]!.width) / 2;
+  /** A street's line seen from the junction outward, with a point every STEP metres over the first REACH. */
+  const outward = (sl: StreetLanes, end: 'a' | 'b'): P2[] => {
+    const line = end === 'a' ? sl.line : [...sl.line].reverse(), L = polylineLength(line);
+    const ms = new Set<number>();
+    for (let m = 0; m < Math.min(L, REACH); m += STEP) ms.add(m);
+    let run = 0;
+    for (let i = 1; i < line.length; i++) { run += len(sub(line[i]!, line[i - 1]!)); if (run < L - 0.05) ms.add(run); }
+    return [...[...ms].sort((x, y) => x - y).filter((m, i, l) => i === 0 || m - l[i - 1]! > 0.5).map((m) => pointAt(line, m).p), line[line.length - 1]!];
+  };
+  const A = outward(sa, endA), C = outward(sc, endC);
+  /** `travel`: 1 if traffic runs outward along the line (it leaves), -1 if inward (it arrives). */
+  const moved = (own: P2[], other: P2[], travel: 1 | -1): P2[] | null => {
+    let any = false, wrongSide = 0, run = 0;
+    const out = own.map((p, i): P2 => {
+      if (i > 0) run += len(sub(p, own[i - 1]!));
+      if (run > REACH) return p;
+      const d = unit(sub(own[Math.min(i + 1, own.length - 1)]!, own[Math.max(i - 1, 0)]!));
+      const r = mul(right(d), travel);
+      const near = nearestOnLine(other, p);
+      if (near.d >= need) return p;
+      // The other side must be on the left of this side's traffic, or the map has them the other way round.
+      if (near.d > 1 && dot(sub(near.q, p), r) > 0) wrongSide++;
+      any = true;
+      return add(p, mul(r, (need - near.d) / 2));
+    });
+    return any && wrongSide === 0 ? out : null;
+  };
+  const newA = moved(A, C, -1), newC = moved(C, A, 1);
+  if (!newA || !newC) return false;
+  sa.line = endA === 'a' ? newA : newA.reverse();
+  sc.line = endC === 'a' ? newC : newC.reverse();
+  return true;
+}
+
 /** One road at a junction: its arms (both sides of a divided road together), looking outward. */
 interface Leg { arms: JunctionArm[]; d: P2; leftEdge: { p: P2; d: P2 }; rightEdge: { p: P2; d: P2 }; setback: number }
 
@@ -205,6 +246,11 @@ export interface StreetGraphInfo {
   turns: Map<string, LaneEdge[]>;
   /** Streets whose lanes had to be squeezed because the junctions at their ends nearly meet. */
   squeezed: string[];
+  /** Pairs of one-way streets (the two sides of a divided road) moved apart where the map ran them into one point. */
+  parted: string[];
+  /** Streets whose lanes stop early at a junction, where they would otherwise run into the lanes of the road
+      they merge with (`street id:end`). */
+  heldBack: string[];
 }
 
 export function buildStreetLaneGraph(world: StreetWorld): LaneGraph & { info: StreetGraphInfo } {
@@ -221,6 +267,21 @@ export function buildStreetLaneGraph(world: StreetWorld): LaneGraph & { info: St
     const { fwd: lanesFwd, back: lanesBack } = laneCounts(world, s);
     lanes.set(s.id, { street: s, line, length, scale: s.length > 0 ? length / s.length : 1, lanesFwd, lanesBack, setA: 0, setB: 0, fwd: [], back: [] });
   }
+  // --- Where the median of a divided road ends, the map runs its two sides into one point, so for the last stretch
+  // their lanes would lie on top of each other, head-on. Part them: each side is moved to its own right until the
+  // two lie side by side.
+  const parted: string[] = [];
+  for (const j of world.junctions) {
+    for (const a of j.arms) {
+      for (const c of j.arms) {
+        if (a === c || a.name !== c.name || !(a.in && !a.out) || !(c.out && !c.in)) continue;
+        const sa = lanes.get(a.street)!, sc = lanes.get(c.street)!;
+        if (!sa.street.oneway || !sc.street.oneway || Math.abs(turnAngle(a.bearing, c.bearing)) > 25) continue;
+        if (partSides(sa, a.end, sc, c.end)) parted.push(`${a.street} / ${c.street}`);
+      }
+    }
+  }
+  for (const sl of lanes.values()) { sl.length = polylineLength(sl.line); sl.scale = sl.street.length > 0 ? sl.length / sl.street.length : 1; }
   const pieceAt = (sl: StreetLanes, m: number): StreetPiece => { const mm = m / sl.scale; return sl.street.pieces.find((p) => mm <= p.to + 1e-6) ?? sl.street.pieces[sl.street.pieces.length - 1]!; };
   /** An arm's end point, its outward direction and its width there. */
   const armGeom = (a: JunctionArm): { p: P2; d: P2; w: number; sl: StreetLanes } => {
@@ -231,7 +292,7 @@ export function buildStreetLaneGraph(world: StreetWorld): LaneGraph & { info: St
   };
 
   // --- Setbacks: where the lanes of each arm stop, from where the curbs of neighbouring roads meet.
-  const info: StreetGraphInfo = { setbacks: new Map(), cuts: new Map(), lines: new Map(), laneLines: new Map(), turns: new Map(), squeezed: [] };
+  const info: StreetGraphInfo = { setbacks: new Map(), cuts: new Map(), lines: new Map(), laneLines: new Map(), turns: new Map(), squeezed: [], parted, heldBack: [] };
   for (const sl of lanes.values()) info.lines.set(sl.street.id, { line: sl.line, length: sl.length, scale: sl.scale });
   const cutA = new Map<string, number>(), cutB = new Map<string, number>();
   const legsOf = new Map<string, Leg[]>();
@@ -286,6 +347,27 @@ export function buildStreetLaneGraph(world: StreetWorld): LaneGraph & { info: St
       }
     }
     legsOf.set(j.id, legs);
+    // Two roads arriving side by side at a shallow angle (a ramp or a one-lane piece joining): the lesser one's lanes
+    // stop where they are still clear of the other road, so the merge itself happens inside the junction, under
+    // its right of way, and nobody waits at a line that lies in someone else's lane.
+    for (const a of j.arms) {
+      for (const c of j.arms) {
+        if (a === c || !a.in || !c.in || a.street === c.street || Math.abs(turnAngle(a.bearing, c.bearing)) > 40) continue;
+        const rank = (x: JunctionArm): number => (x.control === 'free' ? 0 : 1);
+        const sa = lanes.get(a.street)!, sc = lanes.get(c.street)!;
+        const wa = pieceAt(sa, a.end === 'a' ? 0 : sa.length).width, wc = pieceAt(sc, c.end === 'a' ? 0 : sc.length).width;
+        // a is the lesser: it gives way, or (both alike) it is the narrower.
+        if (rank(a) < rank(c) || (rank(a) === rank(c) && (wa > wc || (wa === wc && a.street > c.street)))) continue;
+        const clear = (wa + wc) / 2 + 0.3;
+        const own = a.end === 'a' ? sa.setA : sa.setB, other = a.end === 'a' ? sa.setB : sa.setA;
+        const most = Math.min(plan.maxSetback + 25, sa.length - other - 12);
+        let m = own;
+        while (m < most && nearestOnLine(sc.line, pointAt(sa.line, a.end === 'a' ? m : sa.length - m).p).d < clear) m += 2;
+        if (m <= own) continue;
+        if (a.end === 'a') sa.setA = m; else sa.setB = m;
+        info.heldBack.push(`${a.street}:${a.end}`);
+      }
+    }
   }
   // At a dead end the lanes stop short, leaving room to turn round on the asphalt.
   for (const sl of lanes.values()) {
@@ -415,7 +497,8 @@ export function buildStreetLaneGraph(world: StreetWorld): LaneGraph & { info: St
         const node = b.nodes[l.to]!;
         if (node.holds.length) continue;
         const holds: Hold[] = [];
-        if (arm.control === 'stop' || arm.control === 'signal' || arm.control === 'yield' || arm.control === 'uncontrolled') holds.push({ kind: arm.control, intersection: j.id });
+        if (arm.control === 'signal') holds.push({ kind: 'signal', intersection: j.id, ...(plan.signalStandIn ? { standIn: plan.signalStandIn } : {}) });
+        else if (arm.control === 'stop' || arm.control === 'yield' || arm.control === 'uncontrolled') holds.push({ kind: arm.control, intersection: j.id });
         if (j.control !== 'none' && junctionLegs(j) >= 3) holds.push({ kind: 'crosswalk', intersection: j.id, marked });
         node.holds = holds;
       }

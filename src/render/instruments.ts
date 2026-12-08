@@ -24,8 +24,10 @@ const SWEEP = (270 * Math.PI) / 180;
 const BULB_CHECK_S = 2.5;
 /** Fuel level shown (0 to 1). The sim has no fuel; this is display only. */
 const FUEL = 0.68;
-/** Seconds for the temperature needle to come up from cold to normal. Display only. */
+/** The temperature gauge comes up from cold to normal (the middle of its bar) in this many seconds and stays
+    there. Display only. */
 const WARM_UP_S = 90;
+const TEMP_COLD = 0.15, TEMP_NORMAL = 0.5;
 
 const INK = '#e8edf2';
 const DIM = '#5b6168';
@@ -68,8 +70,13 @@ export function instrumentInput(sim: SimState, redline: number): InstrumentInput
     right: lit.right,
     lowBeam: lit.lowBeam,
     bulbCheck: sim.phase === 'driving' && sim.t < BULB_CHECK_S,
-    temp: Math.min(1, 0.15 + sim.t / WARM_UP_S),
+    temp: engineTemp(sim.t),
   };
+}
+
+/** The temperature shown (0 cold to 1 hot) `t` seconds into a drive: up to normal, then steady. */
+export function engineTemp(t: number): number {
+  return TEMP_COLD + (TEMP_NORMAL - TEMP_COLD) * Math.min(1, Math.max(0, t) / WARM_UP_S);
 }
 
 export class Instruments {

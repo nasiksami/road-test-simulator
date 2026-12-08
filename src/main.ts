@@ -1,5 +1,6 @@
 import './ui/styles.css';
 import { buildStreetLaneGraph } from './world/streetLaneGraph';
+import { streetTrafficMap } from './sim/streetTraffic';
 import { buildStreetSurface } from './world/streetSurface';
 import { streetParkedCars } from './world/streetScenery';
 import { CUSTOM, HIGH, applyPreset, gpuClass, gpuLabel, matchingPreset, parsePreset, type PresetIndex } from './config/quality';
@@ -110,21 +111,27 @@ async function boot(): Promise<void> {
   // &lanes=1 shows the lane graph overlay (screenshots of the debug view).
   if (new URLSearchParams(window.location.search).get('lanes') === '1') tuning.render.laneGraph = 1;
   if (new URLSearchParams(window.location.search).get('ai') === '1') tuning.render.aiPaths = 1;
-  // The real map (R8): `?world=saskatoon`, or a bookmark that is on it. Roads only so far, so the drive is free:
-  // no traffic, no rules, no end. Its data is fetched only when asked for.
+  // &difficulty=easy|normal|busy sets the traffic for this visit (measurements and screenshots).
+  const urlDifficulty = ['easy', 'normal', 'busy'].indexOf(new URLSearchParams(window.location.search).get('difficulty') ?? '');
+  if (urlDifficulty >= 0) tuning.traffic.difficulty = urlDifficulty;
+  // The real map (R8): `?world=saskatoon`, or a bookmark that is on it. No signs, signals or route yet, so the drive
+  // is free: traffic, but no examiner and no end. Its data is fetched only when asked for.
   const street: StreetWorld | undefined = new URLSearchParams(window.location.search).get('world') === 'saskatoon' || bookmarkFromUrl()?.world === 'saskatoon'
     ? ((await import('./world/saskatoon.json')).default as unknown as StreetWorld) : undefined;
   // One surface plan for both: the curbs the car feels are the curbs that are drawn.
-  const streetSurface = street ? buildStreetSurface(street, buildStreetLaneGraph(street)) : undefined;
+  const streetGraph = street ? buildStreetLaneGraph(street) : undefined;
+  const streetSurface = street && streetGraph ? buildStreetSurface(street, streetGraph) : undefined;
+  // The same lanes carry the traffic (R8 stage (e)). `&traffic=0` gives the empty streets back (for comparing).
+  const streetTraffic = street && new URLSearchParams(window.location.search).get('traffic') !== '0' ? streetTrafficMap(street, streetGraph) : undefined;
   const ground = street && streetSurface ? { drivable: (p: [number, number]): boolean => streetSurface.drivable(p), curbHeight: street.surfacePlan.curbHeight } : undefined;
-  const newSim = (seed: number): SimState => createSim({ seed, world, rules, tuning, free: street ? { x: street.start.x, z: street.start.z, heading: street.start.heading, ground } : undefined });
+  const newSim = (seed: number): SimState => createSim({ seed, world, rules, tuning, free: street ? { x: street.start.x, z: street.start.z, heading: street.start.heading, ground, traffic: streetTraffic } : undefined });
   if (street) {
-    byId('startCard').querySelector('.eyebrow')!.textContent = 'Preview · Saskatoon, no traffic yet';
-    byId('startTitle').textContent = 'The real streets, before the traffic';
-    byId('startCard').querySelector('.lede')!.textContent = 'The core around the exam centre, built from OpenStreetMap. Streets, buildings, trees and parked cars; no signs, signals, traffic or examiner yet. Drive anywhere. Only mounting a curb is marked.';
+    byId('startCard').querySelector('.eyebrow')!.textContent = 'Preview · Saskatoon, with traffic';
+    byId('startTitle').textContent = 'The real streets, with traffic';
+    byId('startCard').querySelector('.lede')!.textContent = 'The core around the exam centre, built from OpenStreetMap. Streets, buildings, trees, parked cars and traffic; no signs, signals or examiner yet. Until the lights exist, traffic treats a signalised junction as an all-way stop, and you are not marked there. Drive anywhere. Curbs, collisions and right of way are marked.';
     byId('startCard').querySelector<HTMLElement>('.route')!.hidden = true;
   }
-  byId<HTMLAnchorElement>('worldLink').textContent = street ? 'Back to the practice route' : 'Preview: the real Saskatoon streets (no traffic yet)';
+  byId<HTMLAnchorElement>('worldLink').textContent = street ? 'Back to the practice route' : 'Preview: the real Saskatoon streets, with traffic';
   byId<HTMLAnchorElement>('worldLink').href = street ? '?' : '?world=saskatoon';
   let view: View;
   try {
@@ -388,12 +395,18 @@ async function boot(): Promise<void> {
     const hold = { ...NO_INPUT, brake: 1, headYaw: (extras.headDeg * Math.PI) / 180 };
     sim = newSim(BOOKMARK_SEED);
     startSim(sim);
-    for (let i = 0; i < b.preRollTicks; i++) step(sim, hold, FIXED_DT);
     const at = extras.player ?? b.car;
-    Object.assign(sim.car, { x: at.x, z: at.z, h: at.h, v: 0, vy: 0, r: 0 });
-    // The car is put down by hand: take away any traffic car standing where it lands (screenshots only).
-    const clear = { x: at.x, z: at.z, h: at.h, hl: world.vehicle.length / 2 + 1, hw: world.vehicle.width / 2 + 0.5 };
-    sim.ai = sim.ai.filter((o) => !obbOverlap(aiObb(o), clear));
+    const putDown = (): void => {
+      Object.assign(sim.car, { x: at.x, z: at.z, h: at.h, v: 0, vy: 0, r: 0 });
+      // The car is put down by hand: take away any traffic car standing where it lands (screenshots only).
+      const clear = { x: at.x, z: at.z, h: at.h, hl: world.vehicle.length / 2 + 1, hw: world.vehicle.width / 2 + 0.5 };
+      sim.ai = sim.ai.filter((o) => !obbOverlap(aiObb(o), clear));
+    };
+    // On the real map the traffic lives round the player's car: it is put down first, and the pre-roll is the time
+    // the traffic has to come to it. In the practice town the pre-roll comes first, as it always has.
+    if (street) putDown();
+    for (let i = 0; i < b.preRollTicks; i++) step(sim, hold, FIXED_DT);
+    if (!street) putDown();
     for (const prop of extras.props) view.addProp(prop.x, prop.z, prop.h);
     for (let i = 0; i < b.settleTicks; i++) step(sim, hold, FIXED_DT);
     if (extras.go > 0) {

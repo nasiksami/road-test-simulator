@@ -10,6 +10,7 @@
    --no-drive        stand at the three places only
    --drive-only      skip the standing measurements
    --kmh 50          cruising speed of the route follower
+   --traffic busy    easy | normal | busy (default busy): how much traffic is on the streets
    --world town      the practice town instead of the real map (stands at its start only)
    --profile         also record a script profile while standing at the first place, and print where the page's
                      own code spends its time (top functions by self time)
@@ -29,6 +30,7 @@ const args = process.argv.slice(2);
 const flag = (name) => args.includes(`--${name}`);
 const value = (name, fallback) => { const i = args.indexOf(`--${name}`); return i >= 0 && args[i + 1] ? args[i + 1] : fallback; };
 const gpu = value('gpu', 'rtx'), quality = value('quality', 'medium'), label = value('label', 'run');
+const traffic = value('traffic', 'busy');
 const url = value('url', 'http://localhost:4173'), kmh = Number(value('kmh', '50')), headless = flag('headless');
 const town = value('world', 'saskatoon') === 'town';
 const SETTLE_MS = headless ? 500 : 4000, STAND_MS = headless ? 1500 : 10000, SPIKE_MS = Number(value('spike', '25'));
@@ -105,7 +107,7 @@ async function open(luidForm) {
   const context = await browser.newContext({ viewport: headless ? { width: 1280, height: 720 } : null });
   const page = await context.newPage();
   page.on('pageerror', (err) => console.log(`page error: ${err.message}`));
-  await page.goto(`${url}/?${town ? '' : 'world=saskatoon&'}quality=${quality}&perf=1&seed=1`);
+  await page.goto(`${url}/?${town ? '' : 'world=saskatoon&'}quality=${quality}&difficulty=${traffic}&perf=1&seed=1`);
   await page.waitForFunction(() => { const b = document.getElementById('startBtn'); return b instanceof HTMLButtonElement && !b.disabled && window.__rts?.perf; }, null, { timeout: 180_000 });
   return { browser, page };
 }
@@ -198,7 +200,7 @@ async function main() {
     }
     mkdirSync('artifacts/perf', { recursive: true });
     const file = `artifacts/perf/${label}-${gpu}-${quality}${town ? '-town' : ''}.json`;
-    writeFileSync(file, JSON.stringify({ when: new Date().toISOString(), adapter, quality, resolution, kmh, results }, null, 1));
+    writeFileSync(file, JSON.stringify({ when: new Date().toISOString(), adapter, quality, traffic, resolution, kmh, results }, null, 1));
     writeFileSync(file.replace('.json', '.raw.json'), JSON.stringify(raw));
     console.log(`Wrote ${file}`);
   } finally {

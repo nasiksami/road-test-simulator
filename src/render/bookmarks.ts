@@ -90,10 +90,12 @@ const STREET_PLACES: readonly { name: string; title: string; car: Bookmark['car'
   { name: '33rd-warman', title: '33rd St E at Warman Rd', car: { x: 204.56, z: -676.75, h: -1.6661 } },
   { name: 'spadina-river', title: 'Spadina Cres by the river', car: { x: 1030.06, z: -244.01, h: 0.2387 } },
 ];
+/** Ticks the traffic has to gather round the car before a real-map bookmark is photographed (20 s). */
+const STREET_PRE_ROLL = 1200;
 export const STREET_BOOKMARKS: readonly Bookmark[] = [
-  ...STREET_PLACES.map((p, i): Bookmark => ({ id: 101 + i, name: `${i + 1}-${p.name}-seat`, title: `${p.title}, driver's seat`, car: p.car, camera: 'cockpit', preRollTicks: 0, settleTicks: 30, world: 'saskatoon' })),
-  ...STREET_PLACES.map((p, i): Bookmark => ({ id: 106 + i, name: `${i + 1}-${p.name}-chase`, title: `${p.title}, chase view`, car: p.car, camera: 'chaseFar', preRollTicks: 0, settleTicks: 30, world: 'saskatoon' })),
-  { id: 111, name: '6-core-from-above', title: 'The whole core from above', car: STREET_PLACES[0]!.car, camera: { position: [450, 1850, 80], lookAt: [450, 0, 30], fov: 50 }, preRollTicks: 0, settleTicks: 30, world: 'saskatoon' },
+  ...STREET_PLACES.map((p, i): Bookmark => ({ id: 101 + i, name: `${i + 1}-${p.name}-seat`, title: `${p.title}, driver's seat`, car: p.car, camera: 'cockpit', preRollTicks: STREET_PRE_ROLL, settleTicks: 30, world: 'saskatoon' })),
+  ...STREET_PLACES.map((p, i): Bookmark => ({ id: 106 + i, name: `${i + 1}-${p.name}-chase`, title: `${p.title}, chase view`, car: p.car, camera: 'chaseFar', preRollTicks: STREET_PRE_ROLL, settleTicks: 30, world: 'saskatoon' })),
+  { id: 111, name: '6-core-from-above', title: 'The whole core from above', car: STREET_PLACES[0]!.car, camera: { position: [450, 1850, 80], lookAt: [450, 0, 30], fov: 50 }, preRollTicks: STREET_PRE_ROLL, settleTicks: 30, world: 'saskatoon' },
 ];
 
 export function findBookmark(id: number): Bookmark | undefined {

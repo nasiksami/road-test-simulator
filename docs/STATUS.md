@@ -1,8 +1,7 @@
 # Status
 
-Last updated: 2026-12-08 (R8 stage (d) accepted by the user. A performance pass on the real map followed, on branch
-`r8-osm`: measured on both GPUs, the long frames found and fixed, draw calls cut. Stage (e) not started. The school
-zone and the route are unchanged, pending the user's ground check.)
+Last updated: 2026-12-08 (R8 stage (e) built on branch `r8-osm`: the traffic AI on the real map. Stopped for the
+user's look; stage (f) not started. The school zone and the route are unchanged, pending the user's ground check.)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -19,12 +18,123 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | Done. Declared complete by the user, merged into master and deployed. Stage (e) part one (Copy results, Low preset) shipped; **the benchmark was never pasted**, so detail distances and budgets were not tuned. |
 | R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | **Paused after (c2)** (user, 2026-12-07). (a0) to (c2) accepted (the user drove (c2), 2026-12-07). Merged into master and deployed. (c3) pedestrians and (d) animated people follow R8, on the real map. (e) traffic lights moved into R8. Plan approved: `docs/R6-PLAN.md`. |
 | R7 Atmosphere | Time of day, night, rain, snow, grip by conditions | Not started |
-| R8 Saskatoon slice | The real neighbourhood from OpenStreetMap (credit "Map data from OpenStreetMap") | Plan reviewed (`docs/R8-PLAN.md`). Stages (a) to (c) accepted. Stages (a) to (d) accepted. **Performance pass done (2026-12-08), waiting for your look.** Stages (e) to (h) not started. Branch `r8-osm`. |
+| R8 Saskatoon slice | The real neighbourhood from OpenStreetMap (credit "Map data from OpenStreetMap") | Plan reviewed (`docs/R8-PLAN.md`). Stages (a) to (c) accepted. Stages (a) to (d) accepted. Performance pass accepted (2026-12-08). **Stage (e) built (2026-12-08), waiting for your look.** Stages (f) to (h) not started. Branch `r8-osm`. |
 | Later | Rules and score sheet v2 with replay, parking | Not started |
 
 R2 was built in four stages with a stop after each; all four were accepted.
 
-## R8 performance pass (2026-12-08; stopped here, (e) not started)
+## R8 stage (e): traffic on the real map (2026-12-08; stopped here, (f) not started)
+Full account: `docs/R8-PLAN.md`, "Stage (e) as built". Branch `r8-osm`, pushed.
+
+**Your decisions, recorded**
+- The performance pass is accepted. All five visible trade-offs are **declined and held in reserve**: ambient occlusion
+  stays on Medium, all mirrors stay, the draw distances stay.
+
+**Small fix first: the temperature gauge.** It warmed from cold to full red over 90 s. It now warms from 0.15 to the
+middle (0.5) over the same 90 s and stays there (`engineTemp` in `src/render/instruments.ts`). Still drawn in the
+gauge shader: no canvas upload.
+
+**What was built**
+- The (c1)/(c2) traffic AI drives the real streets: `?world=saskatoon` now has traffic (`&traffic=0` removes it,
+  `&difficulty=easy|normal|busy` sets it for a visit).
+- **Around the player only.** Cars come in 120 to 260 m away, and only where buildings hide the whole car from you;
+  they go once more than 300 m away and hidden (or 500 m away). How many: Easy / Normal / Busy share of the preset's
+  count, as in the practice town (Busy: 10 on Low, 16 on Medium, 24 on High).
+- **Lane changes** on roads with several lanes: a car that needs the lane beside it for its next turn signals for
+  2 s, checks the gap ahead and behind in that lane (1.2 s behind, and nobody there may need to brake harder than
+  1.5 m/s²), moves over along 14 to 45 m, and gives the change up at the solid line if no gap came. It never cuts in.
+- **One-ways, turn restrictions and the junction movements** are the stage (b) lane graph: the AI can only drive
+  what is in it.
+- **Uncontrolled junctions: yield to the vehicle on the right.** Stop and yield signs as the data has them. Controls
+  are read from the world data, so your survey edits in `saskatoon-overrides.json` flow in with `npm run world:osm`.
+- **Signals do not exist until stage (f).** Until then the AI treats every signalised junction as an all-way stop,
+  and **the player is not marked for stopping or right of way there**. This is one line of data:
+  `"signalStandIn": "allWayStop"` in the `lanePlan` of `src/world/saskatoon-overrides.json`.
+  **Stage (f) must remove that line** (and the `standIn` / `scored` plumbing it feeds can go with it); a test already
+  shows that without it a signal is not a stop and is marked.
+- **The AI never causes a collision** (R6 rules 1 to 3 apply unchanged). Cars also pull round the player's car when
+  it stands in a lane for 10 s and there is a lane beside it.
+- **The player is marked** on the free drive for collisions and for right of way at signed and uncontrolled
+  junctions (placeholder points), as well as for curbs. There is still no examiner, route or end.
+
+**Found and fixed on the way (stage (b) geometry)**
+- Where OpenStreetMap runs the two sides of a divided road into one point, their lanes lay on top of each other
+  head-on (2nd Ave N at Princess St, 3rd Ave N, Spadina Cres). The sides are now parted at such junctions. Lanes that
+  merge at a shallow angle are held back until they are clear of each other. No two lanes overlap any more (tested).
+  The road surface follows the lanes, so it moved slightly at those places; curb-clearance list: 2 of 1140 paths.
+- **The AI's hard "never touch" limit did not work for anything found by its path sweep** (the player's car, a
+  parked car, a car crossing its path). An AI car has two guards: the smooth following model, and a hard limit on how
+  far its front may move in a tick ("never within 0.3 m of what is ahead"). The sweep's first sample is 0.5 m ahead of
+  the bumper, so for a swept obstacle the limit could never fall below 0.2 m, however near the obstacle was. A car
+  that has all but stopped is allowed to settle at up to 5 cm/s until the hard limit stops it; with no limit it crept
+  on. On the real map a car queued behind the player's car, parked in a one-lane City Park street, crept 2.4 m in a
+  minute and touched it. This is a fault of the AI on both maps (R6 rule 1), not of the map. **Fixed on both**: a thing
+  found by the first sample allows no forward movement at all. All practice-town recordings (the 12 seeds of each
+  driver, the world guard, the R6 soaks) are unchanged, to the last digit: no recorded drive ever had a car settle that
+  close to a swept obstacle, so nothing needed re-recording. A first attempt (stop the settling creep outright) was
+  wrong and is not in: it changed 36 recordings and pushed hard braking past the limit of the R6 smoothness test.
+
+**Tests** (`npm run check`: 510 pass)
+- Soak: 10 seeds, 6 minutes each, Busy, at five places: no two cars touch, nothing stuck, nothing wrong-way on a
+  one-way, every stop sign and stand-in signal gets a full stop, every lane change is signalled and leaves its gap,
+  every car comes in out of sight. Longest standstill 36 s (a queue). 23 lane changes made, 1 given up.
+- The same seed gives the same traffic; another seed, different traffic.
+- Scripted: yield to the right; four cars arriving at once (the stand-off resolves); the stand-in signal; what the
+  player is and is not marked for; a player parked in the only lane; a careless player crossing 69 junctions without
+  looking (4 yield faults marked, no collision).
+- Sim cost on the real map, Busy: 0.08 to 0.14 / 0.18 to 0.32 / 0.31 to 0.54 ms per tick for 10 / 16 / 24 cars (Node, this laptop; the higher figures with other work running).
+
+**Performance** (`npm run perf`, Busy, the route drive; targets 60 fps and worst frame under 25 ms)
+| | fps | 95th percentile | worst frame | frames over 25 ms | draw calls | script ms |
+| --- | --- | --- | --- | --- | --- | --- |
+| Medium, RTX, standing (three places) | 130.9 to 140.5 | 7.1 to 13.9 ms | 14.1 ms | 0 | 131 to 140 (151 at most) | 4.9 to 5.5 |
+| Medium, RTX, driving the route | 131.1 | 13.9 ms | **69.6 ms** | **2** (69.6 and 27.7 ms) | 138 (159 at most) | 5.7 |
+| Low, AMD, standing (three places) | 94.3 to 105 | 14.0 ms | 21.1 ms | 0 | 50 to 55 (72 at most) | 4.2 to 4.6 |
+| Low, AMD, driving the route | 97.2 | 14.0 ms | **48.6 ms** | **1** | 52 (73 at most) | 4.4 |
+
+- **60 fps: met on both.** Traffic costs about 1 ms of script a frame on Medium (5.7 against 4.7 before) and a few
+  draw calls; Low on the AMD chip is 97 fps driving (104 before traffic).
+- **Worst frame under 25 ms: not met.** Three single frames in two drives of about five minutes each. In each one our
+  own script took 6 to 8 ms and the GPU its usual time, so the time went outside our code. The 69.6 ms one came with
+  the heap dropping 25 MB: a full garbage collection. The traffic step makes short-lived arrays and sets every tick,
+  which feeds the collector; that is the likely cause of that one. The other two (27.7 and 48.6 ms) show no heap
+  drop and no new shaders, textures or geometry: unexplained. Measured once, as asked; not chased.
+- Next step if you want it: one more run with `--trace` to see what the browser was doing in those frames, and
+  making the traffic step allocation-free.
+
+**Broken, or short of what you asked**
+- **The start pose stands in a traffic lane** (the right lane of 2nd Ave N, which has no parking lane in the data).
+  Cars pull round after 10 s. A proper start (pulling out from the exam centre) belongs with the route.
+- **"One-way" here means one side of a divided road.** The box has no plain one-way street with traffic on it that I
+  could photograph; the one-way picture is 2nd Ave N by the exam centre.
+- **Cars vanish and appear**, never in view, but a street you just looked down can be empty or full when you look
+  again. At the edge of the map cars drive off the end of the data and are taken away.
+- **Turning cars follow the stage (b) paths exactly**: at the two tight paths on the curb-clearance list a car's
+  corner passes within 0.45 to 0.6 m of the curb.
+- **All-way-stop downtown is slow**: queues of five to seven form at 25th St on Busy. That is the stand-in, not the AI.
+- AI cars do not use parking spaces on the real map, and do not react to the parked cars of the street scene other
+  than by staying in their lanes. No pedestrians yet ((c3) follows R8).
+- The lane-change signal is a 2 s minimum; whether that reads as "signalled first" from the driver's seat is yours
+  to judge.
+- The route follower used by `npm run perf` does not look at traffic: it drives through the junctions regardless,
+  and the AI brakes for it. The numbers measure drawing and sim cost, not a legal drive.
+
+**For the user to judge**
+1. Drive `?world=saskatoon` on Normal and on Busy. Does the traffic feel like a city, too thin, too thick?
+2. Sit at a downtown junction (25th St at 1st or 2nd Ave): do the cars take turns in a way you can read?
+3. City Park, any junction without signs: do cars give way to the one on their right, and to you when you are on
+   their right? Does anyone bully you or freeze?
+4. 2nd Ave N or 25th St: watch for a lane change. Signal first, then a smooth move? Any cut-in?
+5. Stop in a lane for 15 s: do cars pull round you sensibly (two lanes) or wait (one lane)?
+6. Can you catch a car appearing or vanishing in view? Where?
+7. Look at the two parted junctions (2nd Ave N at Princess St; Spadina Cres at the 25th St bridge): do the road
+   edges look right after the lanes moved?
+8. The temperature gauge: needle of segments to the middle by 90 s, then still.
+9. `docs/shots/r8e/`: the eleven bookmarks before and after (after has traffic, 20 s after the car is put down),
+   and five scenes: `traffic-skewed-junction`, `traffic-one-way`, `traffic-lane-change`, `traffic-downtown-queue`,
+   `traffic-yield-to-right`.
+
+## R8 performance pass (2026-12-08; accepted, the five trade-offs declined and held in reserve)
 Everything, with the method and the full before/after table: `docs/R8-PLAN.md`, "Performance pass before stage (e)".
 
 **Measured** (driver's seat, installed Chrome with a throwaway profile, pinned to each GPU; `npm run perf`):

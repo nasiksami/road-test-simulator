@@ -45,6 +45,9 @@ export function step(s: SimState, inp: Input, dt: number = FIXED_DT): void {
     // The signal cancels after a turn and the curbs are felt and marked; nothing else happens on a free drive.
     if (s.signal !== 0 && Math.abs(wrapAngle(c.h - s.sigHeading)) > 0.9 && Math.abs(c.steer) < 0.15) s.signal = 0;
     if (s.ground) stepCurb(s, s.ground, dt);
+    // A street world with traffic (R8 stage (e)): the cars drive, and the player is marked for right of way and for
+    // hitting one. The drive goes on whatever happens: the examiner and the end of the test come in stage (g).
+    if (s.streetTraffic) detectTrafficConflicts(s, stepTraffic(s, { dt, speed: Math.abs(c.v), fX: Math.sin(c.h), fZ: -Math.cos(c.h), fz: 0, prevFz: 0, northbound: false }));
     return;
   }
 

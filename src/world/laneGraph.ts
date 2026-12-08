@@ -39,6 +39,9 @@ export interface Hold {
   intersection: string;
   /** For a crosswalk: painted or not. */
   marked?: boolean;
+  /** For a signal with no lights yet (street worlds, until R8 stage (f)): what it is driven as meanwhile. A hold
+      with a stand-in is not one the player is marked at. */
+  standIn?: 'allWayStop';
 }
 
 export interface LaneNode {

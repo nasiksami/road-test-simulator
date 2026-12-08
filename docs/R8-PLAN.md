@@ -917,7 +917,7 @@ What did not get better, or got worse:
 - One final RTX run was thrown away and repeated: Chrome dropped to 1 frame a second for a minute with normal script
   and GPU times (window hidden or screen locked).
 
-### Visible trade-offs: not applied, yours to decide
+### Visible trade-offs: declined (user, 2026-12-08), held in reserve
 1. **Ambient occlusion on Medium.** It is 3.5 of Medium's 7.0 ms on the RTX (measured). Off, or drawn at half
    resolution (softer contact shadows; saving not measured), Medium would hold 144 Hz. At a 60 fps target it is not needed.
 2. **Mirrors on Medium taking turns**, one a frame (each refreshed every third frame, now every second). Evens out the
@@ -932,6 +932,89 @@ What did not get better, or got worse:
 
 Noticed, not changed: the temperature gauge ends full and red ("H") after 90 s, because "warm" is drawn as 8 of 8
 segments and anything over 0.9 is drawn as a warning. It was so before this pass.
+
+## Stage (e) as built (2026-12-08)
+
+The (c1)/(c2) traffic AI of the practice town, driving the stage (b) lane graph of the real streets. Nothing about
+the practice town changed: its recorded drives and bookmark pictures are identical.
+
+### How it fits together
+- `src/sim/streetTraffic.ts` (new) builds, once, the traffic's view of a street world: the `TrafficMap` of the lane
+  graph (340 junction entries, 88 junction boxes, each box the junction's own outline, since a skewed junction is not
+  a rectangle), 1121 places a car may come in, and the buildings as sight blockers in 40 m cells. About 0.35 s.
+- `src/sim/traffic.ts` is the same AI. What is new in it is used only when the map says it is a street world.
+- `src/main.ts` hands that map to the free drive; `step.ts` runs traffic and the traffic detectors there.
+
+### Controls, as data
+| In the world data | The AI | The player |
+| --- | --- | --- |
+| stop sign, all-way stop | full stop, first stopped goes first, ties to the right | marked |
+| yield sign | goes without stopping, after everyone who has neither a yield nor a stop | marked |
+| uncontrolled | yields to the vehicle on its right; a four-way stand-off is broken after the patience of the lowest-numbered car | marked |
+| signal, while `lanePlan.signalStandIn` is `"allWayStop"` | as an all-way stop | **not marked** for stopping or right of way; collisions still are |
+
+The stand-in is one line in `src/world/saskatoon-overrides.json`. The converter copies it to the world, the lane
+graph puts `standIn` on each signal hold, and the traffic map turns that into `stops: true, scored: false` on the
+entry. **Stage (f) removes the line.** Junction controls come from the world data and its overrides only: change a
+junction in the overrides, run `npm run world:osm`, and both the AI and the marking follow.
+
+### Coming and going
+- In: on a plain stretch of lane 120 to 260 m from the player (`spawnDistance`, `spawnFar`), with room in the lane,
+  and only where a building blocks the line from the player's eye to the car's middle and both its ends
+  (`sightTrust` 250 m: beyond that, distance and haze are trusted instead).
+- Out: more than 300 m away and hidden, or more than 500 m away (`retireDistance`, `retireFar`); never from inside a
+  junction. Also where a lane runs off the edge of the data.
+- Routes are made six junctions ahead at a time, at random among the movements the lane graph allows, and never end.
+- Count: the preset's car count times the difficulty's share, as in the practice town.
+
+### Lane changes
+A route that needs the lane beside it plans the change on a lane stretch before the junction. The car signals for
+`laneChangeSignal` (2 s), then waits for a gap: `laneChangeGap` (1.2 s) to the car behind in the new lane, which must
+not need more than `laneChangeBrake` (1.5 m/s²), and room to the one ahead. It moves over along 14 to 45 m (3.5 s at
+its speed) on a smooth curve, counts as being in both lanes while it does, and gives up at the solid line if no gap
+came (the route is then re-made from the lane it is in). Two lanes that merge: whoever reaches the meeting point
+first goes first.
+
+### Lane-graph fixes this stage needed
+- **Divided roads parted at junctions** (`info.parted`): where the map draws the two sides of a divided road into one
+  point, each side is moved to its own right until the lanes are a lane apart.
+- **Shallow merges held back** (`info.heldBack`): of two arms arriving within 40 degrees of each other, the lesser one
+  ends where its lanes are clear of the other's.
+- After both: no two lanes lie within 2.2 m of each other (tested over the whole graph); lane-graph checks clean;
+  curb-clearance list 2 of 1140 paths (0.45 m at the 2nd Ave / 3rd Ave fork, 0.60 m at 33rd St / 2nd Ave).
+
+### Tests
+`tests/streetTraffic.test.ts` (34 cases): the map facts above; the soak (10 seeds x 6 minutes, Busy, five places:
+no contact, nothing stuck, one-ways, full stops, signalled lane changes with their gap, hidden arrivals); determinism;
+density for each difficulty and preset; the scripted right-of-way cases; what the player is and is not marked for;
+R6 rules 1 to 3 against a parked, a stalled and a careless player; the gauge.
+
+### Pictures
+`docs/shots/r8e/`: the eleven bookmarks before (no traffic) and after (20 s after the car is put down, Normal), and
+five moments of the seeded sim on Busy, found by searching it (`e2e/traffic.spec.ts` holds the place, tick and camera
+of each): a skewed junction, a one-way, a lane change, a downtown queue, a yield to the right in City Park.
+
+### Performance
+| | fps | 95th percentile | worst frame | frames over 25 ms | draw calls | script ms |
+| --- | --- | --- | --- | --- | --- | --- |
+| Medium, RTX, standing (three places) | 130.9 to 140.5 | 7.1 to 13.9 ms | 14.1 ms | 0 | 131 to 140 (151 at most) | 4.9 to 5.5 |
+| Medium, RTX, driving the route | 131.1 | 13.9 ms | **69.6 ms** | **2** (69.6 and 27.7 ms) | 138 (159 at most) | 5.7 |
+| Low, AMD, standing (three places) | 94.3 to 105 | 14.0 ms | 21.1 ms | 0 | 50 to 55 (72 at most) | 4.2 to 4.6 |
+| Low, AMD, driving the route | 97.2 | 14.0 ms | **48.6 ms** | **1** | 52 (73 at most) | 4.4 |
+
+- **60 fps: met on both.** Traffic costs about 1 ms of script a frame on Medium (5.7 against 4.7 before) and a few
+  draw calls; Low on the AMD chip is 97 fps driving (104 before traffic).
+- **Worst frame under 25 ms: not met.** Three single frames in two drives of about five minutes each. In each one our
+  own script took 6 to 8 ms and the GPU its usual time, so the time went outside our code. The 69.6 ms one came with
+  the heap dropping 25 MB: a full garbage collection. The traffic step makes short-lived arrays and sets every tick,
+  which feeds the collector; that is the likely cause of that one. The other two (27.7 and 48.6 ms) show no heap
+  drop and no new shaders, textures or geometry: unexplained. Measured once, as asked; not chased.
+- Next step if you want it: one more run with `--trace` to see what the browser was doing in those frames, and
+  making the traffic step allocation-free.
+
+### What falls short
+See `docs/STATUS.md`, "R8 stage (e)": the start pose in a traffic lane, one-ways being sides of divided roads, cars
+leaving at the map edge, slow all-way stops downtown until (f), no parking and no pedestrians on the real map.
 
 ## School zones: survey and a proposal (2026-12-07; the route is unchanged until you answer)
 Asked by the user: the route needs a real school zone. Source: a second OpenStreetMap download

@@ -4,6 +4,7 @@ import type { RuleDef, RuleDetail, RuleId, RulePack } from '../rules/types';
 import type { Grid } from '../world/types';
 import type { ParkedCar } from '../world/parking';
 import type { Rng } from './rng';
+import type { TrafficMap } from './trafficMap';
 
 /** Player controls for one tick. Analogue values are clamped by the vehicle model. */
 export interface Input {
@@ -78,6 +79,13 @@ export type AiMistake = 'none' | 'lateSignal' | 'noSignal' | 'speeding' | 'rolli
     pull out of a space (signalling, waiting for a gap in the lane). */
 export type AiMode = 'drive' | 'parked' | 'leaving';
 
+/** A lane change in hand (R8 stage (e)): the car is on its route's lane edge in name, but still stands in lane `from`
+    and is moving (or about to move) into the lane beside it, `to`. It signals for `sigT` seconds, then looks for
+    its gap; once `moving` it crosses over `len` metres of travel, `done` of them so far. */
+export interface LaneShift { from: number; to: number; moving: boolean; sigT: number; len: number; done: number;
+  /** Made to pull round the player's car standing in the lane (not for the route). */
+  pass?: boolean }
+
 /** An AI car driving the lane graph (R6 stage (c1), src/sim/traffic.ts). */
 export interface AiCar {
   id: number;
@@ -97,6 +105,12 @@ export interface AiCar {
   route: number[];
   leg: number;
   s: number;
+  /** Lane changes planned along the route: on reaching leg k the car is in lane edge `changeAt.get(k)` and must move
+      over to `route[k]`. And the one in hand. */
+  changeAt: Map<number, number>;
+  shift: LaneShift | null;
+  /** Seconds held, standing, at the line of an intersection with no stop sign (it breaks a stand-off by this). */
+  heldT: number;
   x: number;
   z: number;
   /** Heading, radians: 0 = north, clockwise. */
@@ -146,6 +160,10 @@ export interface AiStats {
   /** Parking moves: cars that parked at a free space, and parked cars that pulled out. */
   parkedIn: number;
   pulledOut: number;
+  /** Street worlds: taken away far from the player and out of sight; lane changes made, and given up for want of a gap. */
+  retired: number;
+  laneChanges: number;
+  laneChangesDropped: number;
 }
 
 export interface Pedestrian {
@@ -182,6 +200,10 @@ export interface RuleBook {
 
 export interface SimState {
   readonly world: Grid;
+  /** The lanes the traffic drives: the practice town's, or a street world's (R8 stage (e)). */
+  readonly map: TrafficMap;
+  /** True on a street world with traffic: cars come and go around the player (streetTraffic.ts). */
+  readonly streetTraffic: boolean;
   /** A free drive: only the car moves; traffic, the pedestrian, the rules and the end of the test are all off. */
   readonly free: boolean;
   /** Cars parked at the curb from the start (the world's parking plan), less any that have pulled out since (R6 stage
@@ -191,7 +213,8 @@ export interface SimState {
   spacesTaken: Set<number>;
   /** Seconds until a parked car next tries to pull out. */
   aiPullOutT: number;
-  /** Cars still to come in behind the last one at a town edge (a bunch): the source node and how many. */
+  /** Cars still to come in behind the last one at a town edge (a bunch): the source node (on a street world, the
+      spawn point) and how many. */
   aiBunch: { source: number; count: number } | null;
   readonly rules: RuleBook;
   /** Live tuning values. The debug panel may change them between ticks. */
@@ -268,6 +291,10 @@ export interface SimState {
   aiPlayerBox: string | null;
   /** The entry the player last drove up to (node id), so their way through a box is known while they are in it. */
   aiPlayerEntry: number | null;
+  /** The player's car is touching a traffic car (a free drive goes on after a collision: it is marked once). */
+  aiTouching: boolean;
+  /** Seconds the player's car has stood still (a car in the lane behind it pulls round one that has stopped for good). */
+  aiPlayerStill: number;
   ped: Pedestrian | null;
   pedPlanned: boolean;
 }
