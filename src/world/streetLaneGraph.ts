@@ -34,9 +34,9 @@ const right = (d: P2): P2 => [-d[1], d[0]];
 const cross = (a: P2, b: P2): number => a[0] * b[1] - a[1] * b[0];
 const dot = (a: P2, b: P2): number => a[0] * b[0] + a[1] * b[1];
 /** Heading of a direction in degrees, 0 = north, clockwise. */
-const heading = (d: P2): number => (Math.atan2(d[0], -d[1]) * 180) / Math.PI;
+export const heading = (d: P2): number => (Math.atan2(d[0], -d[1]) * 180) / Math.PI;
 /** Signed turn from heading a to heading b in degrees: positive is to the right. */
-const turnAngle = (a: number, b: number): number => ((b - a + 540) % 360) - 180;
+export const turnAngle = (a: number, b: number): number => ((b - a + 540) % 360) - 180;
 
 /** Round each sharp bend of a line to radius R (less where the neighbouring stretches are short). */
 export function roundBends(line: P2[], R: number): P2[] {
@@ -60,7 +60,7 @@ export function roundBends(line: P2[], R: number): P2[] {
 }
 
 /** The point `m` metres along a line and the direction there. */
-function pointAt(line: P2[], m: number): { p: P2; d: P2 } {
+export function pointAt(line: P2[], m: number): { p: P2; d: P2 } {
   let left = Math.max(0, m);
   for (let i = 1; i < line.length; i++) {
     const a = line[i - 1]!, b = line[i]!, L = len(sub(b, a));
@@ -74,7 +74,7 @@ function pointAt(line: P2[], m: number): { p: P2; d: P2 } {
 }
 
 /** The part of a line from `from` to `to` metres, with every vertex between. */
-function slice(line: P2[], from: number, to: number): { pts: P2[]; ms: number[] } {
+export function slice(line: P2[], from: number, to: number): { pts: P2[]; ms: number[] } {
   const pts: P2[] = [pointAt(line, from).p], ms: number[] = [from];
   let m = 0;
   for (let i = 1; i < line.length - 1; i++) {
@@ -86,7 +86,7 @@ function slice(line: P2[], from: number, to: number): { pts: P2[]; ms: number[] 
 }
 
 /** A line moved sideways by `off[i]` metres to the right at each vertex (negative: to the left). */
-function offsetLine(pts: P2[], off: number[]): P2[] {
+export function offsetLine(pts: P2[], off: number[]): P2[] {
   return pts.map((p, i) => {
     const d0 = i > 0 ? unit(sub(p, pts[i - 1]!)) : unit(sub(pts[1]!, p));
     const d1 = i < pts.length - 1 ? unit(sub(pts[i + 1]!, p)) : d0;
@@ -97,7 +97,7 @@ function offsetLine(pts: P2[], off: number[]): P2[] {
   });
 }
 
-function nearestOnLine(line: P2[], p: P2): { d: number; m: number; q: P2 } {
+export function nearestOnLine(line: P2[], p: P2): { d: number; m: number; q: P2 } {
   let best = Infinity, bm = 0, bq: P2 = line[0]!, run = 0;
   for (let i = 1; i < line.length; i++) {
     const a = line[i - 1]!, b = line[i]!, L = len(sub(b, a));
@@ -193,6 +193,14 @@ interface Leg { arms: JunctionArm[]; d: P2; leftEdge: { p: P2; d: P2 }; rightEdg
 export interface StreetGraphInfo {
   /** Setback of each street end from its junction, by `street id:end`. */
   setbacks: Map<string, number>;
+  /** Where each street end's own surface stops and the junction's begins (m from the end), by `street id:end`. */
+  cuts: Map<string, number>;
+  /** Each street's centre line with its bends rounded, as the lanes follow it; `scale` turns the world file's
+      metres along the street into metres along this line. */
+  lines: Map<string, { line: P2[]; length: number; scale: number }>;
+  /** Every lane of every street as one line from end to end, in a-to-b order whichever way it is driven: the lane
+      edges are these, cut up. Lines of one street have the same number of points. */
+  laneLines: Map<string, { fwd: P2[][]; back: P2[][] }>;
   /** Turning paths by junction. */
   turns: Map<string, LaneEdge[]>;
   /** Streets whose lanes had to be squeezed because the junctions at their ends nearly meet. */
@@ -223,7 +231,9 @@ export function buildStreetLaneGraph(world: StreetWorld): LaneGraph & { info: St
   };
 
   // --- Setbacks: where the lanes of each arm stop, from where the curbs of neighbouring roads meet.
-  const info: StreetGraphInfo = { setbacks: new Map(), turns: new Map(), squeezed: [] };
+  const info: StreetGraphInfo = { setbacks: new Map(), cuts: new Map(), lines: new Map(), laneLines: new Map(), turns: new Map(), squeezed: [] };
+  for (const sl of lanes.values()) info.lines.set(sl.street.id, { line: sl.line, length: sl.length, scale: sl.scale });
+  const cutA = new Map<string, number>(), cutB = new Map<string, number>();
   const legsOf = new Map<string, Leg[]>();
   for (const j of world.junctions) {
     const legs: Leg[] = [];
@@ -248,7 +258,10 @@ export function buildStreetLaneGraph(world: StreetWorld): LaneGraph & { info: St
       const den = cross(p.rightEdge.d, q.leftEdge.d);
       if (Math.abs(den) < 0.26) continue;   // nearly parallel (under 15 degrees apart): no corner
       const delta = sub(q.leftEdge.p, p.rightEdge.p);
-      const t = cross(delta, q.leftEdge.d) / den, u = cross(delta, p.rightEdge.d) / den;
+      let t = cross(delta, q.leftEdge.d) / den, u = cross(delta, p.rightEdge.d) / den;
+      // Two roads that part at a shallow angle (a ramp leaving, a fork) meet at a point far up both: that is a gore,
+      // not a corner, and must not push the lanes back.
+      if (Math.abs(den) < 0.64) { t = Math.min(t, plan.goreSetback); u = Math.min(u, plan.goreSetback); }
       p.setback = Math.max(p.setback, t);
       q.setback = Math.max(q.setback, u);
     }
@@ -257,13 +270,21 @@ export function buildStreetLaneGraph(world: StreetWorld): LaneGraph & { info: St
       const stops = leg.arms.some((a) => a.control === 'stop' || a.control === 'signal');
       // Where a road only changes (a join with no cross street) the lanes may shift sideways: leave room to ease over.
       const margin = real ? plan.cornerMargin + plan.crosswalkDepth + (stops ? plan.stopLineGap : 0) : plan.joinSetback;
+      // The surface is cut one corner radius back from where the curbs meet; the crosswalk and stop line follow.
+      const cut = Math.min(plan.maxSetback, Math.max(0, leg.setback) + (real ? plan.cornerMargin : plan.joinSetback));
       leg.setback = Math.min(plan.maxSetback, Math.max(0, leg.setback) + margin);
       for (const a of leg.arms) {
         const sl = lanes.get(a.street)!;
-        if (a.end === 'a') sl.setA = leg.setback; else sl.setB = leg.setback;
+        if (a.end === 'a') { sl.setA = leg.setback; cutA.set(a.street, Math.min(cut, leg.setback)); } else { sl.setB = leg.setback; cutB.set(a.street, Math.min(cut, leg.setback)); }
       }
     }
     legsOf.set(j.id, legs);
+  }
+  // At a dead end the lanes stop short, leaving room to turn round on the asphalt.
+  for (const sl of lanes.values()) {
+    if (sl.lanesFwd === 0 || sl.lanesBack === 0) continue;
+    if ('end' in sl.street.a && sl.street.a.end === 'deadEnd') sl.setA = Math.min(plan.deadEndSetback, sl.length / 3);
+    if ('end' in sl.street.b && sl.street.b.end === 'deadEnd') sl.setB = Math.min(plan.deadEndSetback, sl.length / 3);
   }
   // A short street between two junctions: share what there is, leaving a little lane.
   for (const sl of lanes.values()) {
@@ -271,8 +292,11 @@ export function buildStreetLaneGraph(world: StreetWorld): LaneGraph & { info: St
     if (sl.setA + sl.setB > room) {
       const k = Math.max(0, room) / (sl.setA + sl.setB);
       sl.setA *= k; sl.setB *= k;
+      cutA.set(sl.street.id, (cutA.get(sl.street.id) ?? 0) * k); cutB.set(sl.street.id, (cutB.get(sl.street.id) ?? 0) * k);
       info.squeezed.push(sl.street.id);
     }
+    info.cuts.set(`${sl.street.id}:a`, cutA.get(sl.street.id) ?? 0);
+    info.cuts.set(`${sl.street.id}:b`, cutB.get(sl.street.id) ?? 0);
     info.setbacks.set(`${sl.street.id}:a`, sl.setA);
     info.setbacks.set(`${sl.street.id}:b`, sl.setB);
   }
@@ -299,6 +323,7 @@ export function buildStreetLaneGraph(world: StreetWorld): LaneGraph & { info: St
     const offs = ms.map((m) => laneOffsets(world, s, pieceAt(sl, m), sl.lanesFwd, sl.lanesBack));
     const whole = (dir: 1 | -1, lane: number): P2[] => offsetLine(centre, offs.map((o) => (dir === 1 ? o.fwd[lane]! : o.back[lane]!)));
     const fwdLines = Array.from({ length: sl.lanesFwd }, (_, i) => whole(1, i)), backLines = Array.from({ length: sl.lanesBack }, (_, i) => whole(-1, i));
+    info.laneLines.set(s.id, { fwd: fwdLines, back: backLines });
     const indexOf = (m: number): number => ms.reduce((best, x, i) => (Math.abs(x - m) < Math.abs(ms[best]! - m) ? i : best), 0);
     for (let r = 1; r < cuts.length; r++) {
       const m0 = cuts[r - 1]!, m1 = cuts[r]!, i0 = indexOf(m0), i1 = indexOf(m1);
@@ -348,7 +373,9 @@ export function buildStreetLaneGraph(world: StreetWorld): LaneGraph & { info: St
         const o = outs[0]!;
         const t0 = unit(sub(l.points[l.points.length - 1]!, l.points[l.points.length - 2]!)), t3 = unit(sub(o.points[1]!, o.points[0]!));
         const p0 = l.points[l.points.length - 1]!, p3 = o.points[0]!;
-        const bulge = Math.max(4, len(sub(p3, p0)));
+        // A cubic's loop reaches three quarters of its handle length ahead: keep half a car and a little more short of the end.
+        const room = (end === 'b' ? sl.setB : sl.setA) - plan.vehicleWidth / 2 - 0.5;
+        const bulge = Math.max(1, Math.min(Math.max(4, len(sub(p3, p0))), room / 0.75));
         const pts = bezier(p0, add(p0, mul(t0, bulge)), sub(p3, mul(t3, bulge)), p3, 12);
         b.edge('turn', pts, Math.sqrt(plan.curveLateralAccel * Math.max(1.5, minRadius(pts))), { intersection: `end:${s.id}`, turn: 'left', street: s.id });
       }
@@ -366,6 +393,8 @@ export function buildStreetLaneGraph(world: StreetWorld): LaneGraph & { info: St
     /** Lane edges of an arm that arrive at the junction (their last piece) or leave it (their first). */
     const arriving = (a: JunctionArm): LaneEdge[] => { const sl = lanes.get(a.street)!; return (a.end === 'b' ? sl.fwd : sl.back).map((l) => l[l.length - 1]!); };
     const leaving = (a: JunctionArm): LaneEdge[] => { const sl = lanes.get(a.street)!; return (a.end === 'a' ? sl.fwd : sl.back).map((l) => l[0]!); };
+    /** From an arm's lane ends to where the junction's own surface begins: the stop line gap and the crosswalk. */
+    const lead = (a: JunctionArm): number => Math.max(0, (info.setbacks.get(`${a.street}:${a.end}`) ?? 0) - (info.cuts.get(`${a.street}:${a.end}`) ?? 0));
     const endDir = (e: LaneEdge): P2 => unit(sub(e.points[e.points.length - 1]!, e.points[e.points.length - 2]!));
     const startDir = (e: LaneEdge): P2 => unit(sub(e.points[1]!, e.points[0]!));
 
@@ -402,7 +431,13 @@ export function buildStreetLaneGraph(world: StreetWorld): LaneGraph & { info: St
         const lj = into ?? (kind === 'straight' ? Math.min(li, m.outs.length - 1) : kind === 'left' ? 0 : m.outs.length - 1);
         const to = m.outs[lj]!;
         const p0 = from.points[from.points.length - 1]!, p3 = to.points[0]!;
-        const pts = len(sub(p3, p0)) < 0.05 ? [p0, p3] : join(p0, endDir(from), p3, startDir(to));
+        // A turning car first crosses the stop line and the crosswalk, then turns, and is straight again before the
+        // crosswalk on the way out: that keeps it off the corner. Straight-on paths ease over along their whole length.
+        const t0 = endDir(from), t3 = startDir(to);
+        const leadIn = kind === 'straight' ? 0 : lead(arm), leadOut = kind === 'straight' ? 0 : lead(m.out);
+        const q0 = add(p0, mul(t0, leadIn)), q3 = sub(p3, mul(t3, leadOut));
+        const usable = dot(sub(q3, q0), t0) > 0.5 || dot(sub(q3, q0), t3) > 0.5;
+        const pts = len(sub(p3, p0)) < 0.05 ? [p0, p3] : leadIn + leadOut > 0 && usable ? [...(leadIn > 0.05 ? [p0] : []), ...join(q0, t0, q3, t3), ...(leadOut > 0.05 ? [p3] : [])] : join(p0, t0, p3, t3);
         const r = minRadius(pts);
         const speed = Math.min(from.speed, Math.sqrt(plan.curveLateralAccel * Math.max(2, r)));
         turns.push(b.edge('turn', pts, speed, { intersection: j.id, turn: kind, street: arm.street, lane: li }));
@@ -410,10 +445,32 @@ export function buildStreetLaneGraph(world: StreetWorld): LaneGraph & { info: St
         fed.add(to.id);
         feeders.push({ to: m.outs, from: ins, kind, add: (a, c) => connect(a, m, kind, c) });
       };
+      // Two or more ways on (a fork): the lanes are shared out left to right in the order the ways lie across the road, so no
+      // path from this arm crosses another from it. The left-most way fills from its left lane, the right-most
+      // from its right.
+      const t0 = endDir(ins[0]!), side = right(t0), at0 = ins[0]!.points[ins[0]!.points.length - 1]!;
+      const across = (m: (typeof moves)[number]): number => dot(sub(m.outs[Math.floor(m.outs.length / 2)]!.points[0]!, at0), side);
+      const straights = moves.filter((m) => kindOf(m) === 'straight').sort((p, q) => across(p) - across(q));
+      const n = ins.length, k = straights.length;
+      straights.forEach((m, s) => {
+        if (k === 1) {
+          // Fewer lanes arriving than leaving (a ramp joining a wider road): take the lanes that lie straight ahead.
+          let shift = 0;
+          if (n < m.outs.length) {
+            const o = right(startDir(m.outs[0]!));
+            const cost = (sh: number): number => ins.reduce((c, l, li) => c + Math.abs(dot(sub(m.outs[li + sh]!.points[0]!, l.points[l.points.length - 1]!), o)), 0);
+            for (let sh = 1; sh + n <= m.outs.length; sh++) if (cost(sh) < cost(shift) - 0.5) shift = sh;
+          }
+          for (let li = 0; li < n; li++) connect(li, m, 'straight', shift ? li + shift : undefined);
+          return;
+        }
+        const mine = n >= k ? ins.map((_, li) => li).filter((li) => Math.floor((li * k) / n) === s) : [Math.floor((s * n) / k)];
+        const first = mine[0]!, last = mine[mine.length - 1]!, w = m.outs.length;
+        for (const li of mine) connect(li, m, 'straight', s === k - 1 ? Math.max(0, w - 1 - (last - li)) : Math.min(li - first, w - 1));
+      });
       for (const m of moves) {
         const kind = kindOf(m);
-        if (kind === 'straight') for (let li = 0; li < ins.length; li++) connect(li, m, kind);
-        else connect(kind === 'left' ? 0 : ins.length - 1, m, kind);
+        if (kind !== 'straight') connect(kind === 'left' ? 0 : ins.length - 1, m, kind);
       }
       // A lane with nowhere to go (a T with three lanes, say) takes the movements of the nearest lane that has some.
       for (let li = 0; li < ins.length; li++) {
@@ -446,7 +503,7 @@ export function buildStreetLaneGraph(world: StreetWorld): LaneGraph & { info: St
     info.turns.set(j.id, turns);
   }
 
-  const ped = buildPeople(world, lanes, legsOf);
+  const ped = buildPeople(world, lanes, legsOf, info);
   const graph: LaneGraph = { nodes: b.nodes, edges: b.edges, conflicts, ped, pedConflicts: pedConflictsOf(ped.edges, b.edges), schoolSpeed: (enabledZone?.limitKmh ?? 30) / 3.6, laneChanges };
   return { ...graph, info };
 }
@@ -454,7 +511,7 @@ export function buildStreetLaneGraph(world: StreetWorld): LaneGraph & { info: St
 /** A smooth path from p0 heading t0 to p3 heading t3. Where the two headings meet at a corner ahead of both, the
     quarter-circle-like curve the grid town uses; otherwise (nearly parallel, or offset sideways) an S-curve with
     handles a third of the gap long, so a path never swings far outside the junction. */
-function join(p0: P2, t0: P2, p3: P2, t3: P2): P2[] {
+export function join(p0: P2, t0: P2, p3: P2, t3: P2): P2[] {
   const delta = sub(p3, p0), gap = len(delta), den = cross(t0, t3);
   let h0 = gap / 3, h1 = gap / 3;
   if (Math.abs(den) > 0.17) {
@@ -477,7 +534,7 @@ const pieceAtM = (sl: StreetLanes, m: number): StreetPiece => { const mm = m / s
 
 // --- People ------------------------------------------------------------------------------------------------------------
 
-function buildPeople(world: StreetWorld, lanes: Map<string, StreetLanes>, legsOf: Map<string, Leg[]>): { nodes: PedNode[]; edges: PedEdge[] } {
+function buildPeople(world: StreetWorld, lanes: Map<string, StreetLanes>, legsOf: Map<string, Leg[]>, info: StreetGraphInfo): { nodes: PedNode[]; edges: PedEdge[] } {
   const plan = world.lanePlan;
   const nodes: PedNode[] = [], edges: PedEdge[] = [];
   const byKey = new Map<string, number>();
@@ -621,8 +678,8 @@ function buildPeople(world: StreetWorld, lanes: Map<string, StreetLanes>, legsOf
       if (crossed) continue;
       // Across the whole leg, just inside where the lanes stop: from beyond its left curb to beyond its right.
       const ends = sls.map(({ a, sl }) => {
-        const set = a.end === 'a' ? sl.setA : sl.setB;
-        const m = Math.max(0, set - plan.cornerMargin - plan.crosswalkDepth / 2);
+        // In the middle of the crosswalk's strip, which begins where the junction's surface ends.
+        const m = Math.min(a.end === 'a' ? sl.setA : sl.setB, (info.cuts.get(`${a.street}:${a.end}`) ?? 0) + plan.crosswalkDepth / 2);
         const at = pointAt(sl.line, a.end === 'a' ? m : sl.length - m);
         const d: P2 = a.end === 'a' ? at.d : mul(at.d, -1);   // outward
         const w = (a.end === 'a' ? sl.street.pieces[0]! : sl.street.pieces[sl.street.pieces.length - 1]!).width;
@@ -790,4 +847,25 @@ export function pedConnectivity(ped: { nodes: PedNode[]; edges: PedEdge[] }, kin
   let total = 0;
   for (const e of use) { const r = find(e.from); size.set(r, (size.get(r) ?? 0) + e.length); total += e.length; }
   return { pieces: size.size, largestShare: total ? Math.max(...size.values()) / total : 0, total };
+}
+
+/** Paths through a junction that start from different lanes of the same arm and cross each other: a driver keeping
+    to the lane markings would never be asked to do that. Returns one sentence for each such pair. */
+export function sameOriginCrossings(world: StreetWorld, graph: LaneGraph): string[] {
+  const out: string[] = [];
+  const laneInto = new Map<number, LaneEdge>();
+  for (const e of graph.edges) if (e.kind === 'lane') laneInto.set(e.to, e);
+  for (const j of world.junctions) {
+    const turns = graph.edges.filter((e) => e.kind === 'turn' && e.intersection === j.id);
+    for (let i = 0; i < turns.length; i++) {
+      for (let k = i + 1; k < turns.length; k++) {
+        const a = turns[i]!, b = turns[k]!;
+        if (a.from === b.from || a.to === b.to) continue;
+        const la = laneInto.get(a.from), lb = laneInto.get(b.from);
+        if (!la || !lb || la.street !== lb.street || la.dir !== lb.dir) continue;
+        if (crossings(a.points, b.points).length) out.push(`${j.id}: from ${la.street}, the ${a.turn} from lane ${la.lane} crosses the ${b.turn} from lane ${lb.lane}`);
+      }
+    }
+  }
+  return out;
 }

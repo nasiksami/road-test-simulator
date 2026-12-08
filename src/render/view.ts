@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { SHADOW_MAP_SIZES, type CarTuning, type QualityTuning, type RenderTuning, type Tuning, type VehicleTuning } from '../config/tuning';
 import type { SimState } from '../sim/types';
 import type { Grid } from '../world/types';
+import type { StreetWorld } from '../world/streetWorld';
+import { StreetScene } from './streetScene';
 import { makePedestrian } from './actors';
 import { Assets, Progress } from './assets';
 import type { Vec3 } from './bookmarks';
@@ -71,6 +73,8 @@ export class View {
   private readonly quality: QualityTuning;
   private readonly rig = new CameraRig();
   private playerVisible = true;
+  /** The real-map road surface, when the view was made for a street world (R8): the grid town is then not drawn. */
+  private readonly streetScene: StreetScene | null;
   private readonly lean = new THREE.Matrix4();
   /** Extra head turn (rad) in the driver's seat, for screenshots of the mirrors. The game leaves it at 0. */
   get peekYaw(): number { return this.rig.peekYaw; }
@@ -84,7 +88,7 @@ export class View {
   private skySize = -1;
 
   /** Throws if WebGL cannot be started. */
-  constructor(canvas: HTMLCanvasElement, private readonly world: Grid, private readonly tuning: Tuning) {
+  constructor(canvas: HTMLCanvasElement, private readonly world: Grid, private readonly tuning: Tuning, street?: StreetWorld) {
     this.render = tuning.render;
     this.car = tuning.car;
     this.vehicle = tuning.vehicle;
@@ -121,7 +125,9 @@ export class View {
     this.post = new PostFx(this.renderer, this.scene, this.camera, this.environment.overlay);
     this.mirrors = new Mirrors(this.renderer, this.scene);
 
-    this.scene.add(buildScenery(world), this.houses.group, this.trees.group, this.signs.group, this.furniture.group, this.parked.group, this.traffic.group, this.lanes.group, this.aiPaths.group);
+    this.streetScene = street ? new StreetScene(street) : null;
+    if (this.streetScene) this.scene.add(this.streetScene.group);
+    else this.scene.add(buildScenery(world), this.houses.group, this.trees.group, this.signs.group, this.furniture.group, this.parked.group, this.traffic.group, this.lanes.group, this.aiPaths.group);
     this.scene.add(this.player.group, this.pedestrian);
     this.shadows.register(this.scene);
     this.applyQuality();
@@ -137,6 +143,16 @@ export class View {
     setDecalQuality(this.textureSize);
     const carSize = this.textureSizes[this.textureSize];
     const progress = new Progress(onProgress);
+    if (this.streetScene) {
+      // The real map has roads only so far: sky, ground textures and the player's car.
+      await Promise.all([
+        this.environment.load(this.skySize, progress.item(this.assets.skyBytes(HDRI_SIZES[this.skySize] ?? '2k'))),
+        this.surfaces.load(this.textureSize, this.textureSizes, progress),
+        this.loadCar(this.textureSize, progress.item(this.assets.modelBytes('car', carSize))),
+      ]);
+      onProgress(1);
+      return;
+    }
     const treeProgress = progress.item(this.assets.modelBytes('trees') + this.assets.treeTextureBytes(this.textureSize));
     await Promise.all([
       this.environment.load(this.skySize, progress.item(this.assets.skyBytes(HDRI_SIZES[this.skySize] ?? '2k'))),
@@ -210,6 +226,11 @@ export class View {
     return { calls, triangles, shadowTriangles: this.shadowTriangles, mirrors: this.mirrors.costs() };
   }
 
+  /** What the real-map road surface is made of, or null in the grid town. */
+  streetBuilt(): { tiles: number; meshes: number; triangles: number } | null {
+    return this.streetScene?.built ?? null;
+  }
+
   /** Show or hide the player's car. For measuring what the car costs to draw; the game never hides it. */
   showPlayer(visible: boolean): void {
     this.playerVisible = visible;
@@ -271,9 +292,11 @@ export class View {
       setDecalQuality(q.textureSize);
       this.surfaces.load(q.textureSize, this.textureSizes).catch((err: unknown) => console.warn('Texture reload failed', err));
       this.loadCar(q.textureSize).catch((err: unknown) => console.warn('Car reload failed', err));
-      this.houses.loadTextures(this.assets, q.textureSize).catch((err: unknown) => console.warn('House texture reload failed', err));
-      this.trees.loadTextures(this.assets, q.textureSize).catch((err: unknown) => console.warn('Tree texture reload failed', err));
-      this.signs.loadTextures(this.assets, q.textureSize).catch((err: unknown) => console.warn('Sign atlas reload failed', err));
+      if (!this.streetScene) {
+        this.houses.loadTextures(this.assets, q.textureSize).catch((err: unknown) => console.warn('House texture reload failed', err));
+        this.trees.loadTextures(this.assets, q.textureSize).catch((err: unknown) => console.warn('Tree texture reload failed', err));
+        this.signs.loadTextures(this.assets, q.textureSize).catch((err: unknown) => console.warn('Sign atlas reload failed', err));
+      }
     }
   }
 
@@ -321,12 +344,14 @@ export class View {
     this.environment.update(this.render, this.focus.set(c.x, 0, c.z), this.camera.position, this.shadows.active);
     this.shadows.update(this.render, this.environment.sunDirection, this.environment.sun.color);
     this.surfaces.update(this.render);
-    this.houses.update(this.render, this.quality, this.camera);
-    this.lanes.setVisible(this.render.laneGraph === 1);
-    this.trees.update(this.render, this.quality, this.camera, sim.t, this.environment.sunDirection, this.shadows.cascadeInfo());
-    this.furniture.update(this.render, this.quality, this.camera);
-    this.parked.update(this.render, this.quality, this.camera, sim.parked);
-    this.syncTraffic(sim, dt);
+    if (!this.streetScene) {
+      this.houses.update(this.render, this.quality, this.camera);
+      this.lanes.setVisible(this.render.laneGraph === 1);
+      this.trees.update(this.render, this.quality, this.camera, sim.t, this.environment.sunDirection, this.shadows.cascadeInfo());
+      this.furniture.update(this.render, this.quality, this.camera);
+      this.parked.update(this.render, this.quality, this.camera, sim.parked);
+      this.syncTraffic(sim, dt);
+    }
     updateDecals(this.render);
 
     this.renderer.info.reset();

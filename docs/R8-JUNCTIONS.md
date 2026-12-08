@@ -36,7 +36,7 @@ then run `npm run world:osm`. Controls: `signal`, `allWay`, `stop` and `yield` (
 | `26th-street-east-x-3rd-avenue-north` | 4 | stop | stop: 26th Street East | our default | yes |  |
 | `26th-street-east-x-4th-avenue-north` | 4 | uncontrolled |  | our default | yes |  |
 | `26th-street-east-x-5th-avenue-north` | 4 | uncontrolled |  | our default | yes |  |
-| `2nd-avenue-north-x-3rd-avenue-north` | 3 | yield | yield: 3rd Avenue North | map |  |  |
+| `2nd-avenue-north-x-3rd-avenue-north` | 3 | yield | yield: 3rd Avenue North | override |  | The map puts the yield sign on the fork without saying which approach it faces. Read as: the one-lane northbound piece of 3rd Ave N yields to 2nd Ave N traffic. To be checked on the ground (user, 2026-12-07). |
 | `2nd-avenue-north-x-king-street` | 4 | signal |  | map | yes |  |
 | `2nd-avenue-north-x-princess-street` | 4 | stop | stop: Princess Street | our default | yes |  |
 | `2nd-avenue-north-x-queen-street` | 4 | signal |  | map | yes |  |

@@ -53,7 +53,8 @@ const overrides = (junctions: Overrides['junctions'] = {}): Overrides => ({
   defaults: { speedKmh: 50, width: { residential: 9, tertiary: 12, secondary: 12 }, laneWidthMin: 3.3, onewayLaneWidth: 3.7, parkingClasses: ['residential'], lanesEachWay: { residential: 1, tertiary: 1, secondary: 2 }, storeysByArea: [[300, 1], [1e9, 3]], storeyHeight: 3.5 },
   merge: { junctionRadius: 32, controlRadius: 45, connectorMax: 45 },
   start: { on: 'Main Street', near: [50, 4], curbGap: 1.2 },
-  lanePlan: { curveLateralAccel: 2.5, laneWidthMax: 3.7, laneWidthMin: 2.8, parkingWidth: 2.4, crosswalkDepth: 3, stopLineGap: 1.2, cornerMargin: 1, joinSetback: 7, turningCircleMax: 120, maxSetback: 45, noLaneChangeNearEnd: 25, sidewalkOffset: 3.4, bendRadius: 12, vehicleWidth: 1.8 },
+  surfacePlan: { curbHeight: 0.15, curbTop: 0.2, shoulder: 6, shoulderSlope: 1.5, groundY: -0.05, walkWidth: 1.5, pathWidth: 2, backLaneWidth: 5, step: 12, lineWidth: 0.15, stopLineWidth: 0.45, dash: 3, gap: 6, centreLineLanes: 3, centreLineClasses: ['primary', 'secondary', 'tertiary'], tile: 400 },
+  lanePlan: { curveLateralAccel: 2.5, laneWidthMax: 3.7, laneWidthMin: 2.8, parkingWidth: 2.4, crosswalkDepth: 3, stopLineGap: 1.2, cornerMargin: 5, joinSetback: 7, goreSetback: 10, deadEndSetback: 6, turningCircleMax: 120, maxSetback: 45, noLaneChangeNearEnd: 25, sidewalkOffset: 3.4, bendRadius: 12, vehicleWidth: 1.8 },
   examCentre: { osmWay: shop, label: 'Driver exam centre' },
   zones: [], junctions,
 });

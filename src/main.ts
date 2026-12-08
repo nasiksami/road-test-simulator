@@ -16,6 +16,7 @@ import { benchReport } from './ui/benchReport';
 import { hideScoreSheet, showScoreSheet } from './ui/scoreSheet';
 import { aiObb, obbOverlap } from './sim/traffic';
 import { phase0World } from './world';
+import type { StreetWorld } from './world/streetWorld';
 
 /* Wires the pure simulation to the renderer, input and UI.
    The only place that touches wall-clock time: it turns frame time into fixed 60 Hz sim steps. */
@@ -23,7 +24,7 @@ import { phase0World } from './world';
 declare global {
   interface Window {
     /** Read-only handle for the Playwright scripted drive. Not an API. */
-    __rts?: { readonly sim: SimState; readonly draw: { calls: number; triangles: number; shadowTriangles: number; mirrors: Record<string, number> }; readonly quality: Readonly<Record<string, number>>; readonly relayClicks: number; readonly tuning: Readonly<Tuning>; showCar(visible: boolean): void; mouseLook(dx: number, dy: number): void; recentre(): void; advance(seconds: number): number; manual(on: boolean): void };
+    __rts?: { readonly sim: SimState; readonly draw: { calls: number; triangles: number; shadowTriangles: number; mirrors: Record<string, number> }; readonly quality: Readonly<Record<string, number>>; readonly street: { tiles: number; meshes: number; triangles: number } | null; readonly relayClicks: number; readonly tuning: Readonly<Tuning>; showCar(visible: boolean): void; mouseLook(dx: number, dy: number): void; recentre(): void; advance(seconds: number): number; manual(on: boolean): void };
   }
 }
 
@@ -105,9 +106,22 @@ async function boot(): Promise<void> {
   // &lanes=1 shows the lane graph overlay (screenshots of the debug view).
   if (new URLSearchParams(window.location.search).get('lanes') === '1') tuning.render.laneGraph = 1;
   if (new URLSearchParams(window.location.search).get('ai') === '1') tuning.render.aiPaths = 1;
+  // The real map (R8): `?world=saskatoon`, or a bookmark that is on it. Roads only so far, so the drive is free:
+  // no traffic, no rules, no end. Its data is fetched only when asked for.
+  const street: StreetWorld | undefined = new URLSearchParams(window.location.search).get('world') === 'saskatoon' || bookmarkFromUrl()?.world === 'saskatoon'
+    ? ((await import('./world/saskatoon.json')).default as unknown as StreetWorld) : undefined;
+  const newSim = (seed: number): SimState => createSim({ seed, world, rules, tuning, free: street ? { x: street.start.x, z: street.start.z, heading: street.start.heading } : undefined });
+  if (street) {
+    byId('startCard').querySelector('.eyebrow')!.textContent = 'Preview · Saskatoon, roads only';
+    byId('startTitle').textContent = 'The real streets, before the traffic';
+    byId('startCard').querySelector('.lede')!.textContent = 'The core around the exam centre, built from OpenStreetMap. Roads, curbs, sidewalks and painted lines only: no buildings, signs, traffic or examiner yet. Drive anywhere; nothing is scored.';
+    byId('startCard').querySelector<HTMLElement>('.route')!.hidden = true;
+  }
+  byId<HTMLAnchorElement>('worldLink').textContent = street ? 'Back to the practice route' : 'Preview: the real Saskatoon streets (roads only)';
+  byId<HTMLAnchorElement>('worldLink').href = street ? '?' : '?world=saskatoon';
   let view: View;
   try {
-    view = new View(canvas, world, tuning);
+    view = new View(canvas, world, tuning, street);
   } catch (err) {
     console.warn('WebGL failed to start', err);
     showLoadError('This browser could not start WebGL, which the 3D view needs. Try another browser or turn on hardware acceleration.');
@@ -189,7 +203,7 @@ async function boot(): Promise<void> {
   loading.hidden = true;
   startBtn.disabled = false;
 
-  let sim = createSim({ seed: 1, world, rules, tuning });
+  let sim = newSim(1);
   let camera: CameraMode = 'cockpit';
   const setCamera = (mode: CameraMode): void => {
     camera = mode;
@@ -278,7 +292,7 @@ async function boot(): Promise<void> {
     input.clear();
     relay.reset();
     view.reset();
-    sim = createSim({ seed: pickSeed(), world, rules, tuning });
+    sim = newSim(pickSeed());
     startSim(sim);
     byId('startCard').hidden = true;
     hideScoreSheet();
@@ -331,7 +345,7 @@ async function boot(): Promise<void> {
 
   // Development only: lets a debugging script reach the renderer and scene from the browser console.
   if (import.meta.env.DEV) (window as unknown as { __view: unknown }).__view = view;
-  window.__rts = { get sim() { return sim; }, get draw() { return view.stats(); }, quality: tuning.quality, get relayClicks() { return relay.clicks; }, showCar: (visible) => view.showPlayer(visible), tuning, mouseLook: (dx, dy) => input.mouseLook(dx, dy), recentre: () => input.recentre(), advance, manual: (on) => { manualStep = on; } };
+  window.__rts = { get sim() { return sim; }, get draw() { return view.stats(); }, quality: tuning.quality, street: view.streetBuilt(), get relayClicks() { return relay.clicks; }, showCar: (visible) => view.showPlayer(visible), tuning, mouseLook: (dx, dy) => input.mouseLook(dx, dy), recentre: () => input.recentre(), advance, manual: (on) => { manualStep = on; } };
 
   /** Test hook: run the sim forward now, in the same fixed steps as the frame loop and with the live input (held keys,
       head), without waiting for frames. Software rendering in headless Chromium draws a frame every few seconds, and
@@ -361,9 +375,11 @@ async function boot(): Promise<void> {
   /** Build a bookmark's frozen scene and keep drawing it. Sets data-shot="ready" on <body> once drawn. */
   function showBookmark(b: Bookmark): void {
     byId('startCard').hidden = true;
+    // A view from high above (the whole map): the haze that hides the distance at street level would hide everything.
+    if (typeof b.camera !== 'string' && b.camera.position[1] > 300) { tuning.render.fogStart = 2900; tuning.render.fogEnd = 3000; }
     const extras = shotExtrasFromUrl();
     const hold = { ...NO_INPUT, brake: 1, headYaw: (extras.headDeg * Math.PI) / 180 };
-    sim = createSim({ seed: BOOKMARK_SEED, world, rules, tuning });
+    sim = newSim(BOOKMARK_SEED);
     startSim(sim);
     for (let i = 0; i < b.preRollTicks; i++) step(sim, hold, FIXED_DT);
     const at = extras.player ?? b.car;

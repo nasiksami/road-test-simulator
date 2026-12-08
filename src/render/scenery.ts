@@ -15,7 +15,7 @@ const GROUND_SIZE = 4000, GROUND_Y = -0.05;
     precision and showed through the road where they met it. 2000 m in 25 m tiles = 12,800 triangles, one draw call. */
 const GROUND_TILED = 2000, GROUND_TILE = 25;
 
-function buildGround(scene: THREE.Object3D): void {
+export function buildGround(scene: THREE.Object3D, cx = 0, cz = 0, y = GROUND_Y): void {
   const grass = surfaceMaterial('grass');
   // The ground lies under the street and reaches the horizon. As two triangles 4 km across its depth was not exact
   // enough from a low eye point, so the part round the streets is cut into 20 m tiles, and all of it is pushed back a
@@ -25,11 +25,11 @@ function buildGround(scene: THREE.Object3D): void {
   grass.polygonOffsetUnits = 16;
   const tiled = new THREE.PlaneGeometry(GROUND_TILED, GROUND_TILED, GROUND_TILED / GROUND_TILE, GROUND_TILED / GROUND_TILE);
   tiled.rotateX(-Math.PI / 2);
-  put(new THREE.Mesh(tiled, grass), 0, GROUND_Y, 0, scene);
+  put(new THREE.Mesh(tiled, grass), cx, y, cz, scene);
   const rim = (GROUND_SIZE - GROUND_TILED) / 2, out = (GROUND_TILED + rim) / 2;
   for (const side of [-1, 1]) {
-    flat(scene, GROUND_SIZE, rim, grass, 0, side * out, GROUND_Y);
-    flat(scene, rim, GROUND_TILED, grass, side * out, 0, GROUND_Y);
+    flat(scene, GROUND_SIZE, rim, grass, cx, cz + side * out, y);
+    flat(scene, rim, GROUND_TILED, grass, cx + side * out, cz, y);
   }
 }
 

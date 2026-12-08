@@ -1,8 +1,8 @@
 # Status
 
-Last updated: 2026-12-07 (R8 stage (a) accepted by the user. R8 stage (b), the lane graph and people network on the
-real streets, is built on branch `r8-osm` and waiting for the user's look. Stage (c) not started. A school-zone
-route change is proposed in `docs/R8-PLAN.md`; the route is unchanged until the user answers.)
+Last updated: 2026-12-07 (R8 stage (b) accepted by the user. R8 stage (c), the road surface of the real streets and
+a free drive on it, is built on branch `r8-osm` and waiting for the user's look, drive and benchmark. Stage (d) not
+started. The school zone and the route are unchanged, pending the user's ground check.)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -19,12 +19,81 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | Done. Declared complete by the user, merged into master and deployed. Stage (e) part one (Copy results, Low preset) shipped; **the benchmark was never pasted**, so detail distances and budgets were not tuned. |
 | R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | **Paused after (c2)** (user, 2026-12-07). (a0) to (c2) accepted (the user drove (c2), 2026-12-07). Merged into master and deployed. (c3) pedestrians and (d) animated people follow R8, on the real map. (e) traffic lights moved into R8. Plan approved: `docs/R6-PLAN.md`. |
 | R7 Atmosphere | Time of day, night, rain, snow, grip by conditions | Not started |
-| R8 Saskatoon slice | The real neighbourhood from OpenStreetMap (credit "Map data from OpenStreetMap") | Plan reviewed (`docs/R8-PLAN.md`). Stage (a) accepted. **Stage (b) built, waiting for your look.** Stages (c) to (h) not started. Branch `r8-osm`. |
+| R8 Saskatoon slice | The real neighbourhood from OpenStreetMap (credit "Map data from OpenStreetMap") | Plan reviewed (`docs/R8-PLAN.md`). Stages (a) and (b) accepted. **Stage (c) built, waiting for your look, drive and benchmark.** Stages (d) to (h) not started. Branch `r8-osm`. |
 | Later | Rules and score sheet v2 with replay, parking | Not started |
 
 R2 was built in four stages with a stop after each; all four were accepted.
 
-## R8 stage (b): the lane graph and people network on real streets (2026-12-07; stopped here, (c) not started)
+## R8 stage (c): roads you can see and drive (2026-12-07; stopped here, (d) not started)
+Open the game with `?world=saskatoon` (or the link at the bottom of the start card). The practice town is untouched
+and still the default.
+
+**Done**
+- Decisions recorded: the yield at the 2nd Ave N / 3rd Ave N fork is a hand override (the one-lane northbound piece
+  yields); City Park Collegiate's zone and the North Park Wilson spur are both kept as data, nothing changed. All
+  three are on the ground-check list (`docs/R8-PLAN.md` section 4, items 9 to 11).
+- The road surface of the whole core: swept streets, junction slabs, curbs, verges, sidewalks, paths, back lanes,
+  centre lines, lane lines, stop lines, crosswalks. 41 tiles, 149,788 triangles. Details and numbers:
+  `docs/R8-PLAN.md`, "Stage (c) as built".
+- A free drive on it: the player's car only. No traffic, people, rules, score or end (`SimOptions.free`).
+- Paths tidied: lanes at a fork are shared out in order; a ramp joins the lane ahead of it. Paths from one arm that
+  cross inside a junction: 0 (was 2).
+- Curb check on every path: none leaves the asphalt; 10 of 1,153 pass within half a car of a curb, none on the
+  route (listed in the plan).
+- Eleven new bookmarks (ids 101 to 111): five places from the seat, the same five from behind, one from above.
+- `npm run world:surface`; `e2e/saskatoon.spec.ts`; 17 new tests in `tests/streetSurface.test.ts`.
+- `npm run check`: typecheck, lint, 452 tests, all pass.
+
+**Pictures (opened and looked at)**: `docs/shots/r8c/`: `1-exam-centre`, `2-downtown-signal`, `3-city-park`,
+`4-33rd-warman`, `5-spadina-river`, each `-seat-after.png` and `-chase-after.png`; `6-core-from-above-after.png`;
+and the plan drawings `plan.png`, `plan-33rd-warman.png`, `plan-25th-spadina.png`, `plan-divided-signal.png`,
+`plan-skew-fork.png`, `plan-residential.png`, `plan-start.png`. No "before": nothing was drawn on this map before.
+
+**What falls short**
+- It is roads on an empty plain. No buildings, trees, signs, signals, poles, parked cars or river: stage (d) and
+  later. Without them there is no sense of place and it is hard to tell which street you are on.
+- The open ground is one flat grass texture to the horizon; it tiles visibly from above.
+- Sidewalks and paths are flat ribbons laid on the people network: they overlap at corners, do not ramp down to the
+  road at crossings, and generated ones sit a fixed 3.4 m outside the curb.
+- Back lanes are a strip of asphalt laid across the verge: no curb cut where they meet the street, so the curb
+  runs across their mouths. The reversing exercise spot has the same fault.
+- No driveways. No parking lane markings. No arrows, no bike lanes, no painted medians.
+- Curbs do not stop the car: you can drive over them and across the grass. There is no bump either.
+- Roads are flat. The river bank, the underpass and the bridge are all at one level, so Spadina Cres runs *through*
+  the University Bridge ramps rather than under the bridge. That whole corner (six of the ten tight paths) is wrong
+  until levels exist or the ramps are left out.
+- 33rd and Warman is one very large slab of asphalt with crosswalk lines far apart. It reads as a car park more
+  than a junction. Real islands and channelising lines there are not in the map.
+- Seven short streets between close junctions are squeezed almost to nothing (listed by `npm run world:surface`).
+- Lane widths, lane counts and which lane turns are defaults wherever the map is silent (most of the core).
+- The view from above is a diagnostic, not a pretty picture.
+- Headless counts only. I have no frame rate for this map.
+
+**For the user to judge**
+1. Drive it (`?world=saskatoon`): the loop from the exam centre if you can follow it without signs, or anywhere.
+   Do the streets, corners and widths feel like the real ones? Any corner you cannot make without mounting the curb?
+2. The eleven screenshots and `plan.png`: anything in the wrong place.
+3. `plan-33rd-warman.png` and `plan-25th-spadina.png`: are the paths now what traffic does?
+4. The Spadina / University Bridge corner: leave the ramps out of the core, or keep them and set widths by hand?
+5. Corner radius 5 m everywhere: too tight, too generous, or right for City Park?
+
+**Benchmark for you to run (I have not measured frame rate)**
+The F1 benchmark measures Low, Medium and High in one go (about 12 seconds) from where the car stands.
+1. `npm run build`, then `npm run preview`, and open the address it prints with `?world=saskatoon` on the end.
+2. With the browser on the **AMD chip** (the menu shows the GPU and says integrated): press Start, stay at the curb
+   outside the exam centre, press F1, press Benchmark, wait, press Copy results, paste it to me.
+3. With the browser on the **RTX** (the menu says discrete): the same again.
+4. If you have time: drive to 33rd and Warman and to Spadina by the river and run it once more at each, on either GPU.
+5. For comparison, one run per GPU on the practice town (the address without `?world=saskatoon`), at its start.
+6. What I will read: the frame rate and worst frame for **Low on the AMD chip** and **Medium on the RTX**, with the
+   draw calls and triangles beside them. Target: 60 on both. The exam centre is the heaviest of the five places in
+   my table (53 calls on Low, 175 on Medium, headless).
+The benchmark was written for the practice town and I have only run the real map headless: if it fails or shows
+nothing on the real map, tell me what you see.
+
+**Not done, on purpose**: stage (d). Nothing of it is started.
+
+## R8 stage (b): the lane graph and people network on real streets (2026-12-07; accepted by the user)
 The game plays exactly as before: nothing loads the new world or this graph yet. This stage is a generator, a checker,
 tests and pictures.
 

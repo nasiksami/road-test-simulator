@@ -40,6 +40,11 @@ export function step(s: SimState, inp: Input, dt: number = FIXED_DT): void {
   updateHeadChecks(s, inp, dt);
   s.brake = Math.max(0, Math.min(1, inp.brake || 0));
   s.odo += stepVehicle(c, inp, s.tuning.vehicle, dt);
+  if (s.free) {
+    // The signal cancels after a turn; nothing else happens on a free drive.
+    if (s.signal !== 0 && Math.abs(wrapAngle(c.h - s.sigHeading)) > 0.9 && Math.abs(c.steer) < 0.15) s.signal = 0;
+    return;
+  }
 
   const fX = Math.sin(c.h), fZ = -Math.cos(c.h);
   const fz = c.z + FRONT_OFFSET * fZ;

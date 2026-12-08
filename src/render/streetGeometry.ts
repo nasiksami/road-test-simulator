@@ -92,7 +92,7 @@ const TILE = 40;
 const WEAR_REACH = 320;
 const UP: Vec3 = [0, 1, 0];
 
-class Builder {
+export class Builder {
   readonly positions: number[] = [];
   readonly normals: number[] = [];
   readonly indices: number[] = [];

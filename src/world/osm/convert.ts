@@ -6,7 +6,7 @@
    imports. Everything specific to Saskatoon comes from the overrides file, not from this code. */
 
 import type {
-  Area, ArmControl, BackLane, Building, CrossingPoint, Junction, JunctionArm, JunctionControl, LanePlan, ParkingSide, Pt, Route,
+  Area, ArmControl, BackLane, Building, CrossingPoint, Junction, JunctionArm, JunctionControl, LanePlan, SurfacePlan, ParkingSide, Pt, Route,
   RouteLeg, RouteStep, Source, SpeedZone, StartPoint, Street, StreetClass, StreetEnd, StreetPiece, StreetWorld,
   TurnRule, Walk,
 } from '../streetWorld';
@@ -33,7 +33,7 @@ export type Limit = { x: number } | { z: number } | { street: string; margin: nu
 
 export interface JunctionOverride {
   control: JunctionControl;
-  /** For `stop` and `yield`: the names of the streets that face the sign. */
+  /** For `stop` and `yield`: the streets that face the sign, by name or (where two arms share a name) by street id. */
   on?: string[];
   note?: string;
 }
@@ -72,6 +72,7 @@ export interface Overrides {
   merge: { junctionRadius: number; controlRadius: number; connectorMax: number };
   start: { on: string; near: Pt; curbGap: number };
   lanePlan: LanePlan;
+  surfacePlan: SurfacePlan;
   examCentre: { osmWay: number; label: string };
   zones: (SpeedZone & { match: { maxspeedAtMost: number; box: [number, number, number, number] } })[];
   /** Hand-set controls by junction id. */
@@ -550,8 +551,8 @@ export function convert(osm: OsmFile, ov: Overrides, sourceFile: string): { worl
       for (const a of inArms) a.control = all;
       if (o.control === 'stop' || o.control === 'yield') {
         if (!o.on?.length) throw new Error(`override for junction "${id}": a ${o.control} needs "on": the streets that face the sign`);
-        for (const n of o.on) if (!names.has(n)) throw new Error(`override for junction "${id}": no arm named "${n}" (arms: ${[...names].join(', ')})`);
-        for (const a of inArms) if (o.on.includes(a.name)) a.control = o.control;
+        for (const n of o.on) if (!names.has(n) && !inArms.some((x) => x.street === n)) throw new Error(`override for junction "${id}": no arm named "${n}" (arms: ${[...names].join(', ')}; or a street id: ${inArms.map((x) => x.street).join(', ')})`);
+        for (const a of inArms) if (o.on.includes(a.name) || o.on.includes(a.street)) a.control = o.control;
       }
     }
     for (const a of j.arms) if (!a.in) a.control = 'free';
@@ -945,7 +946,7 @@ export function convert(osm: OsmFile, ov: Overrides, sourceFile: string): { worl
   const world: StreetWorld = {
     version: 2, name: ov.name,
     source: { osmBase: report.osmBase, file: sourceFile, licence: 'ODbL-1.0', attribution: '© OpenStreetMap contributors', attributionUrl: 'https://www.openstreetmap.org/copyright' },
-    origin: ov.origin, outline, start, lanePlan: ov.lanePlan, zones, streets, junctions, backLanes, walks, crossings, buildings, areas, trees, water, backdropRoads,
+    origin: ov.origin, outline, start, lanePlan: ov.lanePlan, surfacePlan: ov.surfacePlan, zones, streets, junctions, backLanes, walks, crossings, buildings, areas, trees, water, backdropRoads,
   };
   if (route) world.route = route;
   return { world, report };

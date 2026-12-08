@@ -233,6 +233,10 @@ export interface LanePlan {
   cornerMargin: number;
   /** How far the lanes stop short of a join with no cross street (a one-way pair beginning, a change of name). */
   joinSetback: number;
+  /** The most a shallow fork (two roads parting at under 40 degrees) may push the lanes back. */
+  goreSetback: number;
+  /** How far short of a dead end the lanes stop, to leave room to turn round. */
+  deadEndSetback: number;
   /** A two-way street shorter than this that loops back to the junction it left is a turning circle. */
   turningCircleMax: number;
   /** No lane ends further than this from its junction, however wide the junction. */
@@ -244,6 +248,35 @@ export interface LanePlan {
   /** A sharp bend in a street's centre line is rounded to this radius. */
   bendRadius: number;
   vehicleWidth: number;
+}
+
+/** The numbers the road surface is built from (R8 stage (c)). */
+export interface SurfacePlan {
+  /** Curb: height above the road and width of its top (m). */
+  curbHeight: number;
+  curbTop: number;
+  /** Ground beside a road is level with the curb top this far back, then falls to the open ground over `shoulderSlope`. */
+  shoulder: number;
+  shoulderSlope: number;
+  /** Height of the open ground away from any road (m; below the road, so the road never fights it). */
+  groundY: number;
+  /** Width of a sidewalk and of a park path (m). */
+  walkWidth: number;
+  pathWidth: number;
+  /** Width of a back lane (m). */
+  backLaneWidth: number;
+  /** Longest piece of road between two cross-sections (m). */
+  step: number;
+  /** Painted lines: widths, dash and gap (m). */
+  lineWidth: number;
+  stopLineWidth: number;
+  dash: number;
+  gap: number;
+  /** A two-way street has a centre line when it has at least this many lanes, or is of one of these classes. */
+  centreLineLanes: number;
+  centreLineClasses: StreetClass[];
+  /** Side of a square ground tile (m): the scene is built and culled tile by tile. */
+  tile: number;
 }
 
 export interface StreetWorld {
@@ -262,6 +295,7 @@ export interface StreetWorld {
   outline: Pt[];
   start: StartPoint;
   lanePlan: LanePlan;
+  surfacePlan: SurfacePlan;
   zones: SpeedZone[];
   streets: Street[];
   junctions: Junction[];

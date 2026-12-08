@@ -17,17 +17,22 @@ export interface SimOptions {
   tuning?: Tuning;
   /** Cars the town keeps. Defaults to the count for the quality preset in `tuning` (Traffic AI section). */
   trafficCars?: number;
+  /** A free drive from this pose: the car and its controls only. No traffic, no pedestrian, no rules, no end
+      (R8 stage (c): driving the real map before its traffic and examiner exist). */
+  free?: { x: number; z: number; heading: number };
 }
 
 /** The traffic's random stream is the seed's own, mixed so it never runs in step with the main stream. */
 const TRAFFIC_SEED_MIX = 0x9e3779b9;
 
 /** A drive is fully determined by these options plus the input log. */
-export function createSim({ seed, world, rules, tuning = defaultTuning(), trafficCars }: SimOptions): SimState {
+export function createSim({ seed, world, rules, tuning = defaultTuning(), trafficCars, free }: SimOptions): SimState {
   const rng = makeRng(seed);
-  const parked = townParkedCars(world);
+  const parked = free ? [] : townParkedCars(world);
+  const start = free ?? world.start;
   const s: SimState = {
     world,
+    free: free !== undefined,
     parked,
     spacesTaken: new Set(parked.map((p) => p.space!)),
     rules: makeRuleBook(rules),
@@ -43,7 +48,7 @@ export function createSim({ seed, world, rules, tuning = defaultTuning(), traffi
     events: [],
     limit: world.speedLimitKmh,
     // The test starts parked at the curb with the engine running.
-    car: { ...newCar(world.start.x, world.start.z, world.start.heading), park: true },
+    car: { ...newCar(start.x, start.z, start.heading), park: true },
     brake: 0,
     signal: 0,
     sigT: 0,
@@ -73,7 +78,7 @@ export function createSim({ seed, world, rules, tuning = defaultTuning(), traffi
     ai: [],
     aiId: 0,
     aiRng: makeRng((seed ^ TRAFFIC_SEED_MIX) >>> 0),
-    aiTarget: trafficCars ?? trafficTarget(tuning.traffic, tuning.quality.preset),
+    aiTarget: free ? 0 : trafficCars ?? trafficTarget(tuning.traffic, tuning.quality.preset),
     aiSpawnT: 0,
     aiStats: { spawned: 0, arrived: 0, stuck: 0, parkedIn: 0, pulledOut: 0 },
     aiPullOutT: 20,

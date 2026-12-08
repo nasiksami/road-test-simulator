@@ -181,6 +181,8 @@ export interface RuleBook {
 
 export interface SimState {
   readonly world: Grid;
+  /** A free drive: only the car moves; traffic, the pedestrian, the rules and the end of the test are all off. */
+  readonly free: boolean;
   /** Cars parked at the curb from the start (the world's parking plan), less any that have pulled out since (R6 stage
       (c2): such a car becomes an AI car). Solid: driving into one is an automatic fail. */
   parked: ParkedCar[];

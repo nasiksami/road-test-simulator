@@ -42,7 +42,14 @@ id, its control and where the control came from.
 | Defaults | 50 km/h; widths 9 m residential, 12 m collector and arterial, 3.7 m a lane on one side of a divided road; parallel parking both sides on residential streets | Section 4 |
 | Route | 18 points the route must pass, in order (section 8) | Decision 5 |
 
-**Junction controls set by hand: none yet.** Every control in the world is either from the map or one of the two defaults in decision 3 and section 4.
+**Junction controls set by hand: one.**
+
+| Junction | Override | Why |
+| --- | --- | --- |
+| `2nd-avenue-north-x-3rd-avenue-north` (the fork south of Duke St) | `yield` on `3rd-avenue-north-09`, the one-lane northbound piece of 3rd Ave N | The map has a yield sign there without a usable direction. Read as: the one-lane piece yields to 2nd Ave N (user, 2026-12-07). **On the ground-check list.** |
+
+An override may name the street that faces the sign by its name or, where two arms share a name as here, by its street id.
+Every other control in the world is either from the map or one of the two defaults in decision 3 and section 4.
 
 ## 1. The area
 
@@ -245,6 +252,9 @@ Each default comes from a rule we already use. "Check" means I cannot know it fr
 6. Spadina at 33rd St: signals or all-way stop.
 7. The 30 km/h zone around City Park Collegiate: where the signs stand, school or playground.
 8. Princess St between 9th and 8th Ave: parking on which sides.
+9. **The fork where 2nd Ave N leaves 3rd Ave N, just south of Duke St (added 2026-12-07):** who faces the yield sign? The world now has the one-lane northbound piece of 3rd Ave N yielding (a hand override). Say if it is the other way.
+10. **City Park Collegiate (added 2026-12-07):** are there 30 km/h school-zone signs? Where do they stand, and what hours do they show? If yes, its zone (already in the data, switched off) is switched on.
+11. **North Park Wilson School (added 2026-12-07):** only if item 10 is a no. Its zone signs and hours, for the spur proposed under "School zones". Both are kept ready as data; nothing changes until you answer.
 
 A phone photo of each sign is enough for you; I only need the answers as text. Do not send me Street View.
 
@@ -527,7 +537,7 @@ draw-call and triangle counts, and a list for you to judge. The grid town keeps 
 | Stage | What | Ends with | Model |
 | --- | --- | --- | --- |
 | **(a) World v2 and the converter. Built 2026-12-07.** | The street-and-junction world format. `scripts/osm-world.mjs` with the corrections file. The core converted. A top-down debug picture drawn from the world file. **Also: the start-card label fix ("R3 VIEWS · ROUTE 1") and the "© OpenStreetMap contributors" credit in the menu and credits.** | A picture of the generated world beside `coverage.png`; the converter's tests | **Fable** (the format decides everything after it) |
-| **(b) Lane graph on real streets** | The general lane-graph generator: curves, skewed and non-four-way junctions, one-ways, multi-lane roads with lane-change links, turn restrictions. The people network from OSM sidewalks and crossings. `laneGraphCheck` passing. | The lane and people networks drawn over the map; the checks and the count of junctions by kind | **Fable** |
+| **(b) Lane graph on real streets. Built 2026-12-07.** | The general lane-graph generator: curves, skewed and non-four-way junctions, one-ways, multi-lane roads with lane-change links, turn restrictions. The people network from OSM sidewalks and crossings. `laneGraphCheck` passing. | The lane and people networks drawn over the map; the checks and the count of junctions by kind | **Fable** |
 | **(c) Roads you can see** | The road mesh builder: swept streets, junction surfaces, curbs, sidewalks, medians, markings, tiles. Driving the player's car on it (no traffic, no rules). | Bookmark screenshots at five real places; draw calls and triangles; **you drive it** | **Fable** for junction surfaces; Opus could do markings and tiles |
 | **(d) Buildings and the street scene** | Houses fitted to footprints, garages, downtown blocks, the exam centre, backdrop; trees, furniture, parked cars on real curbs. | Screenshots; counts; **your benchmark on Low and Medium** | **Opus** |
 | **(e) Traffic on the real map** | The (c1)/(c2) AI on the generated graph: lane changes, one-ways, yields and uncontrolled intersections, spawning near the player. Soak tests over many seeds. | Soak numbers; screenshots of traffic at a skewed junction, on a one-way, changing lanes | **Fable** |
@@ -592,6 +602,92 @@ After R8: R6 (c3) pedestrians and (d) animated people, on this map.
   with the lots). Whether a turning path clears the curb is not checked: there is no curb until stage (c) builds
   the junction surfaces. Signal phases are stage (f). The game's AI does not use lane changes or `uncontrolled` yet.
 - **Known rough spots:** see docs/STATUS.md.
+
+## Stage (c) as built (2026-12-07)
+- **To see it:** open the game with `?world=saskatoon` (there is a link on the start card). The real streets load in
+  place of the practice town, with the player's car at the curb outside the exam centre. It is a **free drive**: no
+  traffic, no people, no rules, no score, no end. The practice town and its route are unchanged.
+- **Surface plan:** `src/world/streetSurface.ts`, pure, built from the world file and the stage (b) lane graph. Each
+  street is a strip of cross-sections from one junction's edge to the next. Each junction is one outline: every
+  arm's mouth joined to the next by a rounded corner (5 m). Two carriageways of one road that run together are merged,
+  a median end is a straight edge, and a narrow street that joins inside the width of a wider one (the one-lane piece
+  at the 2nd Ave / 3rd Ave fork) does not notch the outline. 193 strips, 87 junction outlines, 724 curb lines, 994
+  sidewalk and path pieces, no problems reported.
+- **Painted lines** come from the lane graph's own lane lines, so paint and paths cannot disagree: 49 yellow centre
+  lines (double solid with four lanes or more, dashed otherwise; residential streets have none), 102 white lane
+  lines (dashed 3 m on, 6 m off; solid for the last 25 m before a junction), 109 stop lines, 187 crosswalk lines at
+  marked and signalled crossings.
+- **Mesh:** `src/render/realStreetGeometry.ts` (pure) and `src/render/streetScene.ts`. Asphalt with wheel-track wear
+  per lane, junction slabs, curb face and top, a level grass verge 6 m wide that falls to open ground, sidewalks and
+  paths (1.5 m and 2 m), back lanes (5 m), paint. Cut into 400 m ground tiles: 41 tiles, 99 meshes, 149,788
+  triangles for the whole core. One sheet of open ground under everything.
+- **Paths tidied (your request):**
+  - Where a road forks, its lanes are shared out left to right in the order the ways on lie across the road. At 25th
+    and Spadina the left lane of 25th St carries on along 25th St and the ramp to the bridge leaves from the right
+    lane; before, both lanes went both ways and crossed.
+  - A one-lane ramp joining a wider road takes the lane straight ahead of it (Spadina Cres joining 25th St westbound
+    now enters the near lane and no longer cuts across the other).
+  - Turning cars first cross the stop line and crosswalk, then turn, and are straight again before the crosswalk on
+    the way out.
+  - **Paths from one arm that cross each other inside a junction: 0** (it was 2: 25th and Spadina, and 3rd Ave N at
+    Lauriston St). Paths from different arms still cross: that is what a junction is, and each such pair has a
+    conflict point.
+  - 33rd and Warman: nothing from one arm crosses, every path is on the asphalt, the median ends no longer poke
+    into the junction. It is still one very large signalled junction with long paths (up to about 97 m).
+- **Curb check (your request):** `curbClearance` walks every lane and turning path at 1 m steps and measures the gap
+  to the nearest curb. A car is 1.8 m wide, so a path centre needs 0.9 m. **No path leaves the asphalt** (the first
+  run had 154 cases; fixes: corner radius 5 m, the straight lead-in on turns, a setback at dead ends, the outline
+  fixes above). **10 of 1,153 paths pass within 0.9 m of a curb. None is on the test route.**
+
+  | Path | Where | Gap from path centre to curb |
+  | --- | --- | --- |
+  | turn, straight on | Spadina Cres at the bridge ramp link (683, 680) | 0.19 m |
+  | lane | Spadina Cres piece 07, under the bridge (648, 734) | 0.26 m |
+  | 2 lanes | Spadina Cres piece 05 (676, 694 and 667, 699) | 0.45 m |
+  | 2 turns, straight on | the same ramp link (680, 685) | 0.45 m |
+  | turn, straight on | 25th St E at 4th Ave N (133, 527) | 0.71 m |
+  | turn, straight on | 33rd St E at 2nd Ave N (55, -666) | 0.73 m |
+  | lane | University Bridge piece 02 (653, 731) | 0.85 m |
+  | turn, left | 33rd St E at 2nd Ave N (59, -674) | 0.86 m |
+
+  Six of the ten are in the knot of ramps where Spadina Cres passes the University Bridge: the map draws those
+  one-lane ramps close together and their default widths (5 m) overlap. They need widths set by hand in the
+  overrides file, or your say that the ramps can be left out. The check covers the path of the car's centre; it does
+  not model the rear wheels cutting inside on a tight turn.
+- **Override added:** the yield at the 2nd Ave N / 3rd Ave N fork now faces the one-lane northbound piece ("Overrides
+  in force", above). School zone and route: unchanged, as you decided.
+- **Tunables** are data in `saskatoon-overrides.json`: `surfacePlan` (15 numbers and the list of street classes that get a centre line) and five more in `lanePlan`
+  (`cornerMargin` 5, `joinSetback` 7, `goreSetback` 10, `deadEndSetback` 6, `turningCircleMax` 120).
+- **Commands:** `npm run world:surface` draws the plan pictures and prints the surface problems, the curb list and
+  the same-arm crossings (about 2 minutes). `e2e/saskatoon.spec.ts` renders the eleven bookmarks on all three
+  presets and fails if any passes 300 draw calls.
+- **Numbers changed from stage (b)** by the tidying: 763 paths through junctions (308 straight, 224 left, 231 right),
+  1,429 conflict points (865 crossing, 564 merging), 47 lane-change stretches, 36.9 km of lanes.
+
+### Draw calls and triangles at the five places (headless; counts only, not frame rate)
+Whole frame, mirrors and shadow passes included. Roads only: there are no buildings, trees, signs or traffic yet.
+
+| Bookmark | Low calls / triangles | Medium calls / triangles | High calls / triangles |
+| --- | --- | --- | --- |
+| 1 Exam centre, seat | 53 / 134,816 | 175 / 591,209 | 210 / 803,113 |
+| 2 Downtown signal, seat | 39 / 84,079 | 144 / 452,395 | 175 / 635,074 |
+| 3 City Park, seat | 55 / 113,330 | 174 / 546,567 | 200 / 740,152 |
+| 4 33rd and Warman, seat | 46 / 105,120 | 146 / 494,919 | 173 / 690,607 |
+| 5 Spadina by the river, seat | 59 / 100,482 | 177 / 488,091 | 198 / 653,752 |
+| 1 Exam centre, chase | 56 / 136,780 | 131 / 394,469 | 138 / 498,816 |
+| 2 Downtown signal, chase | 41 / 85,809 | 99 / 281,941 | 104 / 371,348 |
+| 3 City Park, chase | 48 / 113,112 | 112 / 335,463 | 117 / 434,174 |
+| 4 33rd and Warman, chase | 43 / 89,283 | 102 / 288,463 | 109 / 389,746 |
+| 5 Spadina by the river, chase | 60 / 102,048 | 138 / 321,239 | 141 / 409,810 |
+| 6 Whole core from above | 106 / 186,031 | 229 / 439,967 | 226 / 439,964 |
+
+- With 200 m tiles (the plan's first figure) High in the seat was 275 calls at City Park: too close to the 300 limit
+  with nothing but roads. 400 m tiles brought it to 200. **Roads alone already use two thirds of the High call
+  budget in the seat**, because each mirror and each shadow cascade draws the tiles again. Stage (d) must add
+  buildings and trees as instanced or merged meshes per tile, and will likely need the mirrors and far cascades to
+  skip distant tiles.
+- Triangles in the seat on Medium (450,000 to 590,000) are high for roads only. The same cause: the tiles are drawn
+  once per mirror and per shadow cascade. To be cut in stage (d) once your frame rates say how much room there is.
 
 ## School zones: survey and a proposal (2026-12-07; the route is unchanged until you answer)
 Asked by the user: the route needs a real school zone. Source: a second OpenStreetMap download

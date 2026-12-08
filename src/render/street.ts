@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import type { RenderTuning } from '../config/tuning';
 import type { Grid } from '../world/types';
 import { sceneryRng } from './helpers';
-import { bakeDecals, townStreetGeometry, DECAL_REGIONS, type DecalRegion, type MeshData } from './streetGeometry';
-import { surfaceMaterial } from './surfaces';
+import { bakeDecals, townStreetGeometry, DECAL_REGIONS, type Decal, type DecalRegion, type MeshData } from './streetGeometry';
+import { setWorldUvs, surfaceMaterial } from './surfaces';
 
 /* The street from the road mesh generator (streetGeometry.ts) as Three.js meshes: asphalt, concrete and grass use the
    shared textured surface materials; every decal (paint, crack sealant, patches, oil, grime, sidewalk joints) is in one
@@ -268,4 +268,29 @@ function paintAtlas(): { colour: HTMLCanvasElement; rough: HTMLCanvasElement } {
     c.fillRect(b.x, b.y, b.w, b.h);
   }
   return { colour, rough };
+}
+
+/** One ground tile of a street-and-junction world (realStreetGeometry.ts) as meshes: asphalt, concrete, grass and
+    the tile's painted lines. Textures tile by world position, as everywhere else. */
+export function streetTileMeshes(tile: { asphalt: MeshData & { wear: number[] }; concrete: MeshData; grass: MeshData; decals: Decal[] }): THREE.Mesh[] {
+  const out: THREE.Mesh[] = [];
+  const add = (mesh: MeshData, name: 'asphalt' | 'concrete' | 'grass', extra?: { name: string; data: number[]; size: number }): void => {
+    if (!mesh.indices.length) return;
+    const g = geometry(mesh, extra);
+    setWorldUvs(g);
+    out.push(new THREE.Mesh(g, surfaceMaterial(name)));
+  };
+  add(tile.asphalt, 'asphalt', { name: 'roadWear', data: tile.asphalt.wear, size: 2 });
+  add(tile.concrete, 'concrete');
+  add(tile.grass, 'grass');
+  if (tile.decals.length) {
+    const baked = bakeDecals(tile.decals);
+    const g = geometry(baked);
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(baked.uvs, 2));
+    const decals = new THREE.Mesh(g, decalMaterial());
+    decals.name = 'decals';
+    decals.renderOrder = 1;
+    out.push(decals);
+  }
+  return out;
 }

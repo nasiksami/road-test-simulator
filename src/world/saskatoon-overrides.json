@@ -21,6 +21,7 @@
   },
   "merge": { "junctionRadius": 32, "controlRadius": 45, "connectorMax": 45 },
   "start": { "on": "2nd Avenue North", "near": [0, 0], "curbGap": 1.2 },
+  "surfacePlan": { "curbHeight": 0.15, "curbTop": 0.2, "shoulder": 6, "shoulderSlope": 1.5, "groundY": -0.05, "walkWidth": 1.5, "pathWidth": 2, "backLaneWidth": 5, "step": 12, "lineWidth": 0.15, "stopLineWidth": 0.45, "dash": 3, "gap": 6, "centreLineLanes": 3, "centreLineClasses": ["primary", "secondary", "tertiary"], "tile": 400 },
   "lanePlan": {
     "curveLateralAccel": 2.5,
     "laneWidthMax": 3.7,
@@ -28,7 +29,7 @@
     "parkingWidth": 2.4,
     "crosswalkDepth": 3,
     "stopLineGap": 1.2,
-    "cornerMargin": 1, "joinSetback": 7, "turningCircleMax": 120,
+    "cornerMargin": 5, "joinSetback": 7, "goreSetback": 10, "deadEndSetback": 6, "turningCircleMax": 120,
     "maxSetback": 45,
     "noLaneChangeNearEnd": 25,
     "sidewalkOffset": 3.4,
@@ -48,7 +49,13 @@
       "match": { "maxspeedAtMost": 30, "box": [640, -640, 1100, 0] }
     }
   ],
-  "junctions": {},
+  "junctions": {
+    "2nd-avenue-north-x-3rd-avenue-north": {
+      "control": "yield",
+      "on": ["3rd-avenue-north-09"],
+      "note": "The map puts the yield sign on the fork without saying which approach it faces. Read as: the one-lane northbound piece of 3rd Ave N yields to 2nd Ave N traffic. To be checked on the ground (user, 2026-12-07)."
+    }
+  },
   "route": {
     "via": [
       { "near": [0, 0], "on": "2nd Avenue North", "kind": "start", "text": "Start at the curb outside the exam centre. Pull out onto 2nd Ave N, southbound." },
