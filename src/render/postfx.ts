@@ -6,6 +6,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import type { RenderTuning } from '../config/tuning';
+import type { PassProbe } from './passProbe';
+import type { Pass } from 'three/addons/postprocessing/Pass.js';
 
 /* Post-processing: ambient occlusion, bloom and anti-aliasing, each switchable.
    The scene is drawn into a floating-point buffer in linear light; the last step applies the filmic
@@ -48,6 +50,14 @@ export class PostFx {
   private width = 1;
   private height = 1;
   private pixelRatio = 1;
+  /** Set for performance runs: each pass is then timed under its label. */
+  probe: PassProbe | null = null;
+
+  private add(composer: EffectComposer, pass: Pass, label: string): void {
+    const render = pass.render.bind(pass);
+    pass.render = (...args: Parameters<Pass['render']>): void => { this.probe?.begin(label); render(...args); };
+    composer.addPass(pass);
+  }
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
@@ -73,21 +83,21 @@ export class PostFx {
     const composer = new EffectComposer(this.renderer, target);
     composer.setPixelRatio(this.pixelRatio);
     composer.setSize(this.width, this.height);
-    composer.addPass(new RenderPass(this.scene, this.camera));
+    this.add(composer, new RenderPass(this.scene, this.camera), 'main');
     const overlayPass = new RenderPass(this.overlay, this.camera);
     overlayPass.clear = false;
-    composer.addPass(overlayPass);
+    this.add(composer, overlayPass, 'main');
     if (s.ambientOcclusion) {
       this.gtao = new GTAOPass(this.scene, this.camera, w, h);
       hideFromAo(this.gtao, this.scene);
-      composer.addPass(this.gtao);
+      this.add(composer, this.gtao, 'ao');
     }
     if (s.bloom) {
       this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.1, 0.4, 1.5);
-      composer.addPass(this.bloom);
+      this.add(composer, this.bloom, 'post');
     }
-    composer.addPass(new OutputPass());
-    if (s.antialiasing === AA_SMAA) composer.addPass(new SMAAPass());
+    this.add(composer, new OutputPass(), 'post');
+    if (s.antialiasing === AA_SMAA) this.add(composer, new SMAAPass(), 'post');
     this.composer = composer;
   }
 

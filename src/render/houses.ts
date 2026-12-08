@@ -6,6 +6,7 @@ import type { Assets, HouseTextures } from './assets';
 import { blockGeometry, garageGeometry, mirrored, schoolGeometry, SLOT, SLOT_COUNT } from './houseGeometry';
 import { townLayout, type HouseModelInfo, type Layout, type TownLayout } from './houseLayout';
 import { townLots } from '../world/grid';
+import { BatchCuller, PASS_MAIN, PASS_SHADOW, PASS_SHADOWS } from './batchCull';
 
 /* Houses, garages and the school (R5 stage (b)): one BatchedMesh and one material for all of them, so the whole
    street of buildings is one draw call in each pass (main view, each shadow cascade, each mirror), and each building
@@ -168,9 +169,9 @@ export class Houses {
   private instances: Array<{ id: number; x: number; z: number; levels: number[]; level: number; shadow: boolean; hidden: boolean; reach: number }> = [];
   /** The real map's buildings, once laid out (R8 stage (d)); null on the practice town. */
   realLayout: RealLayout | null = null;
-  /** Which pass the instances are set up for: the main view (and mirrors) shows every building, the shadow maps only
-      those within the shadow range. */
-  private pass: 'main' | 'shadow' = 'main';
+  /** Picks the buildings each pass draws: the main view and mirrors show every building in range, the shadow maps
+      only those within the shadow range. */
+  private culler: BatchCuller | null = null;
 
   /** `real` lays buildings out on a real map's footprints in place of the practice town's lots. */
   constructor(private readonly world: Grid, private readonly real?: (models: HouseModelInfo[]) => RealLayout) {
@@ -227,8 +228,8 @@ export class Houses {
 
   /** Each building's detail level by its distance from the camera, and whether it casts a shadow (R6). */
   private updateDetail(t: RenderTuning, q: QualityTuning, camera: THREE.Camera): void {
-    const mesh = this.mesh;
-    if (!mesh) return;
+    const mesh = this.mesh, culler = this.culler;
+    if (!mesh || !culler) return;
     const k = q.detailRange;
     const near2 = (t.houseLodNear * k) ** 2, far2 = (t.houseLodFar * k) ** 2, shadow2 = (t.houseShadowRange * k) ** 2;
     // On the real map nothing is drawn beyond the draw range (tall blocks are seen from further off).
@@ -242,16 +243,10 @@ export class Houses {
       if (shadow !== inst.shadow || hidden !== inst.hidden) {
         inst.shadow = shadow;
         inst.hidden = hidden;
-        mesh.setVisibleAt(inst.id, !hidden && (this.pass === 'main' || shadow));
+        culler.mask[inst.id] = hidden ? 0 : shadow ? PASS_MAIN | PASS_SHADOWS : PASS_MAIN;
       }
     }
-  }
-
-  /** Show every building for the main view, or only the shadow casters for a shadow map. */
-  private preparePass(pass: 'main' | 'shadow'): void {
-    if (pass === this.pass || !this.mesh) return;
-    this.pass = pass;
-    for (const inst of this.instances) if (!inst.shadow && !inst.hidden) this.mesh.setVisibleAt(inst.id, pass === 'main');
+    culler.touch();
   }
 
   private build(scene: THREE.Object3D): void {
@@ -303,10 +298,13 @@ export class Houses {
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3();
     const place = (key: string, x: number, z: number, rotation: number, scale: number, row: Row, levels: string[] = [key], y = ground, reach = 1): void => {
       const id = mesh.addInstance(ids.get(levels[0] ?? key) ?? ids.get(key)!);
+      first.set(id, ids.get(levels[0] ?? key) ?? ids.get(key)!);
       this.instances.push({ id, x, z, levels: levels.map((l) => ids.get(l) ?? ids.get(key)!), level: 0, shadow: true, hidden: false, reach });
       mesh.setMatrixAt(id, m.compose(v.set(x, y, z), q.setFromAxisAngle(up, rotation), sc.setScalar(scale)));
       palette.set(row, id * SLOT_COUNT * TEXELS * 4);
     };
+    /** Each instance's fullest geometry, for its bounding sphere. */
+    const first = new Map<number, number>();
     const rows = new Map<string, Row>();
     for (const h of layout.houses) {
       const r = h as Partial<RealHouse>;
@@ -332,10 +330,13 @@ export class Houses {
     mesh.computeBoundingBox();
     mesh.computeBoundingSphere();
     for (const g of geometries.values()) g.dispose();
+    const culler = new BatchCuller(mesh, this.instances.map((i) => i.id), (id) => first.get(id)!);
+    for (const inst of this.instances) culler.mask[inst.id] = PASS_MAIN | PASS_SHADOWS;
+    this.culler = culler;
     const render = mesh.onBeforeRender.bind(mesh);
     const shadow = mesh.onBeforeShadow.bind(mesh);
-    mesh.onBeforeRender = (...args) => { this.preparePass('main'); render(...args); };
-    mesh.onBeforeShadow = (...args) => { this.preparePass('shadow'); shadow(...args); };
+    mesh.onBeforeRender = (...args) => { culler.prepare(args[2], PASS_MAIN); render(...args); };
+    mesh.onBeforeShadow = (...args) => { culler.prepare(args[3], PASS_SHADOW); shadow(...args); };
     this.mesh = mesh;
     this.group.add(mesh);
     const exam = real?.blocks.find((b) => b.exam);

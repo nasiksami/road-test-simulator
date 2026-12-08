@@ -20,7 +20,8 @@
     "world:update": "node scripts/osm-world.mjs --download",
     "world:picture": "node scripts/osm-picture.mjs",
     "world:lanes": "node scripts/lane-picture.mjs",
-    "world:surface": "node scripts/surface-picture.mjs"
+    "world:surface": "node scripts/surface-picture.mjs",
+    "perf": "node scripts/perf-run.mjs"
   },
   "dependencies": {
     "three": "^0.187.0"

@@ -16,6 +16,7 @@ import { Hud } from './ui/hud';
 import { InputReader, type Action } from './ui/input';
 import { QualityControl } from './ui/qualityControl';
 import { benchReport } from './ui/benchReport';
+import { PerfLog, RouteFollower, heapMb, type PerfRecording } from './ui/perfRun';
 import { hideScoreSheet, showScoreSheet } from './ui/scoreSheet';
 import { aiObb, obbOverlap } from './sim/traffic';
 import { phase0World } from './world';
@@ -27,7 +28,7 @@ import type { StreetWorld } from './world/streetWorld';
 declare global {
   interface Window {
     /** Read-only handle for the Playwright scripted drive. Not an API. */
-    __rts?: { readonly sim: SimState; readonly draw: { calls: number; triangles: number; shadowTriangles: number; mirrors: Record<string, number> }; readonly quality: Readonly<Record<string, number>>; readonly street: { tiles: number; meshes: number; triangles: number } | null; readonly relayClicks: number; readonly tuning: Readonly<Tuning>; showCar(visible: boolean): void; mouseLook(dx: number, dy: number): void; recentre(): void; advance(seconds: number): number; manual(on: boolean): void };
+    __rts?: { readonly sim: SimState; readonly draw: { calls: number; triangles: number; shadowTriangles: number; mirrors: Record<string, number> }; readonly quality: Readonly<Record<string, number>>; readonly street: { tiles: number; meshes: number; triangles: number } | null; readonly relayClicks: number; readonly tuning: Readonly<Tuning>; showCar(visible: boolean): void; mouseLook(dx: number, dy: number): void; recentre(): void; advance(seconds: number): number; manual(on: boolean): void; perf?: { place(x: number, z: number, h: number): void; drive(kmh: number): void; readonly driving: boolean; readonly travelled: number; start(): void; stop(): PerfRecording; resolution(): unknown; gpu: string } };
   }
 }
 
@@ -417,9 +418,28 @@ async function boot(): Promise<void> {
     requestAnimationFrame(draw);
   }
 
+  // Performance runs (`?perf=1`, scripts/perf-run.mjs): a frame log, per-pass timing, and a route follower that
+  // carries the car round the test route. Nothing of it exists otherwise.
+  const perfLog = new URLSearchParams(window.location.search).get('perf') === '1' ? new PerfLog() : null;
+  let follower: RouteFollower | null = null;
+  if (perfLog) {
+    view.enableProbe();
+    window.__rts.perf = {
+      place: (x, z, h) => { follower = null; Object.assign(sim.car, { x, z, h, v: 0, vy: 0, r: 0 }); },
+      drive: (kmh) => { if (street?.route) follower = new RouteFollower(street.route.line, kmh / 3.6); },
+      get driving() { return follower !== null && !follower.done; },
+      get travelled() { return follower?.travelled ?? 0; },
+      start: () => perfLog.start(),
+      stop: () => perfLog.stop(),
+      resolution: () => view.resolution(),
+      gpu: view.gpuName(),
+    };
+  }
+
   let acc = 0;
   let last = performance.now();
   function frame(now: number): void {
+    const now0 = performance.now();
     const frameMs = now - last;
     const dt = Math.min(0.1, frameMs / 1000);
     last = now;
@@ -437,11 +457,13 @@ async function boot(): Promise<void> {
       }
       if (n === MAX_STEPS_PER_FRAME) acc = 0;
       if (sim.phase !== 'driving') finish();
+      if (follower && !follower.done) Object.assign(sim.car, follower.advance(dt));
     }
     hud.update(sim);
     view.draw(sim, benchCamera ? { camera: benchCamera, head: { yaw: 0, pitch: 0 } } : paused ? { camera: 'orbit' } : { camera, head: input.headNow }, dt);
     qualityControl.frame(frameMs);
     panel.frame(now, frameMs, sim, input.telemetry, view.stats());
+    perfLog?.frame({ frameMs, jsMs: performance.now() - now0, heapMb: heapMb(), counters: view.counters(), x: sim.car.x, z: sim.car.z, probe: view.lastProbeFrame });
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

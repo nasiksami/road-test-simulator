@@ -16,6 +16,7 @@ Planning lives in `docs/`. Read `docs/SPEC.md` and `docs/STATUS.md` before start
 - `npm run check` - typecheck + lint + test
 - `npm run build` - production build
 - `npm run assets` - optimise `assets-src/` into `public/assets/` (added in R1)
+- `npm run perf` - performance run on the real map in visible Chrome, pinned to one GPU (`-- --gpu amd|rtx --quality low|medium`). Opens a window: ask the user first.
 - `npm run world:update` - download the Saskatoon box from OpenStreetMap again and rebuild `src/world/saskatoon.json` (R8). `npm run world:osm` rebuilds without downloading; `npm run world:picture` draws it. `npm run world:lanes` draws its lane graph and people network and prints the checks. `npm run world:surface` draws its road surface plan and prints the curb-clearance list.
 
 ## Architecture rules

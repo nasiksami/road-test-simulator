@@ -823,6 +823,116 @@ Read against the budget:
   at the fork, 0.67 m). Eight short streets are squeezed between close junctions.
 - Still flat, still no signs, signals, traffic or people.
 
+## Performance pass before stage (e) (2026-12-08; measured on the reference machine)
+Asked by the user after accepting stage (d): measure, find the 34.7 ms frames, cut the cost. Stage (e) not started.
+
+**Method.** `npm run perf` (`scripts/perf-run.mjs`): the installed Chrome, visible, a fresh temporary profile each
+run, pinned to one adapter with `--use-adapter-luid`. Screen 1920×1080 at 125 %, 144 Hz, vsync on, plugged in. The
+page is opened with `?perf=1`, which switches on a probe (`src/render/passProbe.ts`): GPU time per pass from
+`EXT_disjoint_timer_query_webgl2`, the page's own time per pass, draw calls and triangles per pass, and per frame the
+counts of compiled shaders, textures and geometries and the script heap. Driver's seat throughout (the heavier view:
+mirrors). Standing: 10 s at each place after 4 s to settle. Driving: a route follower carries the car round the whole
+4.7 km route at 50 km/h, 20 km/h through corners (about 6 minutes). Frame times come in steps of 6.9 ms (144 Hz),
+so "13.9" is two refreshes and "27.8" is four. Raw logs: `artifacts/perf/` (not committed).
+
+### What caused the long frames
+In every long frame of both "before" runs the counters were flat: **no shader compiled, no texture or geometry
+created, no jump in the script heap (no garbage collection). Nothing loads while driving** (all of it loads before
+Start). The two causes:
+1. **Three.js walked every building, tree, car and pole in every pass.** A `BatchedMesh` culls for itself by reading
+   each instance's matrix, moving its bounding sphere, testing it and sorting the survivors, for each of the seven or
+   eight passes of a frame (three mirrors, two shadow maps, the main view, ambient occlusion). With about 9,000
+   instances that was most of the page's 6.7 ms a frame, and where many trees are in view (Spadina Cres by the parks)
+   single frames took 13 to 27 ms of script: 21 frames over 25 ms on the AMD chip's drive, all of them there.
+2. **The temperature gauge.** It lights one more segment every 11.25 s for the first 90 s of a drive, and each one
+   redrew and re-uploaded the whole instrument picture with its mipmaps: 20 to 26 ms in Chrome's graphics process on
+   the AMD chip (seen in a browser trace), a 27.8 or 34.7 ms frame each time, on any preset. A benchmark run soon
+   after Start meets two or three of them. This is the 34.7 ms you read.
+
+Why you read 72 fps: Medium on the RTX costs about 7 ms of GPU and cost about 7 ms of script, each just over one
+6.9 ms refresh, so with the F1 panel open (more script) every frame took two refreshes: 144 / 2 = 72.
+
+### What changed
+- **`src/render/batchCull.ts`:** each instance's bounding sphere is worked out once and the instances are sorted into
+  96 m ground cells; a pass tests cells, then the instances in the cells it sees. Houses, trees, furniture and parked
+  cars all use it. What is drawn is the same set as before (a test compares it with Three.js's own answer from 40
+  cameras). Near things are still drawn first in the main view; without that the AMD chip's main pass cost 0.3 ms more.
+- **The road is one mesh per material** (4 draw calls a pass, was 30 to 40). All 158,000 road triangles now go
+  through every pass, so the triangle count is **higher** than before; the time is lower.
+- **The temperature bar's lit segments are drawn by the gauge shader**, like the needles. The picture is uploaded
+  only when the gear, the low-beam lamp or the bulb check changes.
+- `mirrorRange` for road tiles (stage (d)) is gone with the tiles; the mirrors' own reach (150 m) is unchanged.
+- Pictures: `docs/shots/r8-perf/`, each bookmark `-before.png` (stage (d)) and `-after.png`.
+
+### Before and after
+Calls are the mean per frame with the most in any frame in brackets. GPU columns are milliseconds per frame.
+
+**Medium on the RTX 3050 Ti** (drawing buffer 1920×912)
+
+| Place | | fps | 95th pct ms | worst ms | frames over 25 ms | draw calls | triangles | script ms | GPU ms | main | shadows | mirrors | amb. occlusion | other effects |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Exam centre, standing | before | 131.5 | 13.9 | 14.1 | 0 | 206 (219) | 1.01 M | 6.68 | 7.19 | 1.95 | 0.52 | 0.40 | 3.61 | 0.71 |
+| | after | 135.1 | 13.8 | 14.1 | 0 | **133 (143)** | 1.38 M | 4.70 | 7.00 | 1.81 | 0.42 | 0.50 | 3.57 | 0.71 |
+| City Park (Princess St), standing | before | 129.3 | 13.9 | 27.8 | 1 | 195 (207) | 1.33 M | 6.85 | 7.32 | 1.96 | 0.60 | 0.48 | 3.56 | 0.72 |
+| | after | 133.4 | 13.9 | 14.0 | 0 | 132 (143) | 1.78 M | 4.79 | 7.09 | 1.77 | 0.50 | 0.59 | 3.51 | 0.71 |
+| 33rd and Warman, standing | before | 131.9 | 13.9 | 20.8 | 0 | 191 (204) | 0.67 M | 6.63 | 7.09 | 1.89 | 0.49 | 0.46 | 3.51 | 0.73 |
+| | after | 141.8 | 7.1 | 14.0 | 0 | 129 (142) | 1.11 M | 4.59 | 6.64 | 1.61 | 0.37 | 0.56 | 3.39 | 0.72 |
+| Driving the route | before | 123.3 | 13.9 | 27.9 | 2 | 222 (325) | 1.24 M | 7.20 | 7.67 | 2.14 | 0.56 | 0.50 | 3.73 | 0.74 |
+| | after | 132.9 | 13.8 | **21.0** | **0** | 131 (150) | 1.62 M | 5.39 | 7.13 | 1.83 | 0.44 | 0.58 | 3.55 | 0.72 |
+
+**Low on the built-in AMD Radeon** (drawing buffer 1536×730; no ambient occlusion or effects on Low)
+
+| Place | | fps | 95th pct ms | worst ms | frames over 25 ms | draw calls | triangles | script ms | GPU ms | main | shadows | mirror |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Exam centre, standing | before | 106.1 | 14.0 | 20.8 | 0 | 84 (104) | 0.29 M | 5.02 | 7.60 | 7.34 | 0.16 | 0.09 |
+| | after | 102.6 | 14.0 | 27.7 | 1 | 51 (67) | 0.42 M | 4.12 | 7.93 | 7.55 | 0.16 | 0.22 |
+| City Park (Princess St), standing | before | 101.7 | 14.0 | 35.2 | 1 | 80 (97) | 0.38 M | 5.19 | 8.04 | 7.71 | 0.22 | 0.11 |
+| | after | 98.0 | 14.0 | 20.7 | 0 | 49 (65) | 0.54 M | 4.33 | 8.40 | 7.93 | 0.23 | 0.24 |
+| 33rd and Warman, standing | before | 111.1 | 14.0 | 27.7 | 1 | 80 (96) | 0.19 M | 4.93 | 7.17 | 6.96 | 0.12 | 0.09 |
+| | after | 109.8 | 13.9 | 14.3 | 0 | 49 (65) | 0.35 M | 3.90 | 7.29 | 6.93 | 0.14 | 0.23 |
+| Driving the route | before | 108.5 | 14.0 | 41.9 | 21 | 93 (153) | 0.39 M | 5.34 | 7.34 | 7.06 | 0.18 | 0.10 |
+| | after | 104.3 | 14.0 | **21.0** | **0** | 49 (68) | 0.51 M | 4.26 | 7.79 | 7.39 | 0.18 | 0.22 |
+
+The practice town, same build, standing at its start: Medium on the RTX 117.1 fps (GPU 8.13 ms, 148 calls, 2.35 M
+triangles); Low on the AMD chip 78.7 fps (95th percentile 20.8 ms, GPU 10.5 ms). The real map is now the lighter of
+the two.
+
+Against the targets:
+- **Medium at the exam centre under 180 draw calls: met**, 133 (143 at most).
+- **Worst frame under 25 ms while driving: met** on both, 21.0 ms, with no frame over 25 ms in either six-minute drive.
+- **Low on the AMD chip at 60 fps with the 95th percentile under 16.7 ms: met**, 98 to 110 fps and 14.0 ms. It was met
+  before as well; what changed is the worst frames.
+
+What did not get better, or got worse:
+- **Average frame rate on the AMD chip fell 1 to 4 fps** (GPU 0.1 to 0.45 ms more a frame). The road as one mesh costs
+  that chip about 0.1 ms in the mirror and 0.2 to 0.3 ms in the main view. Low is limited by the GPU's main pass
+  (7 to 8 ms), which this pass did not reduce. See trade-off 3.
+- **Triangles rose by about 0.4 M on Medium** and 0.13 M on Low, all of it the road in passes that used to cull its
+  tiles. Mirror passes now draw more triangles, not fewer; they cost 0.1 ms more GPU on each chip.
+- **Medium still sits on the edge of 144 Hz:** 7.0 ms of GPU against a 6.9 ms refresh, so most frames take one refresh
+  and some take two (95th percentile 13.8 ms). Ambient occlusion is half of that GPU time.
+- One 27.7 ms frame standing at the exam centre on the AMD chip in the final run, with normal script and GPU time.
+  A run an hour earlier of nearly the same build had none. Not explained.
+- Shadows were left alone: they cost 0.4 ms on the RTX and 0.16 ms on the AMD chip, so there was nothing to win.
+- One final RTX run was thrown away and repeated: Chrome dropped to 1 frame a second for a minute with normal script
+  and GPU times (window hidden or screen locked).
+
+### Visible trade-offs: not applied, yours to decide
+1. **Ambient occlusion on Medium.** It is 3.5 of Medium's 7.0 ms on the RTX (measured). Off, or drawn at half
+   resolution (softer contact shadows; saving not measured), Medium would hold 144 Hz. At a 60 fps target it is not needed.
+2. **Mirrors on Medium taking turns**, one a frame (each refreshed every third frame, now every second). Evens out the
+   frames (they alternate between one mirror and two) and takes about 15 calls off the worst frame. Mirror pictures
+   update a third less often. Not measured.
+3. **The road in 800 m blocks instead of one mesh.** Measured: the AMD chip gets about 2 fps back (104.8 / 100.9 /
+   112.0 standing, 106.7 driving), but Medium at the exam centre goes to 177 calls (191 at most), over your 180.
+4. **Shorter draw distances** (`houseDrawRange` 450 m, trees 600 m, a limit for parked cars, which have none). Things
+   would appear later on the long straight streets. Not needed for any target now.
+5. The four Low savings measured in R6 (shadows off, render scale 0.85, detail distance 0.45, clear coat off) still
+   stand, still not applied.
+
+Noticed, not changed: the temperature gauge ends full and red ("H") after 90 s, because "warm" is drawn as 8 of 8
+segments and anything over 0.9 is drawn as a warning. It was so before this pass.
+
 ## School zones: survey and a proposal (2026-12-07; the route is unchanged until you answer)
 Asked by the user: the route needs a real school zone. Source: a second OpenStreetMap download
 (`scripts/osm/schools.overpassql`, map state 2026-12-07T21:34:50Z) of every `amenity=school`, every speed-tagged

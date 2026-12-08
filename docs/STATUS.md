@@ -1,9 +1,8 @@
 # Status
 
-Last updated: 2026-12-07 (R8 stage (c) accepted by the user. R8 stage (d), buildings and the street scene on the
-real map, with curbs that are felt and scored, is built on branch `r8-osm` and waiting for the user's look, drive
-and benchmark. **The benchmark the user meant to paste with the stage (c) acceptance arrived empty.** Stage (e) not
-started. The school zone and the route are unchanged, pending the user's ground check.)
+Last updated: 2026-12-08 (R8 stage (d) accepted by the user. A performance pass on the real map followed, on branch
+`r8-osm`: measured on both GPUs, the long frames found and fixed, draw calls cut. Stage (e) not started. The school
+zone and the route are unchanged, pending the user's ground check.)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -20,10 +19,48 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | Done. Declared complete by the user, merged into master and deployed. Stage (e) part one (Copy results, Low preset) shipped; **the benchmark was never pasted**, so detail distances and budgets were not tuned. |
 | R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | **Paused after (c2)** (user, 2026-12-07). (a0) to (c2) accepted (the user drove (c2), 2026-12-07). Merged into master and deployed. (c3) pedestrians and (d) animated people follow R8, on the real map. (e) traffic lights moved into R8. Plan approved: `docs/R6-PLAN.md`. |
 | R7 Atmosphere | Time of day, night, rain, snow, grip by conditions | Not started |
-| R8 Saskatoon slice | The real neighbourhood from OpenStreetMap (credit "Map data from OpenStreetMap") | Plan reviewed (`docs/R8-PLAN.md`). Stages (a) to (c) accepted. **Stage (d) built, waiting for your look, drive and benchmark.** Stages (e) to (h) not started. Branch `r8-osm`. |
+| R8 Saskatoon slice | The real neighbourhood from OpenStreetMap (credit "Map data from OpenStreetMap") | Plan reviewed (`docs/R8-PLAN.md`). Stages (a) to (c) accepted. Stages (a) to (d) accepted. **Performance pass done (2026-12-08), waiting for your look.** Stages (e) to (h) not started. Branch `r8-osm`. |
 | Later | Rules and score sheet v2 with replay, parking | Not started |
 
 R2 was built in four stages with a stop after each; all four were accepted.
+
+## R8 performance pass (2026-12-08; stopped here, (e) not started)
+Everything, with the method and the full before/after table: `docs/R8-PLAN.md`, "Performance pass before stage (e)".
+
+**Measured** (driver's seat, installed Chrome with a throwaway profile, pinned to each GPU; `npm run perf`):
+
+| | Before | After |
+| --- | --- | --- |
+| Medium, RTX, exam centre: fps / draw calls / script ms / GPU ms | 131.5 / 206 (219 at most) / 6.7 / 7.2 | 135.1 / **133 (143 at most)** / 4.7 / 7.0 |
+| Medium, RTX, driving the route: fps / worst frame / frames over 25 ms | 123.3 / 27.9 ms / 2 | 132.9 / **21.0 ms / 0** |
+| Low, AMD, exam centre: fps / 95th percentile / draw calls | 106.1 / 14.0 ms / 84 | 102.6 / 14.0 ms / 51 |
+| Low, AMD, driving the route: fps / 95th percentile / worst frame / frames over 25 ms | 108.5 / 14.0 ms / 41.9 ms / 21 | 104.3 / 14.0 ms / **21.0 ms / 0** |
+
+**The long frames were two things**, neither of them shaders, textures, loading or garbage collection:
+- Three.js walking and sorting every building, tree, car and pole in every pass (script frames of 13 to 27 ms where
+  many trees are in view). Replaced by `src/render/batchCull.ts`.
+- The temperature gauge re-uploading the whole instrument picture every 11 s for the first 90 s of a drive (20 to
+  26 ms each on the AMD chip). Now drawn in the gauge shader. This is the 34.7 ms you read.
+
+**Also changed:** the road is one mesh per material (4 calls a pass, was 30 to 40).
+
+**Broken or worse**
+- Low on the AMD chip averages 1 to 4 fps less (still 98 to 110): the one-mesh road costs that chip 0.1 to 0.45 ms.
+- Triangle counts are higher (the whole road goes through every pass): 1.38 M at the exam centre on Medium, was 1.01 M.
+- Medium on the RTX still sits on the edge of 144 Hz: 7.0 ms of GPU, half of it ambient occlusion.
+- One unexplained 27.7 ms frame, standing, on the AMD chip in the final run.
+
+**For the user**
+1. Run the F1 benchmark on `?world=saskatoon` again (Medium on the RTX) and compare with your 72 fps / 34.7 ms /
+   257 calls. With the F1 panel open your numbers will sit below mine.
+2. Drive Spadina Cres past the parks (where the stutter was) on Low on the AMD chip: is it smooth now?
+3. Look at the temperature gauge in the first 90 s: segments should light as before.
+4. Decide the five visible trade-offs listed in the plan (ambient occlusion on Medium, mirrors taking turns, the road
+   in blocks, draw distances, the R6 Low savings). None is applied.
+5. `docs/shots/r8-perf/`: before and after at the eleven bookmarks. They should look the same.
+
+**Checks:** `npm run check` passes (476 tests, 4 new in `tests/batchCull.test.ts`); the real-map and practice-town
+screenshot runs pass.
 
 ## R8 stage (d): buildings and the street scene (2026-12-07; stopped here, (e) not started)
 Open the game with `?world=saskatoon` (or the link at the bottom of the start card). The practice town is untouched

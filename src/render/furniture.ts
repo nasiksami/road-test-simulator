@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { QualityTuning, RenderTuning } from '../config/tuning';
 import { townFurniture, type StreetFurniture } from '../world/furniture';
 import type { Grid } from '../world/types';
+import { BatchCuller, PASS_MAIN, PASS_SHADOW, PASS_SHADOWS } from './batchCull';
 
 /* Street furniture (R5 stage (d)): street lights, fire hydrants, community mailboxes, garbage, recycling and organics
    carts, back-yard fences and the power poles along the back lanes, all built here from simple shapes with vertex
@@ -147,8 +148,8 @@ const turn = (facing: number): THREE.Quaternion => new THREE.Quaternion().setFro
 export class Furniture {
   readonly group = new THREE.Group();
   readonly layout: StreetFurniture;
-  private readonly mesh: THREE.BatchedMesh;
-  private readonly spots: Array<{ id: number; x: number; z: number }> = [];
+  private readonly spots: Array<{ id: number; x: number; z: number; geom: number; on: boolean }> = [];
+  private readonly culler: BatchCuller;
 
   /** `layout` places a real map's furniture in place of the practice town's. */
   constructor(world: Grid, layout?: StreetFurniture) {
@@ -184,7 +185,7 @@ export class Furniture {
       const id = mesh.addInstance(geom);
       mesh.setMatrixAt(id, m.compose(v.set(x, y, z), q, scale));
       mesh.setColorAt(id, colour);
-      this.spots.push({ id, x, z });
+      this.spots.push({ id, x, z, geom, on: false });
     };
     for (const p of f.lights) add(ids.light, p.x, ground, p.z, turn(p.facing));
     for (const p of f.hydrants) add(ids.hydrant, p.x, ground, p.z, turn(p.facing));
@@ -196,7 +197,13 @@ export class Furniture {
     mesh.computeBoundingBox();
     mesh.computeBoundingSphere();
     for (const g of Object.values(geoms)) g.dispose();
-    this.mesh = mesh;
+    const geomOf = new Map(this.spots.map((s) => [s.id, s.geom]));
+    const culler = new BatchCuller(mesh, this.spots.map((s) => s.id), (id) => geomOf.get(id)!);
+    this.culler = culler;
+    const render = mesh.onBeforeRender.bind(mesh);
+    const shadow = mesh.onBeforeShadow.bind(mesh);
+    mesh.onBeforeRender = (...args) => { culler.prepare(args[2], PASS_MAIN); render(...args); };
+    mesh.onBeforeShadow = (...args) => { culler.prepare(args[3], PASS_SHADOW); shadow(...args); };
     this.group.add(mesh, this.wires(world));
   }
 
@@ -235,6 +242,10 @@ export class Furniture {
     const range = t.furnitureRange * q.detailRange;
     const r2 = range * range;
     const cx = camera.position.x, cz = camera.position.z;
-    for (const s of this.spots) this.mesh.setVisibleAt(s.id, (s.x - cx) ** 2 + (s.z - cz) ** 2 < r2);
+    for (const s of this.spots) {
+      const on = (s.x - cx) ** 2 + (s.z - cz) ** 2 < r2;
+      if (on !== s.on) { s.on = on; this.culler.mask[s.id] = on ? PASS_MAIN | PASS_SHADOWS : 0; }
+    }
+    this.culler.touch();
   }
 }

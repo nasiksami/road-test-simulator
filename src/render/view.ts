@@ -31,6 +31,7 @@ import { setDecalQuality, updateDecals } from './street';
 import { townCurbClearance } from '../world/grid';
 import { Shadows } from './shadows';
 import { Surfaces } from './surfaces';
+import { PassProbe, type ProbeFrame } from './passProbe';
 
 /* Draws the sim state. Reads it, never changes it. */
 
@@ -91,6 +92,10 @@ export class View {
   private pixelRatio = 0;
   /** Sky size last asked for, or -1 before the first load. */
   private skySize = -1;
+  /** The probe's record of the frame last drawn. */
+  lastProbeFrame: ProbeFrame | null = null;
+  /** Per-pass timing for performance runs (`?perf=1`); null in the game. */
+  private probe: PassProbe | null = null;
 
   /** Throws if WebGL cannot be started. */
   constructor(canvas: HTMLCanvasElement, private readonly world: Grid, private readonly tuning: Tuning, street?: StreetWorld, streetSurface?: StreetSurface, streetParked?: ParkedCar[]) {
@@ -111,7 +116,12 @@ export class View {
     const renderShadows = shadowMap.render.bind(shadowMap);
     shadowMap.render = (lights, scene, camera) => {
       const before = info.render.triangles;
+      // The maps are drawn inside the first scene pass: time them apart from it.
+      const probe = shadowMap.enabled && shadowMap.needsUpdate ? this.probe : null;
+      const resume = probe?.active ?? null;
+      probe?.begin('shadows');
       renderShadows(lights, scene, camera);
+      if (probe && resume) probe.begin(resume);
       this.shadowTriangles += info.render.triangles - before;
     };
 
@@ -133,8 +143,6 @@ export class View {
     this.mirrors = new Mirrors(this.renderer, this.scene);
 
     this.streetScene = street ? new StreetScene(street, streetSurface) : null;
-    const streetScene = this.streetScene;
-    if (streetScene) this.mirrors.reduce = (eye) => streetScene.hideFar(eye, this.tuning.render.mirrorRange);
     if (this.streetScene) this.scene.add(this.streetScene.group, this.houses.group, this.trees.group, this.furniture.group, this.parked.group);
     else this.scene.add(buildScenery(world), this.houses.group, this.trees.group, this.signs.group, this.furniture.group, this.parked.group, this.traffic.group, this.lanes.group, this.aiPaths.group);
     this.scene.add(this.player.group, this.pedestrian);
@@ -240,6 +248,19 @@ export class View {
   stats(): { calls: number; triangles: number; shadowTriangles: number; mirrors: Record<MirrorName, number> } {
     const { calls, triangles } = this.renderer.info.render;
     return { calls, triangles, shadowTriangles: this.shadowTriangles, mirrors: this.mirrors.costs() };
+  }
+
+  /** Start measuring each part of the frame (performance runs). */
+  enableProbe(): PassProbe {
+    this.probe ??= new PassProbe(this.renderer);
+    this.post.probe = this.probe;
+    return this.probe;
+  }
+
+  /** The newest frame's record from the probe, and what is on the graphics card (performance runs). */
+  counters(): { programs: number; textures: number; geometries: number } {
+    const info = this.renderer.info;
+    return { programs: info.programs?.length ?? 0, textures: info.memory.textures, geometries: info.memory.geometries };
   }
 
   /** What the real-map road surface is made of, or null in the grid town. */
@@ -353,6 +374,12 @@ export class View {
       }
     }
 
+    this.renderer.info.reset();
+    this.shadowTriangles = 0;
+    const probe = this.probe;
+    const probeFrame = probe?.frame() ?? null;
+    this.lastProbeFrame = probeFrame;
+    probe?.begin('update');
     this.applyQuality();
     this.renderer.toneMappingExposure = this.render.exposure;
     this.environment.update(this.render, this.focus.set(c.x, 0, c.z), this.camera.position, this.shadows.active);
@@ -368,13 +395,14 @@ export class View {
     }
     updateDecals(this.render);
 
-    this.renderer.info.reset();
-    this.shadowTriangles = 0;
     // Mirrors first, so their pictures are on the glass in this frame. They reuse last frame's shadow maps.
     this.scene.updateMatrixWorld();
+    probe?.begin('mirrors');
     this.mirrors.render(inside ? this.camera.position : null, this.quality, this.car);
     this.renderer.shadowMap.needsUpdate = true;   // once per frame; later passes reuse the maps
+    probe?.begin('main');
     this.post.render(this.render);
+    probe?.end();
   }
 
   /** Move the picture right by a share of its width (the camera still points where it did). */

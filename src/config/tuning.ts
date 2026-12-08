@@ -211,7 +211,6 @@ export const TUNING_SPEC = {
     skyBrightness: p(1.0, 0.1, 3, 0.05, '', 'Sky brightness (background only)'),
     sunBearingDeg: p(140, 0, 360, 1, '°', 'Sun compass bearing (0 = north, 90 = east)'),
     houseDrawRange: p(450, 100, 2000, 10, 'm', 'Buildings (real map): drawn within (blocks 1.6 times as far)'),
-    mirrorRange: p(150, 30, 1000, 10, 'm', 'Mirrors (real map): road tiles drawn within'),
     fogStart: p(160, 20, 1000, 10, 'm', 'Haze starts'),
     fogEnd: p(700, 100, 3000, 10, 'm', 'Haze fully hides'),
     ambientFloor: p(0.3, 0, 1.5, 0.05, '', 'Ambient floor (lifts the darkest surfaces)'),
