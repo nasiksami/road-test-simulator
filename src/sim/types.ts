@@ -298,6 +298,11 @@ export interface SimState {
   solids: SolidIndex | null;
   /** Seconds left of the current contact with something solid: a new collision is marked only after it runs out. */
   contactT: number;
+  /** Speed (m/s) the car is scraping along something solid at this tick; 0 when it is not. For sound. */
+  scrapeV: number;
+  /** Hits so far (each new contact, scrape or stop), and the speed (m/s) of the last. For sound. */
+  hitN: number;
+  hitV: number;
   /** Seconds the player's car has stood still (a car in the lane behind it pulls round one that has stopped for good). */
   aiPlayerStill: number;
   ped: Pedestrian | null;

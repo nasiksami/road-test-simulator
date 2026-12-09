@@ -408,6 +408,7 @@ async function boot(): Promise<void> {
     solids: street ? streetSolid ?? null : townSolids(world),
     water: street?.water ?? [],
     route: street ? street.route?.line ?? null : townRoute,
+    junctions: street?.junctions.map((j) => [j.x, j.z, j.radius] as const),
   });
 
   const bookmark = bookmarkFromUrl();

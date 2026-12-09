@@ -79,3 +79,53 @@ export function piecesByCell(line: readonly P2[], max: number, cell: number): Ar
   }
   return out;
 }
+
+/** Only the turns made at a junction: those whose middle is inside one (`[x, z, radius]`, with `slack` metres to
+    spare). A bend along one street is not a turn to announce. */
+export function turnsAtJunctions(turns: readonly Turn[], junctions: readonly (readonly [number, number, number])[], slack = 6): Turn[] {
+  return turns.filter((t) => junctions.some((j) => Math.hypot(t.x - j[0], t.z - j[1]) <= j[2] + slack));
+}
+
+function inside(x: number, z: number, poly: readonly P2[]): boolean {
+  let hit = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i]!, b = poly[j]!;
+    if ((a[1] > z) !== (b[1] > z) && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) hit = !hit;
+  }
+  return hit;
+}
+
+/** Water as areas where its bank lines can be closed: lines are joined end to end (the nearest free end within
+    `maxGap` metres, which also bridges the river's width where the map data stops), and a chain whose two ends meet
+    the same way is an area. Rings inside an area are islands; other rings are ponds. Lines that close into nothing
+    stay `open` and are drawn as lines. */
+export function waterAreas(lines: readonly (readonly P2[])[], maxGap = 400): { areas: P2[][]; islands: P2[][]; open: P2[][] } {
+  const d = (a: P2, b: P2): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const rings: P2[][] = [], free: P2[][] = [];
+  for (const l of lines) {
+    if (l.length < 2) continue;
+    (l.length >= 4 && d(l[0]!, l[l.length - 1]!) < 1 ? rings : free).push([...l]);
+  }
+  const areas: P2[][] = [], open: P2[][] = [];
+  while (free.length) {
+    const chain = free.shift()!;
+    let parts = 1;
+    for (;;) {
+      const end = chain[chain.length - 1]!;
+      let best = -1, flip = false, gap = maxGap;
+      free.forEach((l, i) => {
+        if (d(end, l[0]!) <= gap) { best = i; flip = false; gap = d(end, l[0]!); }
+        if (d(end, l[l.length - 1]!) < gap) { best = i; flip = true; gap = d(end, l[l.length - 1]!); }
+      });
+      // Stop when the chain's own start is the nearest end.
+      if (best < 0 || (parts > 1 && d(end, chain[0]!) <= gap)) break;
+      const next = free.splice(best, 1)[0]!;
+      chain.push(...(flip ? next.reverse() : next));
+      parts++;
+    }
+    if (parts > 1 && chain.length >= 4 && d(chain[0]!, chain[chain.length - 1]!) <= maxGap) areas.push(chain); else open.push(chain);
+  }
+  const islands: P2[][] = [];
+  for (const r of rings) (areas.some((a) => inside(r[0]![0], r[0]![1], a)) ? islands : areas).push(r);
+  return { areas, islands, open };
+}

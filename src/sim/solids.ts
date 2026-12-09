@@ -123,19 +123,21 @@ const RULE: Record<SolidKind | 'vehicle', RuleId> = {
 };
 /** A contact is one contact until the car has been clear of everything for this long (s). */
 const CONTACT_OVER = 1.0;
+/** Nearer than this (m) to something, the car has not left it. */
+const STILL_AT_IT = 0.3;
 /** Halvings of the tick's move when looking for the last clear place: 5 puts the car within 3 % of the move. */
 const REFINE = 5;
 
 interface Pose { x: number; z: number; h: number }
 
 /** What the player's car would touch standing at `p`: a fixed solid, a parked car, a traffic car; or null. */
-function contactAt(s: SimState, p: Pose): SolidKind | 'vehicle' | null {
-  const o: Obb = { x: p.x, z: p.z, h: p.h, hl: s.world.vehicle.length / 2, hw: s.world.vehicle.width / 2 };
+function contactAt(s: SimState, p: Pose, margin = 0): SolidKind | 'vehicle' | null {
+  const o: Obb = { x: p.x, z: p.z, h: p.h, hl: s.world.vehicle.length / 2 + margin, hw: s.world.vehicle.width / 2 + margin };
   if (s.solids) {
     const hit = solidAt(s.solids, o);
     if (hit) return hit.kind;
   }
-  const me = { x: p.x, z: p.z, heading: p.h, length: s.world.vehicle.length, width: s.world.vehicle.width };
+  const me = { x: p.x, z: p.z, heading: p.h, length: s.world.vehicle.length + margin * 2, width: s.world.vehicle.width + margin * 2 };
   for (const c of s.parked) {
     if (Math.abs(c.x - p.x) < 6 && Math.abs(c.z - p.z) < 6 && rectanglesOverlap(me, c)) return 'parked';
   }
@@ -145,23 +147,57 @@ function contactAt(s: SimState, p: Pose): SolidKind | 'vehicle' | null {
   return null;
 }
 
-/** After the car has moved this tick from `before`: if the move ran it into something solid, put it back to the
-    last clear place on the way, stop it, and mark the collision (once per contact). */
+/** Yaw toward the line of a scrape, rad/s: the car straightens along what it slides on. */
+const SCRAPE_YAW = 0.7;
+const SCRAPE_STEP_DEG = 5;
+
+/** After the car has moved this tick from `before`: if the move ran it into something solid, either slide it along
+    the thing (a shallow touch: the travel turned by less than `scrapeMaxDeg` is clear) at a reduced speed, or put
+    it back to the last clear place on the way and stop it. Either way the collision is marked, once per contact. */
 export function stopAtSolids(s: SimState, before: Pose, dt: number): void {
   const c = s.car;
   const hit = c.x === before.x && c.z === before.z && c.h === before.h ? null : contactAt(s, c);
   // Already touching before the move (a car drove up against it, or it was put down there): let it get away.
+  s.scrapeV = 0;
   if (!hit || contactAt(s, before)) {
-    s.contactT = Math.max(0, s.contactT - dt);
+    // The contact is over once the car has been well clear of everything for a second: a car sliding along a wall
+    // a hand's width off it is still at the same contact.
+    if (s.contactT > 0 && !contactAt(s, c, STILL_AT_IT)) s.contactT = Math.max(0, s.contactT - dt);
     return;
   }
+  const speed = Math.hypot(c.v, c.vy);
+  if (s.contactT <= 0) { record(s, RULE[hit]); s.hitN++; s.hitV = speed; }
+  s.contactT = CONTACT_OVER;
   const dh = Math.atan2(Math.sin(c.h - before.h), Math.cos(c.h - before.h));
   const at = (f: number): Pose => ({ x: before.x + (c.x - before.x) * f, z: before.z + (c.z - before.z) * f, h: before.h + dh * f });
   let clear = 0, step = 0.5;
   for (let i = 0; i < REFINE; i++, step /= 2) if (!contactAt(s, at(clear + step))) clear += step;
   const p = at(clear);
+  // A shallow touch: from the last clear place, the same move turned a little to one side is clear. The smallest
+  // turn wins.
+  const mx = c.x - before.x, mz = c.z - before.z, moved = Math.hypot(mx, mz);
+  const maxDeg = s.tuning.vehicle.scrapeMaxDeg;
+  if (moved > 1e-6) {
+    for (let deg = SCRAPE_STEP_DEG; deg <= maxDeg + 1e-9; deg += SCRAPE_STEP_DEG) {
+      for (const side of [1, -1]) {
+        const a = (side * deg * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
+        // The part of the move that lies along the new line.
+        const x = p.x + (mx * cos - mz * sin) * cos, z = p.z + (mx * sin + mz * cos) * cos;
+        if (contactAt(s, { x, z, h: p.h })) continue;
+        // Straighten along it if there is room to; otherwise keep the heading.
+        const yaw = side * Math.min(Math.abs(a), SCRAPE_YAW * dt);
+        const h = contactAt(s, { x, z, h: p.h + yaw }) ? p.h : p.h + yaw;
+        const after = Math.max(0, speed * cos - s.tuning.vehicle.scrapeDecel * dt);
+        // The speed that is left, along the new line, in the car's own axes.
+        const tx = (mx * cos - mz * sin) / moved, tz = (mx * sin + mz * cos) / moved;
+        const fx = Math.sin(h), fz = -Math.cos(h);
+        c.x = x; c.z = z; c.h = h;
+        c.v = after * (tx * fx + tz * fz); c.vy = after * (tx * -fz + tz * fx); c.r = 0;
+        s.scrapeV = after;
+        return;
+      }
+    }
+  }
   c.x = p.x; c.z = p.z; c.h = p.h;
   c.v = 0; c.vy = 0; c.r = 0; c.ax = 0; c.ay = 0;
-  if (s.contactT <= 0) record(s, RULE[hit]);
-  s.contactT = CONTACT_OVER;
 }

@@ -166,6 +166,51 @@ describe('driving into things', () => {
     expect(s.car.v).toBe(0);
   });
 
+  // A wall along the east side of a street running north: its face at x = 3.
+  const wall = indexSolids([polygonSolid('building', [[3, 40], [3, -200], [5, -200], [5, 40]])]);
+  const into = (deg: number, kmh: number): SimState => {
+    const s = drive(0, 0, (deg * Math.PI) / 180, wall);
+    s.car.v = kmh / 3.6;
+    return s;
+  };
+
+  it.each([10, 20])('a shallow touch (%i degrees to a wall) scrapes along it: slower, never through, marked once', (deg) => {
+    const s = into(deg, 40);
+    let scraped = 0, least = Infinity, before = 0, after = 0;
+    for (let i = 0; i < 60 * 4; i++) {
+      const v = Math.hypot(s.car.v, s.car.vy);
+      step(s, { ...NO_INPUT, throttle: 0.3 }, FIXED_DT);
+      if (s.scrapeV > 0) { if (!scraped) { before = v; after = Math.hypot(s.car.v, s.car.vy); } scraped++; }
+      least = Math.min(least, Math.hypot(s.car.v, s.car.vy));
+      expect(solidAt(wall, box(s.car.x, s.car.z, s.car.h))).toBeNull();
+    }
+    expect(scraped).toBeGreaterThan(5);
+    expect(after).toBeLessThan(before);                    // the touch costs speed
+    expect(after).toBeGreaterThan(before * 0.8);           // but it is not a stop
+    expect(least * 3.6).toBeGreaterThan(10);               // and the car keeps moving along the wall
+    expect(s.car.z).toBeLessThan(-25);
+    expect(s.car.x + HW).toBeLessThan(3.3);                // it stayed on its own side
+    expect(Math.abs(s.car.h)).toBeLessThan((deg * Math.PI) / 180);   // straightened along the wall
+    expect(s.events.map((e) => e.ruleId)).toEqual(['collision.object']);
+    expect(s.hitN).toBe(1);
+  });
+
+  it.each([45, 90])('a steep hit (%i degrees to the wall) still stops dead', (deg) => {
+    const s = into(deg, 40);
+    for (let i = 0; i < 60 * 3; i++) step(s, { ...NO_INPUT, throttle: 0.3 }, FIXED_DT);
+    expect(s.car.v).toBe(0);
+    expect(s.scrapeV).toBe(0);
+    expect(s.events.map((e) => e.ruleId)).toEqual(['collision.object']);
+    expect(s.hitV * 3.6).toBeGreaterThan(30);
+  });
+
+  it('with the slide switched off in tuning (0 degrees) a shallow touch stops dead, as before', () => {
+    const s = into(10, 40);
+    s.tuning.vehicle.scrapeMaxDeg = 0;
+    for (let i = 0; i < 60 * 3; i++) step(s, { ...NO_INPUT, throttle: 0.3 }, FIXED_DT);
+    expect(s.car.v).toBe(0);
+  });
+
   it('the same drive twice gives the same result to the last digit', () => {
     const a = approach(real, 'building', true);
     const run = (): string => { const s = drive(a.x, a.z, a.h); for (let i = 0; i < 400; i++) step(s, { ...NO_INPUT, throttle: 1, steer: 0.1 }, FIXED_DT); return JSON.stringify([s.car.x, s.car.z, s.car.h, s.events]); };

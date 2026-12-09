@@ -48,6 +48,8 @@ export const TUNING_SPEC = {
     // --- steering
     maxSteerDeg: p(35, 20, 45, 0.5, '°', 'Max road-wheel angle'),
     latAccelCmd: p(5.5, 2, 9, 0.1, 'm/s²', 'Cornering at full steering input'),
+    scrapeMaxDeg: p(30, 0, 60, 1, '°', 'Hitting something: slides along it if the angle to it is under this, else stops dead'),
+    scrapeDecel: p(3, 0, 12, 0.5, 'm/s²', 'Speed lost while scraping along something'),
     steerRateDeg: p(70, 10, 200, 1, '°/s', 'Steer rate (road wheel)'),
     selfCentreBaseDeg: p(15, 0, 100, 1, '°/s', 'Extra return rate at standstill'),
     selfCentrePerSpeedDeg: p(2, 0, 10, 0.1, '°/s per m/s', 'Extra return rate with speed'),
