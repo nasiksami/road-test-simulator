@@ -26,6 +26,22 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 
+/** The events of a browser trace that `keep` wants. A whole-route trace is over 512 MB, more than one string can
+    hold, so the buffer is walked object by object instead of parsed whole. */
+function traceEvents(buf, keep) {
+  const out = [];
+  let i = buf.indexOf('[', buf.indexOf('"traceEvents"')) + 1, depth = 0, start = -1, inString = false;
+  for (; i < buf.length; i++) {
+    const c = buf[i];
+    if (inString) { if (c === 92) i++; else if (c === 34) inString = false; continue; }
+    if (c === 34) inString = true;
+    else if (c === 123) { if (depth++ === 0) start = i; }
+    else if (c === 125) { if (--depth === 0) { const e = JSON.parse(buf.toString('utf8', start, i + 1)); if (keep(e)) out.push(e); } }
+    else if (c === 93 && depth === 0) break;
+  }
+  return out;
+}
+
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(`--${name}`);
 const value = (name, fallback) => { const i = args.indexOf(`--${name}`); return i >= 0 && args[i + 1] ? args[i + 1] : fallback; };
@@ -181,7 +197,7 @@ async function main() {
         while (Date.now() < limit && await page.evaluate(() => window.__rts.perf.driving)) await wait(1000);
       });
       if (flag('trace')) {
-        const events = JSON.parse((await browser.stopTracing()).toString('utf8')).traceEvents;
+        const events = traceEvents(await browser.stopTracing(), (e) => e.ph === 'M' || (e.ph === 'X' && e.dur >= 4000) || (e.cat?.includes('blink.user_timing') && e.name?.startsWith('long-frame')));
         const names = new Map();
         for (const e of events) if (e.ph === 'M' && (e.name === 'process_name' || e.name === 'thread_name')) names.set(e.name === 'process_name' ? `p${e.pid}` : `t${e.pid}/${e.tid}`, e.args.name);
         const marks = events.filter((e) => e.cat?.includes('blink.user_timing') && e.name?.startsWith('long-frame'));

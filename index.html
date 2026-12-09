@@ -11,6 +11,7 @@
   <canvas id="view" tabindex="0" aria-label="Driving view"></canvas>
 
   <div id="hud" hidden>
+    <canvas id="minimap" width="176" height="176" aria-hidden="true"></canvas>
     <div class="panel examiner">
       <span class="eyebrow">Examiner</span>
       <p id="hint"></p>
@@ -115,6 +116,13 @@
         <option value="0">Easy: lighter traffic, every other driver by the book</option>
         <option value="1">Normal: busier, queues at stop signs, a few drivers with small habits</option>
         <option value="2">Busy: the most traffic, more small habits (late signals, rolling stops)</option>
+      </select>
+    </label>
+    <label class="option" for="minimapOn">
+      <span>Minimap</span>
+      <select id="minimapOn">
+        <option value="1">On: round map in the bottom corner</option>
+        <option value="0">Off</option>
       </select>
     </label>
     <label class="option" for="quality">

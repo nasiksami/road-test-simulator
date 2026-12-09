@@ -20,6 +20,7 @@ export const RULE_IDS = [
   'collision.pedestrian',
   'collision.vehicle',
   'collision.parked',
+  'collision.object',
   'pullOver.noSignal',
   'pullOver.noShoulderCheck',
   'pullOver.farFromCurb',

@@ -48,7 +48,7 @@ export const TUNING_SPEC = {
     // --- steering
     maxSteerDeg: p(35, 20, 45, 0.5, '°', 'Max road-wheel angle'),
     latAccelCmd: p(5.5, 2, 9, 0.1, 'm/s²', 'Cornering at full steering input'),
-    steerRateDeg: p(40, 10, 200, 1, '°/s', 'Steer rate (road wheel)'),
+    steerRateDeg: p(70, 10, 200, 1, '°/s', 'Steer rate (road wheel)'),
     selfCentreBaseDeg: p(15, 0, 100, 1, '°/s', 'Extra return rate at standstill'),
     selfCentrePerSpeedDeg: p(2, 0, 10, 0.1, '°/s per m/s', 'Extra return rate with speed'),
     blendStart: p(3, 1, 6, 0.1, 'm/s', 'Tyre model starts blending in'),
@@ -91,7 +91,7 @@ export const TUNING_SPEC = {
   },
   input: {
     // --- keyboard easing
-    kbSteerRampTime: p(0.6, 0.05, 2, 0.05, 's', 'Keys: centre to full steer'),
+    kbSteerRampTime: p(0.35, 0.05, 2, 0.05, 's', 'Keys: centre to full steer'),
     kbSteerReturnTime: p(0.3, 0.05, 2, 0.05, 's', 'Keys: full steer back to centre'),
     kbSteerSlowKmh: p(40, 10, 100, 5, 'km/h', 'Keys: steering ramp slows above'),
     kbSteerSlowFactor: p(0.5, 0.1, 1, 0.05, '', 'Keys: ramp speed at twice that speed'),
@@ -234,6 +234,9 @@ export const TUNING_SPEC = {
     markingBrightness: p(0.9, 0.3, 1.5, 0.05, '×', 'Road paint and decal brightness'),
     markingOpacity: p(1, 0.2, 1, 0.05, '', 'Road paint and decal opacity'),
     // Debug view of the lane graph (R6 stage (a)): lanes, turns, stubs, pedestrian paths, holds and conflicts.
+    minimap: choice(1, 'Minimap (round, bottom corner)', OFF_ON),
+    minimapNear: p(90, 40, 300, 5, 'm', 'Minimap: metres from centre to rim, standing still'),
+    minimapFar: p(150, 60, 500, 5, 'm', 'Minimap: metres from centre to rim at 60 km/h'),
     laneGraph: choice(0, 'Lane graph overlay (debug)', OFF_ON),
     aiPaths: choice(0, 'Traffic AI: planned paths and states (debug)', OFF_ON),
     markingFarBoost: p(1.5, 0, 4, 0.1, '×', 'Road paint opacity boost far away (offsets mipmap thinning)'),

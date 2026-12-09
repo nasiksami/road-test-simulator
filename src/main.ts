@@ -1,8 +1,11 @@
 import './ui/styles.css';
 import { buildStreetLaneGraph } from './world/streetLaneGraph';
 import { streetTrafficMap } from './sim/streetTraffic';
+import { trafficMapFor } from './sim/trafficMap';
 import { buildStreetSurface } from './world/streetSurface';
 import { streetParkedCars } from './world/streetScenery';
+import { streetSolids, townSolids } from './world/solids';
+import { Minimap } from './ui/minimap';
 import { CUSTOM, HIGH, applyPreset, gpuClass, gpuLabel, matchingPreset, parsePreset, type PresetIndex } from './config/quality';
 import { BOOKMARK_SEED, findBookmark, type Bookmark } from './render/bookmarks';
 import type { Tuning } from './config/tuning';
@@ -64,6 +67,12 @@ interface ShotExtras {
   props: { x: number; z: number; h: number }[];
   /** Ticks of full throttle in Drive, straight on, after the car is placed (a pull-out caught mid-way). */
   go: number;
+  /** Steering held during `go` (-1 to 1), at part throttle: a turn caught mid-way. */
+  steer: number;
+  /** Ticks of `go` driven straight before the steering goes on. */
+  steerAfter: number;
+  /** Show the HUD with the minimap on a bookmark (which otherwise has no HUD). */
+  minimap: boolean;
 }
 function shotExtrasFromUrl(): ShotExtras {
   const params = new URLSearchParams(window.location.search);
@@ -78,6 +87,9 @@ function shotExtrasFromUrl(): ShotExtras {
     player: place(params.get('player')),
     props: (params.get('prop') ?? '').split(';').map(place).filter((p) => p !== undefined),
     go: Math.max(0, Math.floor(Number(params.get('go')) || 0)),
+    steer: Math.max(-1, Math.min(1, Number(params.get('steer')) || 0)),
+    steerAfter: Math.max(0, Math.floor(Number(params.get('steerAfter')) || 0)),
+    minimap: params.get('minimap') === '1',
   };
 }
 
@@ -124,7 +136,9 @@ async function boot(): Promise<void> {
   // The same lanes carry the traffic (R8 stage (e)). `&traffic=0` gives the empty streets back (for comparing).
   const streetTraffic = street && new URLSearchParams(window.location.search).get('traffic') !== '0' ? streetTrafficMap(street, streetGraph) : undefined;
   const ground = street && streetSurface ? { drivable: (p: [number, number]): boolean => streetSurface.drivable(p), curbHeight: street.surfacePlan.curbHeight } : undefined;
-  const newSim = (seed: number): SimState => createSim({ seed, world, rules, tuning, free: street ? { x: street.start.x, z: street.start.z, heading: street.start.heading, ground, traffic: streetTraffic } : undefined });
+  // Buildings, trees, poles and the cars parked at the curbs are solid (`&solids=0` lets the car through, for comparing).
+  const streetSolid = street && streetSurface && new URLSearchParams(window.location.search).get('solids') !== '0' ? streetSolids(street, streetSurface, world) : undefined;
+  const newSim = (seed: number): SimState => createSim({ seed, world, rules, tuning, free: street ? { x: street.start.x, z: street.start.z, heading: street.start.heading, ground, traffic: streetTraffic, solids: streetSolid } : undefined });
   if (street) {
     byId('startCard').querySelector('.eyebrow')!.textContent = 'Preview · Saskatoon, with traffic';
     byId('startTitle').textContent = 'The real streets, with traffic';
@@ -255,7 +269,9 @@ async function boot(): Promise<void> {
   const mouseMode = byId<HTMLSelectElement>('mouseMode');
   // Traffic difficulty, likewise (it takes effect when the next test starts).
   const difficulty = byId<HTMLSelectElement>('difficulty');
+  const minimapOn = byId<HTMLSelectElement>('minimapOn');
   const syncMouseMode = (): void => {
+    minimapOn.value = String(tuning.render.minimap);
     mouseMode.value = String(tuning.input.mouseMode);
     difficulty.value = String(tuning.traffic.difficulty);
   };
@@ -269,6 +285,11 @@ async function boot(): Promise<void> {
   });
   mouseMode.addEventListener('change', () => {
     tuning.input.mouseMode = Number(mouseMode.value);
+    panel.refresh();
+    panel.save();
+  });
+  minimapOn.addEventListener('change', () => {
+    tuning.render.minimap = Number(minimapOn.value);
     panel.refresh();
     panel.save();
   });
@@ -380,6 +401,15 @@ async function boot(): Promise<void> {
     return sim.t;
   }
 
+  // The minimap: the same lanes, buildings, water and route the world has, on a small canvas of its own.
+  const townRoute: [number, number][] = [[world.start.x, world.start.z], [world.road.laneOffset, world.start.z - 12], [world.road.laneOffset, world.pullOver.nearZ + 10], [world.start.x, (world.pullOver.nearZ + world.pullOver.farZ) / 2]];
+  const minimap = new Minimap(byId<HTMLCanvasElement>('minimap'), {
+    graph: streetGraph ?? trafficMapFor(world).graph,
+    solids: street ? streetSolid ?? null : townSolids(world),
+    water: street?.water ?? [],
+    route: street ? street.route?.line ?? null : townRoute,
+  });
+
   const bookmark = bookmarkFromUrl();
   if (bookmark) {
     showBookmark(bookmark);
@@ -392,6 +422,7 @@ async function boot(): Promise<void> {
     // A view from high above (the whole map): the haze that hides the distance at street level would hide everything.
     if (typeof b.camera !== 'string' && b.camera.position[1] > 300) { tuning.render.fogStart = 2900; tuning.render.fogEnd = 3000; }
     const extras = shotExtrasFromUrl();
+    if (extras.minimap) byId('hud').hidden = false;
     const hold = { ...NO_INPUT, brake: 1, headYaw: (extras.headDeg * Math.PI) / 180 };
     sim = newSim(BOOKMARK_SEED);
     startSim(sim);
@@ -412,7 +443,7 @@ async function boot(): Promise<void> {
     if (extras.go > 0) {
       step(sim, hold, FIXED_DT);
       toggleGear(sim);
-      for (let i = 0; i < extras.go; i++) step(sim, { ...NO_INPUT, throttle: 1 }, FIXED_DT);
+      for (let i = 0; i < extras.go; i++) step(sim, { ...NO_INPUT, throttle: extras.steer ? 0.35 : 1, steer: i >= extras.steerAfter ? extras.steer : 0 }, FIXED_DT);
     }
 
     const options: ViewOptions = extras.view ? { camera: extras.view }
@@ -423,6 +454,7 @@ async function boot(): Promise<void> {
     const draw = (now: number): void => {
       const frameMs = now - previous;
       previous = now;
+      if (extras.minimap) { hud.update(sim); minimap.draw(sim, true, tuning.render.minimapNear, tuning.render.minimapFar); }
       view.draw(sim, options, 0);
       panel.frame(now, frameMs, sim, input.telemetry, view.stats());
       if (++frames === 10) document.body.dataset.shot = 'ready';
@@ -473,6 +505,7 @@ async function boot(): Promise<void> {
       if (follower && !follower.done) Object.assign(sim.car, follower.advance(dt));
     }
     hud.update(sim);
+    minimap.draw(sim, tuning.render.minimap === 1, tuning.render.minimapNear, tuning.render.minimapFar);
     view.draw(sim, benchCamera ? { camera: benchCamera, head: { yaw: 0, pitch: 0 } } : paused ? { camera: 'orbit' } : { camera, head: input.headNow }, dt);
     qualityControl.frame(frameMs);
     panel.frame(now, frameMs, sim, input.telemetry, view.stats());

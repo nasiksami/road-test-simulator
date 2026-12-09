@@ -7,7 +7,7 @@
   "t": 49.733333,
   "events": [],
   "ticks": 2984,
-  "trace": "034a540a",
+  "trace": "91d059e7",
   "replay": true
  },
  "careful seed 2": {
@@ -18,7 +18,7 @@
   "t": 43.1,
   "events": [],
   "ticks": 2586,
-  "trace": "901d5faf",
+  "trace": "694ce32c",
   "replay": true
  },
  "careful seed 3": {
@@ -29,7 +29,7 @@
   "t": 42.35,
   "events": [],
   "ticks": 2541,
-  "trace": "e8af6525",
+  "trace": "a2a2797c",
   "replay": true
  },
  "careful seed 4": {
@@ -40,7 +40,7 @@
   "t": 52.716667,
   "events": [],
   "ticks": 3163,
-  "trace": "d773986f",
+  "trace": "0660421a",
   "replay": true
  },
  "careful seed 5": {
@@ -51,7 +51,7 @@
   "t": 80.216667,
   "events": [],
   "ticks": 4813,
-  "trace": "da96d3f1",
+  "trace": "6b456af0",
   "replay": true
  },
  "careful seed 6": {
@@ -62,7 +62,7 @@
   "t": 44.383333,
   "events": [],
   "ticks": 2663,
-  "trace": "6411f880",
+  "trace": "b1309e5d",
   "replay": true
  },
  "careful seed 7": {
@@ -73,7 +73,7 @@
   "t": 42.7,
   "events": [],
   "ticks": 2562,
-  "trace": "14e1e96a",
+  "trace": "7e845d3c",
   "replay": true
  },
  "careful seed 8": {
@@ -84,7 +84,7 @@
   "t": 45.283333,
   "events": [],
   "ticks": 2717,
-  "trace": "66e6a29f",
+  "trace": "e96d00d6",
   "replay": true
  },
  "careful seed 9": {
@@ -95,7 +95,7 @@
   "t": 41.25,
   "events": [],
   "ticks": 2475,
-  "trace": "23471d75",
+  "trace": "61c12be0",
   "replay": true
  },
  "careful seed 10": {
@@ -106,7 +106,7 @@
   "t": 37.2,
   "events": [],
   "ticks": 2232,
-  "trace": "8fdffc7a",
+  "trace": "6aef1ce3",
   "replay": true
  },
  "careful seed 11": {
@@ -117,7 +117,7 @@
   "t": 46.716667,
   "events": [],
   "ticks": 2803,
-  "trace": "e284878c",
+  "trace": "fe40cfb2",
   "replay": true
  },
  "careful seed 12": {
@@ -128,7 +128,7 @@
   "t": 55.25,
   "events": [],
   "ticks": 3315,
-  "trace": "5a374b70",
+  "trace": "db2ccc9d",
   "replay": true
  },
  "rolling seed 1": {
@@ -212,7 +212,7 @@
    }
   ],
   "ticks": 2119,
-  "trace": "217502dd",
+  "trace": "7f8c15d3",
   "replay": true
  },
  "rolling seed 2": {
@@ -220,7 +220,7 @@
   "points": 15,
   "autoFail": null,
   "passed": false,
-  "t": 35.2,
+  "t": 35.216667,
   "events": [
    {
     "ruleId": "pullOut.noSignal",
@@ -259,7 +259,7 @@
     "label": "No right signal before pulling over",
     "pts": 1,
     "where": "Pull-over",
-    "t": 35.199999999999285,
+    "t": 35.21666666666595,
     "auto": false
    },
    {
@@ -267,7 +267,7 @@
     "label": "No right shoulder check before pulling over",
     "pts": 1,
     "where": "Pull-over",
-    "t": 35.199999999999285,
+    "t": 35.21666666666595,
     "auto": false
    },
    {
@@ -275,12 +275,12 @@
     "label": "Parked too far from the curb",
     "pts": 1,
     "where": "Pull-over",
-    "t": 35.199999999999285,
+    "t": 35.21666666666595,
     "auto": false
    }
   ],
-  "ticks": 2112,
-  "trace": "c635296c",
+  "ticks": 2113,
+  "trace": "1108d8a7",
   "replay": true
  },
  "rolling seed 3": {
@@ -356,7 +356,7 @@
    }
   ],
   "ticks": 2119,
-  "trace": "ba815a64",
+  "trace": "0023a485",
   "replay": true
  },
  "rolling seed 4": {
@@ -416,7 +416,7 @@
    }
   ],
   "ticks": 2976,
-  "trace": "015e31bd",
+  "trace": "5ed5c8ca",
   "replay": true
  },
  "rolling seed 5": {
@@ -424,7 +424,7 @@
   "points": 10,
   "autoFail": null,
   "passed": false,
-  "t": 53.966667,
+  "t": 53.866667,
   "events": [
    {
     "ruleId": "pullOut.noSignal",
@@ -447,7 +447,7 @@
     "label": "Rolling stop at the stop sign",
     "pts": 4,
     "where": "Stop sign",
-    "t": 35.84999999999925,
+    "t": 35.73333333333259,
     "auto": false
    },
    {
@@ -455,7 +455,7 @@
     "label": "No right signal before pulling over",
     "pts": 1,
     "where": "Pull-over",
-    "t": 53.966666666664885,
+    "t": 53.86666666666489,
     "auto": false
    },
    {
@@ -463,7 +463,7 @@
     "label": "No right shoulder check before pulling over",
     "pts": 1,
     "where": "Pull-over",
-    "t": 53.966666666664885,
+    "t": 53.86666666666489,
     "auto": false
    },
    {
@@ -471,12 +471,12 @@
     "label": "Parked too far from the curb",
     "pts": 1,
     "where": "Pull-over",
-    "t": 53.966666666664885,
+    "t": 53.86666666666489,
     "auto": false
    }
   ],
-  "ticks": 3238,
-  "trace": "483f0aec",
+  "ticks": 3232,
+  "trace": "1dd962b8",
   "replay": true
  },
  "rolling seed 6": {
@@ -552,7 +552,7 @@
    }
   ],
   "ticks": 2119,
-  "trace": "5514d23a",
+  "trace": "938ed9b7",
   "replay": true
  },
  "rolling seed 7": {
@@ -628,7 +628,7 @@
    }
   ],
   "ticks": 2119,
-  "trace": "709b883e",
+  "trace": "d40e5847",
   "replay": true
  },
  "rolling seed 8": {
@@ -696,7 +696,7 @@
    }
   ],
   "ticks": 2119,
-  "trace": "2c5aaa09",
+  "trace": "c72be438",
   "replay": true
  },
  "rolling seed 9": {
@@ -764,7 +764,7 @@
    }
   ],
   "ticks": 2119,
-  "trace": "6c1ca8e3",
+  "trace": "dc9bd360",
   "replay": true
  },
  "rolling seed 10": {
@@ -824,7 +824,7 @@
    }
   ],
   "ticks": 2119,
-  "trace": "ef0cc96b",
+  "trace": "aab38b26",
   "replay": true
  },
  "rolling seed 11": {
@@ -900,7 +900,7 @@
    }
   ],
   "ticks": 2119,
-  "trace": "0dddd9b7",
+  "trace": "4871c29b",
   "replay": true
  },
  "rolling seed 12": {
@@ -976,7 +976,7 @@
    }
   ],
   "ticks": 2119,
-  "trace": "ab896b5a",
+  "trace": "77a3b714",
   "replay": true
  },
  "flatOut seed 1": {
@@ -1028,7 +1028,7 @@
    }
   ],
   "ticks": 449,
-  "trace": "9ae25bfd",
+  "trace": "617bffbd",
   "replay": true
  },
  "flatOut seed 2": {
@@ -1080,7 +1080,7 @@
    }
   ],
   "ticks": 449,
-  "trace": "dc73e94e",
+  "trace": "2099cd31",
   "replay": true
  },
  "flatOut seed 3": {
@@ -1132,7 +1132,7 @@
    }
   ],
   "ticks": 449,
-  "trace": "80b6e7dd",
+  "trace": "185f0944",
   "replay": true
  },
  "flatOut seed 4": {
@@ -1184,13 +1184,13 @@
    }
   ],
   "ticks": 449,
-  "trace": "3121d34d",
+  "trace": "ef44dc16",
   "replay": true
  },
  "flatOut seed 5": {
   "outcome": "failed",
   "points": 7,
-  "autoFail": "Excessive speed: 80 km/h in a 50 km/h zone",
+  "autoFail": "Collision with another vehicle",
   "passed": false,
   "t": 7.483333,
   "events": [
@@ -1211,16 +1211,12 @@
     "auto": false
    },
    {
-    "ruleId": "speed.excessive",
-    "label": "Excessive speed: 80 km/h in a 50 km/h zone",
+    "ruleId": "collision.vehicle",
+    "label": "Collision with another vehicle",
     "pts": null,
     "where": "Stop sign approach",
     "t": 7.483333333333312,
-    "auto": true,
-    "detail": {
-     "kmh": 80,
-     "limit": 50
-    }
+    "auto": true
    },
    {
     "ruleId": "speed.major",
@@ -1236,7 +1232,7 @@
    }
   ],
   "ticks": 449,
-  "trace": "1617d49f",
+  "trace": "153ea74a",
   "replay": true
  },
  "flatOut seed 6": {
@@ -1288,7 +1284,7 @@
    }
   ],
   "ticks": 449,
-  "trace": "8f18f5f0",
+  "trace": "8df8e417",
   "replay": true
  },
  "flatOut seed 7": {
@@ -1340,7 +1336,7 @@
    }
   ],
   "ticks": 449,
-  "trace": "27af6183",
+  "trace": "6b715e6d",
   "replay": true
  },
  "flatOut seed 8": {
@@ -1392,7 +1388,7 @@
    }
   ],
   "ticks": 449,
-  "trace": "38891a47",
+  "trace": "c7b8c842",
   "replay": true
  },
  "flatOut seed 9": {
@@ -1444,7 +1440,7 @@
    }
   ],
   "ticks": 449,
-  "trace": "4769fe70",
+  "trace": "861413ee",
   "replay": true
  },
  "flatOut seed 10": {
@@ -1496,7 +1492,7 @@
    }
   ],
   "ticks": 449,
-  "trace": "86a75045",
+  "trace": "81f23908",
   "replay": true
  },
  "flatOut seed 11": {
@@ -1548,7 +1544,7 @@
    }
   ],
   "ticks": 449,
-  "trace": "bbbbf120",
+  "trace": "65edbcdd",
   "replay": true
  },
  "flatOut seed 12": {
@@ -1600,7 +1596,7 @@
    }
   ],
   "ticks": 449,
-  "trace": "765859fd",
+  "trace": "9df2bba2",
   "replay": true
  },
  "careful, no head turns, seed 1": {
@@ -1628,7 +1624,7 @@
    }
   ],
   "ticks": 2984,
-  "trace": "caa3cfc6",
+  "trace": "5205ac85",
   "replay": true
  },
  "careful, no head turns, seed 2": {
@@ -1656,7 +1652,7 @@
    }
   ],
   "ticks": 2586,
-  "trace": "097abe09",
+  "trace": "0c95a9b4",
   "replay": true
  },
  "careful, no head turns, seed 3": {
@@ -1684,7 +1680,7 @@
    }
   ],
   "ticks": 2541,
-  "trace": "e81a1f8c",
+  "trace": "45d3c337",
   "replay": true
  },
  "careful, no head turns, seed 4": {
@@ -1712,7 +1708,7 @@
    }
   ],
   "ticks": 3163,
-  "trace": "84f370ec",
+  "trace": "84219f3b",
   "replay": true
  },
  "careful, no head turns, seed 5": {
@@ -1740,7 +1736,7 @@
    }
   ],
   "ticks": 4813,
-  "trace": "46a94d1e",
+  "trace": "d565c4cb",
   "replay": true
  },
  "careful, no head turns, seed 6": {
@@ -1768,7 +1764,7 @@
    }
   ],
   "ticks": 2663,
-  "trace": "cfe5fb77",
+  "trace": "8651d4f0",
   "replay": true
  },
  "careful in the parking lane": {
@@ -1788,7 +1784,7 @@
    }
   ],
   "ticks": 259,
-  "trace": "73d27fa9",
+  "trace": "33688206",
   "replay": true
  },
  "careful, pulls over far out": {
@@ -1808,7 +1804,7 @@
    }
   ],
   "ticks": 2983,
-  "trace": "380b67f2",
+  "trace": "0256935e",
   "replay": true
  },
  "careful, hugging the curb": {
@@ -1836,7 +1832,7 @@
    }
   ],
   "ticks": 259,
-  "trace": "ee9c0501",
+  "trace": "6b4df826",
   "replay": true
  },
  "careful, near the curb": {
@@ -1856,7 +1852,7 @@
    }
   ],
   "ticks": 259,
-  "trace": "48c5634c",
+  "trace": "3c82154a",
   "replay": true
  }
 }

@@ -1,0 +1,179 @@
+import type { SimState } from '../sim/types';
+import type { SolidIndex } from '../sim/solids';
+import type { LaneGraph } from '../world/laneGraph';
+import { cumulative, minimapRange, nextTurn, piecesByCell, progressOn, turnsOf, type P2, type Turn } from './minimapMath';
+
+/* The round minimap in the bottom corner (fix pack after R8 stage (e)). It turns with the car (ahead is up), with a
+   north marker on the rim; shows the streets, the buildings faintly, the river, the traffic as dots, the player as
+   an arrow, and the test route as a line with its next turn picked out; and it sees further as the car goes faster.
+
+   Cheap by construction: a 2D canvas of its own, a few hundred pixels across, drawn from the world's data. The
+   streets, buildings and water are made into paths once, in cells of 128 m; a frame strokes the dozen cells in
+   range under one transform. It is redrawn every other frame. No 3D pass, nothing uploaded to the GPU by us. */
+
+const CELL = 128;
+const MAX_PIECE = 32;
+const LANE_WIDTH = 4.2;            // drawn a little wider than a lane so lanes side by side close up into a road
+const MS_TO_KMH = 3.6;
+const COLOURS = {
+  ground: 'rgba(22, 27, 32, 0.86)', road: '#8d949c', building: 'rgba(255, 255, 255, 0.13)', water: '#3f78b5',
+  route: '#f2c230', turn: '#ffffff', car: '#e9eef3', player: '#ff5a3c', rim: 'rgba(255, 255, 255, 0.55)', north: '#ff5a3c',
+};
+
+export interface MinimapSource {
+  graph: LaneGraph;
+  /** The fixed solid things: the buildings among them are drawn. */
+  solids: SolidIndex | null;
+  /** Bank lines of the river and other water. */
+  water: readonly (readonly P2[])[];
+  /** The test route's driven line, or null. */
+  route: readonly P2[] | null;
+}
+
+interface Cell { roads: Path2D; buildings: Path2D | null }
+
+export class Minimap {
+  private readonly ctx: CanvasRenderingContext2D;
+  private readonly cells = new Map<string, Cell>();
+  private readonly water: Path2D | null;
+  private readonly route: Path2D | null;
+  private readonly routeAt: number[];
+  private readonly turns: Turn[];
+  private progress: number | undefined;
+  private range = 0;
+  private frames = 0;
+  private size = 0;
+  /** Time the last redraw took (ms), for the performance log. */
+  lastMs = 0;
+
+  constructor(private readonly canvas: HTMLCanvasElement, private readonly src: MinimapSource) {
+    this.ctx = canvas.getContext('2d')!;
+    const cellOf = (i: number, j: number): Cell => {
+      const k = `${i},${j}`;
+      let c = this.cells.get(k);
+      if (!c) { c = { roads: new Path2D(), buildings: null }; this.cells.set(k, c); }
+      return c;
+    };
+    for (const e of src.graph.edges) {
+      if (e.kind !== 'lane' && e.kind !== 'turn') continue;
+      for (const p of piecesByCell(e.points, MAX_PIECE, CELL)) {
+        const c = cellOf(p.i, p.j);
+        c.roads.moveTo(p.a[0], p.a[1]);
+        c.roads.lineTo(p.b[0], p.b[1]);
+      }
+    }
+    if (src.solids) {
+      for (const s of new Set([...src.solids.cells.values()].flat())) {
+        if (s.kind !== 'building' || !s.poly) continue;
+        const c = cellOf(Math.floor(s.x / CELL), Math.floor(s.z / CELL));
+        c.buildings ??= new Path2D();
+        s.poly.forEach((p, n) => (n ? c.buildings!.lineTo(p[0], p[1]) : c.buildings!.moveTo(p[0], p[1])));
+        c.buildings.closePath();
+      }
+    }
+    this.water = src.water.length ? new Path2D() : null;
+    for (const line of src.water) line.forEach((p, n) => (n ? this.water!.lineTo(p[0], p[1]) : this.water!.moveTo(p[0], p[1])));
+    this.route = src.route ? new Path2D() : null;
+    src.route?.forEach((p, n) => (n ? this.route!.lineTo(p[0], p[1]) : this.route!.moveTo(p[0], p[1])));
+    this.routeAt = src.route ? cumulative(src.route) : [];
+    this.turns = src.route ? turnsOf(src.route) : [];
+  }
+
+  /** Call every frame. `near` and `far` are the metres seen standing still and at speed. */
+  draw(sim: SimState, shown: boolean, near: number, far: number): void {
+    if (this.canvas.hidden !== !shown) this.canvas.hidden = !shown;
+    if (!shown || this.frames++ % 2) return;
+    const t0 = performance.now();
+    const css = this.canvas.clientWidth || 176;
+    const px = Math.round(css * Math.min(window.devicePixelRatio || 1, 2));
+    if (px !== this.size) { this.size = px; this.canvas.width = px; this.canvas.height = px; }
+    const g = this.ctx, car = sim.car, R = px / 2;
+    // The view widens smoothly with speed.
+    const want = minimapRange(Math.hypot(car.v, car.vy) * MS_TO_KMH, near, far);
+    this.range = this.range ? this.range + (want - this.range) * 0.08 : want;
+    const scale = (R - 3) / this.range;
+
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, px, px);
+    g.save();
+    g.beginPath();
+    g.arc(R, R, R - 2, 0, Math.PI * 2);
+    g.clip();
+    g.fillStyle = COLOURS.ground;
+    g.fillRect(0, 0, px, px);
+    // World to minimap: the car in the middle, the way it faces up (x east and z south are already right and down).
+    g.translate(R, R);
+    g.rotate(-car.h);
+    g.scale(scale, scale);
+    g.translate(-car.x, -car.z);
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+
+    if (this.water) { g.strokeStyle = COLOURS.water; g.lineWidth = 9; g.stroke(this.water); }
+    const reach = this.range + MAX_PIECE;
+    const i0 = Math.floor((car.x - reach) / CELL), i1 = Math.floor((car.x + reach) / CELL);
+    const j0 = Math.floor((car.z - reach) / CELL), j1 = Math.floor((car.z + reach) / CELL);
+    g.fillStyle = COLOURS.building;
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const c = this.cells.get(`${i},${j}`); if (c?.buildings) g.fill(c.buildings); }
+    g.strokeStyle = COLOURS.road;
+    g.lineWidth = LANE_WIDTH;
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const c = this.cells.get(`${i},${j}`); if (c) g.stroke(c.roads); }
+
+    if (this.route && this.src.route) {
+      g.strokeStyle = COLOURS.route;
+      g.lineWidth = 3.2 / scale * (px / 176);
+      g.stroke(this.route);
+      this.progress = progressOn(this.src.route, this.routeAt, car.x, car.z, this.progress);
+      const turn = nextTurn(this.turns, this.progress);
+      if (turn) {
+        // The next turn: its stretch of the line in white, and a ring round it.
+        g.strokeStyle = COLOURS.turn;
+        g.lineWidth = 4.4 / scale * (px / 176);
+        g.beginPath();
+        let started = false;
+        for (let k = 0; k < this.src.route.length; k++) {
+          if (this.routeAt[k]! < turn.from - 14 || this.routeAt[k]! > turn.to + 14) continue;
+          const p = this.src.route[k]!;
+          if (started) g.lineTo(p[0], p[1]); else { g.moveTo(p[0], p[1]); started = true; }
+        }
+        g.stroke();
+        g.lineWidth = 1.6 / scale * (px / 176);
+        g.beginPath();
+        g.arc(turn.x, turn.z, 9 / scale * (px / 176), 0, Math.PI * 2);
+        g.stroke();
+      }
+    }
+
+    g.fillStyle = COLOURS.car;
+    const dot = 2.6 / scale * (px / 176);
+    for (const o of sim.ai) {
+      if (Math.abs(o.x - car.x) > this.range || Math.abs(o.z - car.z) > this.range) continue;
+      g.beginPath();
+      g.arc(o.x, o.z, dot, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.restore();
+
+    // The player: an arrow in the middle, pointing up.
+    const u = px / 176;
+    g.fillStyle = COLOURS.player;
+    g.strokeStyle = '#1b1b1b';
+    g.lineWidth = 1 * u;
+    g.beginPath();
+    g.moveTo(R, R - 8 * u); g.lineTo(R + 5.5 * u, R + 6 * u); g.lineTo(R, R + 3 * u); g.lineTo(R - 5.5 * u, R + 6 * u);
+    g.closePath();
+    g.fill(); g.stroke();
+    // The rim, and north on it.
+    g.strokeStyle = COLOURS.rim;
+    g.lineWidth = 2 * u;
+    g.beginPath(); g.arc(R, R, R - 2 * u, 0, Math.PI * 2); g.stroke();
+    const nx = R + Math.sin(-car.h) * (R - 10 * u), ny = R - Math.cos(-car.h) * (R - 10 * u);
+    g.fillStyle = COLOURS.north;
+    g.beginPath(); g.arc(nx, ny, 8 * u, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffffff';
+    g.font = `700 ${Math.round(10 * u)}px system-ui, sans-serif`;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('N', nx, ny + 0.5 * u);
+    this.lastMs = performance.now() - t0;
+  }
+}

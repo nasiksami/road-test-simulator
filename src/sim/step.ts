@@ -11,6 +11,7 @@ import { wrapAngle } from './math';
 import { updateHeadChecks } from './checks';
 import { planPedestrian, retirePedestrian, stepPedestrian } from './pedestrian';
 import { endSim } from './state';
+import { stopAtSolids } from './solids';
 import { stepTraffic } from './traffic';
 import { FRONT_OFFSET, stepVehicle } from './vehicle';
 import type { Input, SimState, Tick } from './types';
@@ -40,7 +41,11 @@ export function step(s: SimState, inp: Input, dt: number = FIXED_DT): void {
 
   updateHeadChecks(s, inp, dt);
   s.brake = Math.max(0, Math.min(1, inp.brake || 0));
+  const before = { x: c.x, z: c.z, h: c.h };
   s.odo += stepVehicle(c, inp, s.tuning.vehicle, dt);
+  // Buildings, poles, signs, trees, fences, parked cars and traffic are solid: the car stops at them.
+  stopAtSolids(s, before, dt);
+  if (s.autoFail && !s.free) return endSim(s, 'failed');
   if (s.free) {
     // The signal cancels after a turn and the curbs are felt and marked; nothing else happens on a free drive.
     if (s.signal !== 0 && Math.abs(wrapAngle(c.h - s.sigHeading)) > 0.9 && Math.abs(c.steer) < 0.15) s.signal = 0;

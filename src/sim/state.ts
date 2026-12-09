@@ -6,6 +6,8 @@ import type { RulePack } from '../rules/types';
 import type { Grid } from '../world/types';
 import { townParkedCars } from '../world/parking';
 import { makeRng } from './rng';
+import type { SolidIndex } from './solids';
+import { townSolids } from '../world/solids';
 import { fillTraffic, trafficTarget } from './traffic';
 import { trafficMapFor, type TrafficMap } from './trafficMap';
 import { FRONT_OFFSET, newCar } from './vehicle';
@@ -24,7 +26,9 @@ export interface SimOptions {
   free?: { x: number; z: number; heading: number; ground?: Ground;
     /** The street world's lanes (R8 stage (e)): with them the free drive has traffic around the player, and the
         player is marked for right of way and for hitting a car. */
-    traffic?: TrafficMap };
+    traffic?: TrafficMap;
+    /** The street world's fixed solid things (buildings, poles, trees, parked cars): the car stops at them. */
+    solids?: SolidIndex };
 }
 
 /** The traffic's random stream is the seed's own, mixed so it never runs in step with the main stream. */
@@ -96,6 +100,8 @@ export function createSim({ seed, world, rules, tuning = defaultTuning(), traffi
     aiPlayerBox: null,
     aiPlayerEntry: null,
     aiTouching: false,
+    solids: free ? free.solids ?? null : townSolids(world),
+    contactT: 0,
     aiPlayerStill: 0,
     ped: null,
     pedPlanned: false,

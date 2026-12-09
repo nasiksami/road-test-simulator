@@ -1,7 +1,7 @@
 # Status
 
-Last updated: 2026-12-08 (R8 stage (e) built on branch `r8-osm`: the traffic AI on the real map. Stopped for the
-user's look; stage (f) not started. The school zone and the route are unchanged, pending the user's ground check.)
+Last updated: 2026-12-08 (R8 stage (e) accepted. Fix pack after it built on branch `r8-osm`: quicker steering, solid
+buildings and objects, the minimap. Stopped for the user's drive; stage (f) not started. The school zone and the route are unchanged, pending the user's ground check.)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -23,7 +23,145 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 
 R2 was built in four stages with a stop after each; all four were accepted.
 
-## R8 stage (e): traffic on the real map (2026-12-08; stopped here, (f) not started)
+## Fix pack after stage (e) (2026-12-08; stopped here for the user's drive, (f) not started)
+From the user's drive of stage (e). Branch `r8-osm`, pushed. Stage (e) itself is accepted.
+
+### 1. Steering
+**Changed:** `steerRateDeg` 40 → 70 °/s (road wheels), `kbSteerRampTime` 0.6 → 0.35 s (keys, centre to full): the
+values you liked in F1. Nothing else: the lock (35°), the speed-sensitive limit (`latAccelCmd` 5.5 m/s²) and the key
+ramp slowing above 40 km/h were already there and are unchanged.
+
+| | Before | After |
+| --- | --- | --- |
+| Keys, lock to lock, standing | 1.52 s | **0.92 s** |
+| Keys, centre to full lock | 0.88 s | **0.50 s** |
+| Keys, full lock back to centre (key released) | 0.65 s | 0.42 s |
+| Keys, centre to full at 55 km/h (full is less lock there) | 0.75 s | 0.43 s |
+| Turning circle, curb to curb | 10.4 m | 10.4 m (unchanged; a mid-size sedan is about 10.5 to 11) |
+| Right turn from the curb lane, 15 km/h, 3.3 m lanes, 5 m curb radius, keys only | fits, 0.44 m to spare, key down 3.0 m before the corner | fits, **0.52 m**, key down 2.0 m before |
+| The same at 20 km/h | fits, 0.21 m | fits, 0.29 m |
+| The same, 3.5 m lanes and 6 m radius (the practice town) | fits, 0.72 m | fits, 0.74 m |
+| The same, 3.0 m lanes (the narrowest on the map) | fits, 0.26 m | fits, 0.13 m |
+| Residential left, two 3.3 m lanes each street, 15 km/h | fits, 0.18 m | fits, 0.14 m |
+| Full key for 1 s at 50 km/h: peak cornering / sideslip | 5.4 m/s² / 0.5° | 5.5 m/s² / 0.7°, settles |
+| The same at 60 km/h | 5.2 m/s² / 0.8° | 5.5 m/s² / 0.8°, settles |
+
+- The turn tests are a key-only driver (`tests/steeringBench.ts`): one key from a chosen point to a chosen heading,
+  tapping to hold part lock; every combination is tried and the best kept. "Room" is the least distance from any
+  corner of the car to the curb or the lane's edge.
+- **Read this honestly:** both turns fitted before too. What the change buys is time: the wheels are at full lock
+  0.38 s sooner, so the turn can start a metre later and needs less planning. The differences in room (a few cm
+  either way) are within the search's step. Whether it feels smoother and sharper is yours to judge.
+- No snapping: a 0.1 s tap is 29 % of the key's travel and 7° at the wheels.
+
+**Recorded practice-town drives** (every trace moves, since the car steers differently; results compared one by one):
+43 of 46 guard drives have the same outcome, points, time and events. The three that differ:
+- rolling driver, seed 2: ends 0.017 s later (35.217 s). Steering only.
+- rolling driver, seed 5: ends 0.1 s earlier (53.867 s). Steering only.
+- flat-out driver, seed 5: failed at the same instant (7.48 s), now for "Collision with another vehicle" instead of
+  excessive speed. It runs into the back of a traffic car on the very tick it reaches the speed fail; cars are solid
+  now and the contact is found as the car moves, before the speed check. (Checked: the car is 4.6 m ahead, centre to
+  centre, bumper to bumper.) This one is from item 2, not from steering.
+
+### 2. Solid things
+- **Solid now, on both maps:** buildings (houses, garages, the school, the blocks), tree trunks, street lights,
+  power poles, hydrants, mailboxes, sign posts, fences, parked cars and traffic. Practice town: 500 buildings,
+  2438 trees, 116 poles, 134 fence runs, 19 signs. Real map: 1869 buildings, 2488 trees, 986 poles, 471 parked cars.
+- **Curbs are as they were:** mountable, felt and marked.
+- **Hitting one:** the car is put back to the last clear place on its way (within 3 % of that tick's move: under
+  1 cm at 50 km/h) and stops dead. No bounce, no slide along the wall. It can back away or steer off: a move is
+  refused only if it makes a contact that was not there before.
+- **Marked** under the rule pack: `collision.object` "Struck a fixed object" (new, automatic fail, placeholder like
+  every value in the pack), `collision.parked`, `collision.vehicle`. In the road test it ends the test. On the free
+  drive the drive goes on and every new contact is marked (before, only the first automatic fail of a free drive was
+  recorded; that is fixed).
+- **In the sim, pure and deterministic:** `src/sim/solids.ts` (circles and polygons in 16 m cells). The lists come
+  from the same layouts the renderer draws (`src/world/solids.ts`). Model footprints are in
+  `src/world/sceneryModels.json` (`npm run world:models` rewrites it from the model files; a test checks it), so the
+  sim does not depend on models being loaded.
+- **The AI still never causes a collision:** its rules are untouched, and the stage (e) soak and R6 tests pass
+  unchanged. A traffic car that stops against the player does not push through; the player can still drive away.
+- **Tests** (`tests/solids.test.ts`): a drive into a building, a pole, a tree and a parked car on the real map, each
+  stopped within 5 cm, facing as it came, marked once, pushed against for 2 s without moving or a second mark,
+  backed away, hit again for a second mark; a traffic car; a curb still mounts; the road test ends on a boulevard
+  tree; same drive twice is identical; the careful driver still scores 0 on six seeds.
+
+**Short of what you may expect**
+- A glancing touch stops the car as dead as a square hit. Real cars scrape along; this one does not.
+- Not solid: garbage carts, tree crowns (only trunks), people, the school-zone and signal furniture that does not
+  exist yet. Blocks are solid to their drawn outline; houses to their model's rectangle (a carport is solid too).
+- The speed at impact does not change anything (no damage, no bigger penalty).
+- `src/sim` now imports the layout arithmetic that lives under `src/render/` (houseLayout, treeLayout, realLayout,
+  realTrees) through `src/world/solids.ts`. Those files have no Three.js in them, so rule 1 holds in fact, but they
+  sit in the wrong folder. Moving them to `src/world/` is a rename I did not do in a fix pack.
+- The real map's scenery is now laid out twice at start-up (once for the sim, once for the renderer).
+
+### 3. Minimap
+- Round, bottom left, 176 px (150 px with the small HUD, 112 px top left on a phone). Ahead is up; a red N rides the
+  rim. Streets (from the lane graph, so both maps draw the same way), buildings faintly, the river in blue, traffic
+  as light dots, the player as a red arrow, the test route in yellow with the next turn in white and ringed.
+- Sees 90 m standing still, widening smoothly to 150 m at 60 km/h (`minimapNear`, `minimapFar` in F1).
+- Cheap: a 2D canvas of its own, paths built once in 128 m cells, a dozen cells stroked per redraw, redrawn every
+  other frame. No extra 3D pass.
+- Toggle: "Minimap" in the menu, and `Minimap` in the F1 panel (Render). On both maps.
+- `docs/shots/r8-fix1/`: `minimap-downtown`, `minimap-city-park`, `minimap-turning`, `minimap-at-speed`,
+  `minimap-practice-town`, each with a `-close` crop of the map alone and a `-before` (the same frame, minimap off).
+
+**Short of the brief**
+- The river is its bank lines drawn 9 m wide, not a filled area: the world data has lines, not a polygon.
+- Roads are lane-wide strokes; a wide junction shows as its turning paths, with small gaps between them.
+- The practice town's "route" is a straight line up the test road to the pull-over, drawn by hand in `main.ts`.
+- The route finder calls 50 turns on the 4.7 km real route; some are bends in one street. The highlight is the next
+  of those, which is sometimes a bend rather than a junction.
+- No street names, no destination marker.
+- Looked at in the pictures: when the car is at the next turn, the white ring sits on the player's arrow and half
+  hides it (`minimap-turning`). Traffic dots are small (2.6 px) and light on a grey road: readable in the close
+  crops, easy to miss at a glance. Parked cars are not drawn, only moving traffic. At City Park the bookmark's car
+  faces against the route, so the ringed turn is behind it: correct by the route, odd to look at.
+
+### 4. The three frames over 25 ms
+Explained in the stage (e) section below ("where the three long frames were"): in each of them the page's own script
+took its normal 6 to 8 ms, nothing was compiled or uploaded, and the frame's length was a whole multiple of the
+screen's 6.9 ms; frames of the same kind come at the same rate with no traffic. So it is not spawning and not
+culling. **No cheap fix was found, and none was made.** This pack's two runs show the same picture: 2 frames over
+25 ms on each chip (27.7 and 48.5 ms), script 4.0 to 6.2 ms in all four, GPU time normal.
+- A traced run (what the browser's own processes were doing in those frames) was opened with your OK and **failed in
+  my script**: the trace of the whole route is over 512 MB, more than Node holds in one string, and it was lost.
+  `scripts/perf-run.mjs --trace` now reads the trace object by object (tested headless). It has not been run again:
+  that is a fourth window and needs your OK.
+- Still open for (f): that trace, the page's roughly 90 MB/s of short-lived garbage, and the longest script frame.
+
+### Performance (measured once at the end, Busy)
+`npm run perf`, real map, Busy, the test route at 50 km/h, visible Chrome pinned to one chip, one run each.
+
+| | Stage (e) | Fix pack | Target |
+| --- | --- | --- | --- |
+| Medium, RTX 3050 Ti, driving | 131.1 fps, worst 69.6 ms, 2 over 25 ms | **130.2 fps**, p95 13.9 ms, worst 48.6 ms, **2 over 25 ms** | 60 fps: met. No frame over 25 ms: **not met** |
+| Medium, RTX, standing (three places) | | 131.6 / 130.5 / 139.6 fps, worst 21 ms, 0 over | met |
+| Low, AMD Radeon, driving | 97.2 fps, worst 48.6 ms, 1 over | **96.8 fps**, p95 14 ms, worst 48.5 ms, **2 over 25 ms** | 60 fps: met. No frame over 25 ms: **not met** |
+| Low, AMD, standing | | 94.9 / 93.5 / 104.5 fps, worst 20.8 ms, 0 over | met |
+
+- Solids and the minimap cost under 1 fps in either run (script per frame: 5.66 ms Medium, 4.4 ms Low). That
+  difference is inside what one run against another varies by; it is not a measured cost of either feature.
+- The perf run's route follower places the car itself, so it does not exercise the solid stop.
+- Draw calls: 137 average, 160 at most (Medium); 52 and 73 (Low).
+
+### Browser tests
+All 50 pass (45 existing, 5 minimap). One needed a change: `e2e/boot.spec.ts` let go of the wheel for 5.5 s after
+pulling out, pointing 2.4° right, and now ran into a parked car (solid, and an automatic fail). Its driver now keeps
+the lane through the coast and the stop, as `e2e/pause.spec.ts` already did. That is the test's driver, not the game.
+
+### For the user to judge
+1. Steering: keys in town at 15 to 30 km/h, a right turn from the curb lane, a residential left. Smoother and
+   sharper, or now too quick? Then 50 to 60 km/h on 2nd Ave N or Spadina: stable?
+2. Drive into a building, a pole, a parked car and the back of a traffic car. Does the stop read as a crash? Is the
+   dead stop on a glancing touch acceptable, or do you want the car to slide along walls?
+3. Back out after a crash and carry on: any place the car gets stuck for good?
+4. Minimap: size, corner, colours; does the rotation read; is the route line and the next-turn ring clear; is the
+   zoom with speed right (90 m to 150 m)?
+5. Minimap off in the menu and in F1: gone on both?
+
+## R8 stage (e): traffic on the real map (2026-12-08; accepted by the user)
 Full account: `docs/R8-PLAN.md`, "Stage (e) as built". Branch `r8-osm`, pushed.
 
 **Your decisions, recorded**

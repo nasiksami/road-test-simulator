@@ -184,6 +184,9 @@ describe('pulling out', () => {
 describe('leaving the roadway', () => {
   it('is an automatic fail', () => {
     const s = newSim();
+    // (Without the solid things: turning hard right from the curb, the car meets a boulevard tree before it is
+    // far enough off the road to be failed for leaving it. That drive is in tests/solids.test.ts.)
+    s.solids = null;
     for (let i = 0; i < 60 * 20 && s.phase === 'driving'; i++) step(s, input({ throttle: 0.5, steer: 1 }));
     expect(s.autoFail).toBe('Left the roadway');
     expect(s.outcome).toBe('failed');

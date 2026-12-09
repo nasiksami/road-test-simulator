@@ -37,6 +37,8 @@ export const saskatchewan: RulePack = {
     autoFail('collision.pedestrian', 'Struck a pedestrian in the crosswalk'),
     autoFail('collision.vehicle', 'Collision with another vehicle'),
     autoFail('collision.parked', 'Struck a parked vehicle'),
+    // Placeholder, like every value here: hitting a building, pole, sign, tree or fence.
+    autoFail('collision.object', 'Struck a fixed object'),
     points('pullOver.noSignal', 1, 'No right signal before pulling over'),
     points('pullOver.noShoulderCheck', 1, 'No right shoulder check before pulling over'),
     points('pullOver.farFromCurb', 1, 'Parked too far from the curb'),

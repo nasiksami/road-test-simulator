@@ -38,8 +38,9 @@ export function record(s: SimState, ruleId: RuleId, place?: string, detail?: Rul
   const label = formatLabel(rule.label, detail);
   const where = place ?? sectionAt(s);
   if (rule.autoFail) {
-    if (s.autoFail) return;
-    s.autoFail = label;
+    // A road test ends at its first automatic fail. A free drive goes on, and every one is marked.
+    if (s.autoFail && !s.free) return;
+    s.autoFail ??= label;
     s.events.push({ ruleId, label, pts: null, where, t: s.t, auto: true, detail });
     return;
   }
