@@ -13,7 +13,9 @@ import { CAMERA_MODES, CAMERA_NAMES, type CameraMode } from './render/rig';
 import { View, type ViewOptions } from './render/view';
 import { saskatchewan } from './rules/packs/saskatchewan';
 import { FIXED_DT, MS_TO_KMH, NO_INPUT, createSim, endSim, setSignal, startSim, step, toggleGear, toggleLowBeam, type SimState } from './sim';
+import { GameAudio, type AudioDebug } from './audio/gameAudio';
 import { IndicatorRelay } from './audio/indicatorRelay';
+import { buildAmbienceMap } from './audio/soundModel';
 import { DebugPanel, loadTuning } from './ui/debugPanel';
 import { byId } from './ui/dom';
 import { Hud } from './ui/hud';
@@ -32,7 +34,7 @@ import type { StreetWorld } from './world/streetWorld';
 declare global {
   interface Window {
     /** Read-only handle for the Playwright scripted drive. Not an API. */
-    __rts?: { readonly sim: SimState; readonly draw: { calls: number; triangles: number; shadowTriangles: number; mirrors: Record<string, number> }; readonly quality: Readonly<Record<string, number>>; readonly street: { tiles: number; meshes: number; triangles: number } | null; readonly relayClicks: number; readonly tuning: Readonly<Tuning>; showCar(visible: boolean): void; mouseLook(dx: number, dy: number): void; recentre(): void; advance(seconds: number): number; manual(on: boolean): void; perf?: { place(x: number, z: number, h: number): void; drive(kmh: number): void; readonly driving: boolean; readonly travelled: number; start(): void; stop(): PerfRecording; resolution(): unknown; gpu: string } };
+    __rts?: { readonly sim: SimState; readonly audio: AudioDebug; readonly draw: { calls: number; triangles: number; shadowTriangles: number; mirrors: Record<string, number> }; readonly quality: Readonly<Record<string, number>>; readonly street: { tiles: number; meshes: number; triangles: number } | null; readonly relayClicks: number; readonly tuning: Readonly<Tuning>; showCar(visible: boolean): void; mouseLook(dx: number, dy: number): void; recentre(): void; advance(seconds: number): number; manual(on: boolean): void; perf?: { place(x: number, z: number, h: number): void; drive(kmh: number): void; readonly driving: boolean; readonly travelled: number; start(): void; stop(): PerfRecording; resolution(): unknown; gpu: string } };
   }
 }
 
@@ -249,6 +251,7 @@ async function boot(): Promise<void> {
     pauseCard.hidden = !on;
     hud.setVisible(!on);
     touchPad.hidden = on || !touchUI;
+    audio.setScene(on ? 'paused' : sim.phase === 'driving' ? 'driving' : 'menu');
     if (on) {
       releaseMouse();
       byId<HTMLButtonElement>('resumeBtn').focus();
@@ -275,7 +278,7 @@ async function boot(): Promise<void> {
     mouseMode.value = String(tuning.input.mouseMode);
     difficulty.value = String(tuning.traffic.difficulty);
   };
-  const panel = new DebugPanel(stage, tuning, () => { syncMouseMode(); qualityEdited(); }, gpuLabel(view.gpuName()));
+  const panel = new DebugPanel(stage, tuning, () => { syncMouseMode(); syncVolumes(); qualityEdited(); }, gpuLabel(view.gpuName()));
   panel.onBenchmark = () => qualityControl.startBenchmark();
   ui.debug = panel;
   showQuality();
@@ -300,8 +303,25 @@ async function boot(): Promise<void> {
   });
   syncMouseMode();
 
-  // The indicator's relay: the hook the indicator click sound attaches to in R4. Nothing plays yet.
-  const relay = new IndicatorRelay();
+  // Sound (R4). It only reads the sim. Nothing exists until the first click or key press (browser autoplay rules).
+  const audio = new GameAudio(
+    () => ({ master: tuning.audio.master, engine: tuning.audio.engine, effects: tuning.audio.effects, music: tuning.audio.music, mute: tuning.audio.mute === 1 }),
+    street ? buildAmbienceMap(street.buildings.filter((b) => b.kind === 'block').map((b) => b.poly), street.areas.filter((a) => a.kind === 'park').map((a) => a.poly)) : null,
+  );
+  const unlockAudio = (): void => audio.unlock();
+  window.addEventListener('pointerdown', unlockAudio);
+  window.addEventListener('keydown', unlockAudio);
+  const volumeSliders: Array<[HTMLInputElement, 'master' | 'engine' | 'effects' | 'music']> = [
+    [byId<HTMLInputElement>('volMaster'), 'master'], [byId<HTMLInputElement>('volEngine'), 'engine'],
+    [byId<HTMLInputElement>('volEffects'), 'effects'], [byId<HTMLInputElement>('volMusic'), 'music'],
+  ];
+  const syncVolumes = (): void => { for (const [el, key] of volumeSliders) el.value = String(tuning.audio[key]); };
+  for (const [el, key] of volumeSliders) {
+    el.addEventListener('input', () => { tuning.audio[key] = Number(el.value); panel.refresh(); panel.save(); });
+  }
+  syncVolumes();
+  // The indicator's relay clicks as the lamp switches, so the tick is in time with it.
+  const relay = new IndicatorRelay((on) => audio.click(on));
 
   const input = new InputReader({
     canvas,
@@ -314,6 +334,7 @@ async function boot(): Promise<void> {
       else if (action === 'toggleGear') toggleGear(sim);
       else if (action === 'toggleLowBeam') toggleLowBeam(sim);
       else if (action === 'pause') setPaused(!paused);
+      else if (action === 'mute') { tuning.audio.mute = tuning.audio.mute === 1 ? 0 : 1; panel.refresh(); panel.save(); }
       else if (paused && action !== 'restart' && action !== 'toggleDebug') return;
       else if (action === 'toggleCamera') setCamera(CAMERA_MODES[(CAMERA_MODES.indexOf(camera) + 1) % CAMERA_MODES.length] ?? 'cockpit');
       else if (action.startsWith('view')) setCamera(CAMERA_MODES[Number(action.slice(4)) - 1] ?? camera);
@@ -329,6 +350,9 @@ async function boot(): Promise<void> {
     view.reset();
     sim = newSim(pickSeed());
     startSim(sim);
+    audio.unlock();
+    audio.reset(sim);
+    audio.setScene('driving');
     byId('startCard').hidden = true;
     hideScoreSheet();
     hud.show(rules.passMax);
@@ -342,6 +366,7 @@ async function boot(): Promise<void> {
     touchPad.hidden = true;
     releaseMouse();
     showScoreSheet(sim);
+    audio.setScene('score');
   }
 
   startBtn.addEventListener('click', begin);
@@ -380,7 +405,7 @@ async function boot(): Promise<void> {
 
   // Development only: lets a debugging script reach the renderer and scene from the browser console.
   if (import.meta.env.DEV) (window as unknown as { __view: unknown }).__view = view;
-  window.__rts = { get sim() { return sim; }, get draw() { return view.stats(); }, quality: tuning.quality, street: view.streetBuilt(), get relayClicks() { return relay.clicks; }, showCar: (visible) => view.showPlayer(visible), tuning, mouseLook: (dx, dy) => input.mouseLook(dx, dy), recentre: () => input.recentre(), advance, manual: (on) => { manualStep = on; } };
+  window.__rts = { get sim() { return sim; }, get audio() { return audio.debug(); }, get draw() { return view.stats(); }, quality: tuning.quality, street: view.streetBuilt(), get relayClicks() { return relay.clicks; }, showCar: (visible) => view.showPlayer(visible), tuning, mouseLook: (dx, dy) => input.mouseLook(dx, dy), recentre: () => input.recentre(), advance, manual: (on) => { manualStep = on; } };
 
   /** Test hook: run the sim forward now, in the same fixed steps as the frame loop and with the live input (held keys,
       head), without waiting for frames. Software rendering in headless Chromium draws a frame every few seconds, and
@@ -507,6 +532,7 @@ async function boot(): Promise<void> {
     }
     hud.update(sim);
     minimap.draw(sim, tuning.render.minimap === 1, tuning.render.minimapNear, tuning.render.minimapFar);
+    audio.frame(sim, camera === 'cockpit', input.horn && !paused, dt);
     view.draw(sim, benchCamera ? { camera: benchCamera, head: { yaw: 0, pitch: 0 } } : paused ? { camera: 'orbit' } : { camera, head: input.headNow }, dt);
     qualityControl.frame(frameMs);
     panel.frame(now, frameMs, sim, input.telemetry, view.stats());

@@ -381,6 +381,14 @@ export const TUNING_SPEC = {
     maxPixelRatio: p(2, 0.5, 2, 0.25, '×', 'Resolution cap (device pixels per CSS pixel)'),
     detailRange: p(1, 0.4, 1, 0.05, '×', 'Detail distance: scales how far trees, shrubs, houses, furniture and parked-car detail reach'),
   },
+  audio: {
+    // R4: the volume sliders of the menu. 0 to 1; the gain is the square, so the lower half is useful.
+    master: p(0.8, 0, 1, 0.05, '', 'Master volume'),
+    engine: p(0.7, 0, 1, 0.05, '', 'Engine volume'),
+    effects: p(0.8, 0, 1, 0.05, '', 'Effects volume (tyres, wind, traffic, horn, ambience)'),
+    music: p(0.5, 0, 1, 0.05, '', 'Music volume (menus and score screen only)'),
+    mute: choice(0, 'Mute everything (M)', OFF_ON),
+  },
   traffic: {
     // R6 stage (c1): the traffic AI. Read by the simulation, so every number here is part of what a replay needs.
     // The car count is taken at the start of each test from the preset then in force.
@@ -447,6 +455,7 @@ export type DriverTuning = Values<typeof TUNING_SPEC.driver>;
 export type CameraTuning = Values<typeof TUNING_SPEC.camera>;
 export type QualityTuning = Values<typeof TUNING_SPEC.quality>;
 export type TrafficTuning = Values<typeof TUNING_SPEC.traffic>;
+export type AudioTuning = Values<typeof TUNING_SPEC.audio>;
 export interface Tuning {
   vehicle: VehicleTuning;
   input: InputTuning;
@@ -456,6 +465,7 @@ export interface Tuning {
   camera: CameraTuning;
   quality: QualityTuning;
   traffic: TrafficTuning;
+  audio: AudioTuning;
 }
 
 export const TUNING_SECTIONS: { key: TuningSection; title: string }[] = [
@@ -467,6 +477,7 @@ export const TUNING_SECTIONS: { key: TuningSection; title: string }[] = [
   { key: 'render', title: 'Lighting, shadows and effects' },
   { key: 'car', title: 'Car look, cockpit and body lean' },
   { key: 'traffic', title: 'Traffic AI' },
+  { key: 'audio', title: 'Sound' },
 ];
 
 /** A fresh, independent copy of the starting values. */

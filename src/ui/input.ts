@@ -5,15 +5,16 @@ import { HeadControl, KeyboardEasing, MouseSteer, pedalFromAxis, shapeStick, str
 /* Reads the keyboard, touch buttons, mouse and gamepad (or wheel) and produces one Input per sim tick.
    Shaping lives in inputMapping.ts; this file only talks to the browser. */
 
-export type Action = 'signalLeft' | 'signalRight' | 'toggleLowBeam' | 'toggleGear' | 'toggleCamera' | 'restart' | 'toggleDebug'
+export type Action = 'signalLeft' | 'signalRight' | 'toggleLowBeam' | 'toggleGear' | 'toggleCamera' | 'restart' | 'toggleDebug' | 'mute'
   | 'view1' | 'view2' | 'view3' | 'view4' | 'view5' | 'view6' | 'pause';
 
-const HELD = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyB', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
+const HELD = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyB', 'KeyG', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
 const ACTIONS: Record<string, Action> = {
   KeyZ: 'signalLeft',
   KeyC: 'signalRight',
   KeyX: 'toggleGear',
   KeyH: 'toggleLowBeam',
+  KeyM: 'mute',
   KeyV: 'toggleCamera',
   Digit1: 'view1',
   Digit2: 'view2',
@@ -70,6 +71,11 @@ export class InputReader {
   private padLookBack = false;
   private padButtons: boolean[] = [];
   readonly telemetry: InputTelemetry = { keyboardSteer: 0, padSteer: 0, mouseSteer: 0, gamepad: 'none', headYawDeg: 0, headPitchDeg: 0 };
+
+  /** The horn key is down. Sound only: the sim does not know about the horn. */
+  get horn(): boolean {
+    return this.keys.has('KeyG');
+  }
 
   constructor(private readonly options: InputOptions) {
     window.addEventListener('keydown', (e) => {

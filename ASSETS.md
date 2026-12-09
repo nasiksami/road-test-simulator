@@ -102,6 +102,11 @@ offered under the ODbL. Licence checked on https://www.openstreetmap.org/copyrig
 | Street furniture | (none: built at run time) | Street lights, hydrants, community mailboxes (generic, no markings), carts, fences and power poles are made from boxes and cylinders in `src/render/furniture.ts`. |
 | `manifest.json` | `manifest.json` | Written by `npm run assets`: the list of files and sizes the game's loader reads first. |
 
+## Sound (R4)
+No sound file is shipped. Every sound is made in the browser as it plays (`src/audio/gameAudio.ts`), and the menu
+music is a short piece written for this game and played by the game (`src/audio/musicScore.ts`): our own work, so
+there is nothing to license or credit. If a recording replaces any of it later, it is recorded here first.
+
 ## Notes
 - Up to M1 no asset files shipped; the sky HDRI (R1) was the first. Traffic cars are still boxes built in code (houses ship from R5
   stage (b), trees and shrubs from stage (c), parked cars and the sign atlas from stage (d)); the UI uses system fonts.

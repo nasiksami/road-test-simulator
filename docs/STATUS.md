@@ -1,7 +1,7 @@
 # Status
 
-Last updated: 2026-12-08 (R8 stage (e) accepted. Fix pack after it built on branch `r8-osm`: quicker steering, solid
-buildings and objects, the minimap. Stopped for the user's drive; stage (f) not started. The school zone and the route are unchanged, pending the user's ground check.)
+Last updated: 2026-12-08 (R4 Sound built on branch `r8-osm`, after the fix pack and its follow-ups. Stopped for the
+user to listen; R8 stage (f) not started. The school zone and the route are unchanged, pending the user's ground check.)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -14,7 +14,7 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | R1 Rendering foundation | PBR pipeline, HDRI sky, cascaded shadows, post-processing, quality presets, asset pipeline, five camera bookmarks | Done. Accepted by the user and merged. **Frame rate on the reference machine still not reported.** |
 | R2 The car | Real car model, wheels, interior, lights, three mirrors | Done. All four stages accepted by the user, merged into master. Generic Sedan (scaled to 0.9) as the player's car; the Kiri '86 is kept for traffic in R6. **Frame rate on the reference machine still not reported.** |
 | R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | Done. All three stages accepted, merged into master. Smaller HUD in the bonnet view too (the user's last fix). **Frame rate on the reference machine still not reported.** |
-| R4 Sound | Engine loops by rpm and load, tyres, wind, indicator, horn, ambience | Not started |
+| R4 Sound | Synthesized engine, tyres, wind, curb and collision sounds, indicator, horn, traffic in 3D, ambience, menu music, volume sliders | **Built on `r8-osm` (2026-12-08). Waiting for the user's ears.** |
 | R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | Done. Declared complete by the user, merged into master and deployed. Stage (e) part one (Copy results, Low preset) shipped; **the benchmark was never pasted**, so detail distances and budgets were not tuned. |
 | R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | **Paused after (c2)** (user, 2026-12-07). (a0) to (c2) accepted (the user drove (c2), 2026-12-07). Merged into master and deployed. (c3) pedestrians and (d) animated people follow R8, on the real map. (e) traffic lights moved into R8. Plan approved: `docs/R6-PLAN.md`. |
 | R7 Atmosphere | Time of day, night, rain, snow, grip by conditions | Not started |
@@ -23,7 +23,82 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 
 R2 was built in four stages with a stop after each; all four were accepted.
 
-## Fix pack after stage (e) (2026-12-08; stopped here for the user's drive, (f) not started)
+## R4 Sound (2026-12-08; stopped here for the user's ears, R8 (f) not started)
+Built on `r8-osm` at the user's instruction, after the fix pack's follow-ups (below). **I cannot hear any of it.**
+What follows is what plays when; whether it sounds like a car is yours to judge.
+
+**How it is made.** All of it is synthesized in Web Audio as it plays: no sound file is loaded (0 MB). The sim is
+untouched: the sound reads `sim` each frame and nothing else (`src/audio/gameAudio.ts`); what each sound should be
+doing is plain arithmetic in `src/audio/soundModel.ts`, tested in Node (`tests/sound.test.ts`, 16 cases). Sound
+starts on the first click or key press. If the browser refuses audio the game carries on silent.
+
+| Sound | What drives it | What to listen for |
+| --- | --- | --- |
+| Engine | `rpm`, `throttle` (after the engine's lag), the gear change's torque cut. A four-cylinder note: 26.7 Hz at 800 rpm, 100 Hz at 3000 | In Park: a steady idle that is not perfectly even. Pressing the gas: louder **and** brighter, not just higher. Lifting off at the same speed: quieter and duller at the same pitch |
+| Creep | the same, from the sim's creep | Release the brake in Drive: the note barely changes but the tyres start to whisper |
+| Gear changes | `gearNum` and the torque cut | Accelerate firmly from rest: at each change the engine drops out for a moment, a soft thud, and the note comes back lower |
+| Tyre roll | speed; off the road when two or more wheels are up over the curb | A hiss that rises with speed; on the grass it turns lower, rougher and louder |
+| Tyre squeal | sideways and braking force against the grip (from 80 % of it), above 12 km/h | Hard cornering at 40 to 50 km/h, or Space (hard brake) from speed. None in normal driving |
+| Curb | `curb.hits` (a thump per wheel strike) and `curb.scrape` | Mount a curb: one thump per wheel. Drive along with one side up: a gritty drag |
+| Collision | `hitN`, `hitV` (new this session) | A thud and crunch, bigger with speed, with a short rattle after a hard one |
+| Scrape along a wall | `scrapeV` | A harsh, ringing scrape for as long as the car slides along it |
+| Indicator | the lamp's own on/off (`IndicatorRelay`) | Tick as the lamp lights, lower tock as it goes out: watch the dash arrow against the sound |
+| Horn | **G** held (new key) | Two notes together. Sound only: no rule hears it |
+| Wind | speed squared | Nothing in town; clear from about 60 km/h; quieter inside than on the chase cameras |
+| Traffic | the six loudest AI cars within 70 m, each placed left/right and front/back, with pitch shift as they pass | Stand at a corner on Busy: cars come from one side, pass, and fade to the other, falling in pitch. Use headphones |
+| Ambience | the map: floor area of big buildings per 80 m cell, and the parks | Downtown (2nd Ave N at 25th): a low city hum (0.71 against 0.13 in the park). City Park: quieter, leaves, now and then a bird |
+| Music | menu and score screen only | A slow four-chord piece. It must stop the moment you press Start and never play while driving or paused |
+
+- **Inside and outside:** in the driver's seat everything outside is dulled (a 3.2 kHz filter); on the other cameras
+  it is open.
+- **Volume:** sliders for Master, Engine, Effects and Music in the menu, the same four plus Mute in F1 (Sound). **M**
+  mutes. Saved with the other settings.
+- **Cost:** `frame()` took 0.13 ms on average in the headless test (software rendering on the same CPU, so if
+  anything pessimistic). Not measured on the reference GPUs: no perf window was opened for this.
+- **Browser test** (`e2e/sound.spec.ts`): locked before the first click; music in the menu; silent with the music
+  slider at 0; idle note 26.9 Hz; 114.8 Hz after 4 s of acceleration; the tick count equals the lamp's switch count;
+  M silences the output and brings it back; pause is silent; the score screen has music.
+
+**Decisions I made that you may want otherwise**
+- **Music is synthesized too**, written for this game (`src/audio/musicScore.ts`), instead of a CC0 or CC BY
+  recording: no licence to track and no download. If you would rather have a recorded track, say so and I will
+  propose specific CC0 ones.
+- **No recordings at all.** Your brief allowed them "where they sound better". I cannot hear which do. The likeliest
+  to be worth replacing with CC0 recordings: the horn, the collision, and the ambience (synthetic birds especially).
+- **Horn on G**, mute on **M**. No horn on the gamepad or the touch pad yet.
+- Ambience sits on the Effects slider.
+
+**Known shortfalls**
+- The engine is one four-cylinder voice with no separate exhaust, no induction roar at full throttle and no
+  overrun burble. Traffic cars are a hum and tyre noise, all the same character.
+- No reversing sound, no door, starter or handbrake, no rain. No brake squeal (the spec's original list had it).
+- Squeal is one pitch family; it does not tell front from rear.
+- The practice town has no map of parks or big buildings, so its ambience is one fixed light mix.
+- The sound follows the car, not the camera: on the top-down view traffic is still heard from the driver's seat.
+
+### Follow-ups to the fix pack (2026-12-08, commit `a2a5325`)
+- **Glancing hits scrape.** From the last clear place the tick's move is tried turned 5°, 10° ... up to 30°
+  (`scrapeMaxDeg`) to either side; the smallest turn that is clear is taken, so the car slides along the thing. It
+  keeps the along part of its speed (cos of the turn), loses 3 m/s² (`scrapeDecel`) while scraping, and yaws up to
+  40°/s toward the line. Steeper hits stop dead as before. Marked once per contact; a contact now lasts while the
+  car is within 0.3 m of anything, so a long scrape is one collision, not several. Tests: 10° and 20° to a wall at
+  40 km/h slide, stay on their side and are marked once; 45° and 90° stop dead; 0° in tuning restores the old stop.
+  No recorded practice-town drive changed.
+- **Minimap.** The arrow is drawn last, edged white, and the next-turn ring is left off within 20 px of it. Traffic
+  dots are 4 px, dark with a white edge. The river is filled: its four bank lines close into one area (two gaps
+  bridged across the river's width where the map data stops) with one island. The next turn is only one made inside
+  a junction: 27 of the route's 50 direction changes. A bend that happens to lie inside a junction would still
+  count. Pictures: `docs/shots/r8-fix2/`.
+
+### For the user to judge (this session)
+1. Sound, each row of the table above, with headphones for the traffic.
+2. The balance: is the engine too loud or too quiet against tyres and wind at 50 km/h? Is the music level right?
+3. Does anything click, crackle or drone? Say where.
+4. Scraping: brush a wall or a parked car at a shallow angle. Does 30° feel like the right line between a scrape
+   and a stop?
+5. Minimap: dots and river as you wanted?
+
+## Fix pack after stage (e) (2026-12-08; accepted by the user)
 From the user's drive of stage (e). Branch `r8-osm`, pushed. Stage (e) itself is accepted.
 
 ### 1. Steering
