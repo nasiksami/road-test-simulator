@@ -87,6 +87,9 @@ Done when: sitting in the cockpit looks like sitting in a car, and the chase vie
 Done when: every view is usable for driving and the shoulder check works from head movement alone.
 
 ### R4 Sound
+Decision (user, 2026-12-08): the engine is synthesized in Web Audio from the sim's rpm, throttle and load, not played
+from recorded loops; recordings only where they sound better and are CC0 or CC BY. Music in menus and on the score
+screen only. Volume sliders for master, engine, effects and music. The three lines below are the original plan.
 - Engine: recorded loops crossfaded by rpm and load. Fall back to synthesis only if no usable CC0 recordings exist.
 - Tyre roll and scrub, wind by speed, brake squeal, indicator tick, horn, gear clunk.
 - Positional audio for other cars. Quiet street ambience. Master volume and mute.

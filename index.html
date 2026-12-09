@@ -11,6 +11,7 @@
   <canvas id="view" tabindex="0" aria-label="Driving view"></canvas>
 
   <div id="hud" hidden>
+    <canvas id="minimap" width="176" height="176" aria-hidden="true"></canvas>
     <div class="panel examiner">
       <span class="eyebrow">Examiner</span>
       <p id="hint"></p>
@@ -74,7 +75,7 @@
   </section>
 
   <section class="card" id="startCard" aria-labelledby="startTitle">
-    <span class="eyebrow">R3 views &middot; Route 1</span>
+    <span class="eyebrow">Road test practice &middot; Route 1</span>
     <h1 id="startTitle">One stop sign, one school zone, one examiner</h1>
     <p class="lede">Drive the route the way you would on a road test. Every error is marked, and you see the score sheet at the end.</p>
     <p id="loadError" hidden></p>
@@ -94,6 +95,7 @@
       <div><span>Signal left, right</span><span><kbd>Z</kbd> <kbd>C</kbd></span></div>
       <div><span>Gear: Park, Drive, Reverse</span><span><kbd>X</kbd></span></div>
       <div><span>Headlights (low beam)</span><span><kbd>H</kbd></span></div>
+      <div><span>Horn (hold), mute</span><span><kbd>G</kbd> <kbd>M</kbd></span></div>
       <div><span>Camera: next, or pick one</span><span><kbd>V</kbd> <kbd>1</kbd>–<kbd>6</kbd></span></div>
       <div><span>Top-down zoom</span><span>mouse wheel</span></div>
       <div><span>Pause</span><span><kbd>P</kbd></span></div>
@@ -117,6 +119,20 @@
         <option value="2">Busy: the most traffic, more small habits (late signals, rolling stops)</option>
       </select>
     </label>
+    <label class="option" for="minimapOn">
+      <span>Minimap</span>
+      <select id="minimapOn">
+        <option value="1">On: round map in the bottom corner</option>
+        <option value="0">Off</option>
+      </select>
+    </label>
+    <div class="option volumes" id="volumes">
+      <span>Sound</span>
+      <label for="volMaster">Master <input type="range" id="volMaster" min="0" max="1" step="0.05"></label>
+      <label for="volEngine">Engine <input type="range" id="volEngine" min="0" max="1" step="0.05"></label>
+      <label for="volEffects">Effects <input type="range" id="volEffects" min="0" max="1" step="0.05"></label>
+      <label for="volMusic">Music <input type="range" id="volMusic" min="0" max="1" step="0.05"></label>
+    </div>
     <label class="option" for="quality">
       <span>Graphics</span>
       <select id="quality">
@@ -134,8 +150,14 @@
         <span id="loadLabel">Loading sky, textures and models</span>
       </div>
       <p class="fine">Point values are placeholders until checked against a real SGI score sheet. Independent project, not affiliated with SGI.</p>
+      <p class="fine"><a id="worldLink" href="?world=saskatoon">Preview: the real Saskatoon streets, with traffic</a></p>
+      <p class="fine" id="mapCredit">Map data <a href="https://www.openstreetmap.org/copyright" rel="license noopener" target="_blank">&copy; OpenStreetMap contributors</a>.</p>
       <details class="fine credits">
         <summary>Credits</summary>
+        <p>Saskatoon street map: <a href="https://www.openstreetmap.org/copyright" rel="license noopener" target="_blank">&copy; OpenStreetMap contributors</a>,
+          available under the <a href="https://opendatacommons.org/licenses/odbl/1-0/" rel="license noopener" target="_blank">Open Database License</a>.
+          The street data built from it for this game is offered under the same licence
+          (<a href="https://github.com/nasiksami/road-test-simulator/blob/master/src/world/SASKATOON-README.md" rel="noopener" target="_blank">details</a>).</p>
         <p>Car: based on "Generic Sedan Car" by Márcio Meireles, licensed under
           <a href="https://creativecommons.org/licenses/by/4.0/" rel="license noopener" target="_blank">CC BY 4.0</a>
           (<a href="https://sketchfab.com/3d-models/generic-sedan-car-58c33766470d46e7b2aed542650494e5" rel="noopener" target="_blank">source</a>).

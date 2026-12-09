@@ -349,6 +349,7 @@ describe('traffic AI (R6 stages (c1) and (c2))', { timeout: 120_000 }, () => {
     const car: AiCar = {
       id: 500, hue: 0, length: 4.6, width: 1.85,
       route: [lane.id, turn.id, ...planRoute(map, turn.to, () => 0.1)], leg: 0, s: lane.length - 2.3 - 0.3,
+      changeAt: new Map(), shift: null, heldT: 0,
       x: 0, z: 0, h: 0, v: 0, a: 0, steer: 0, ay: 0,
       vFactor: 1, headway: 2, reaction: 0.6, stopWait: 1,
       state: 'holding', braking: true, signal: -1,
@@ -433,6 +434,7 @@ describe('traffic AI (R6 stages (c1) and (c2))', { timeout: 120_000 }, () => {
     const car: AiCar = {
       id, hue: id, length, width: 1.85,
       route: [...back.map((e) => e.id), turn.id, ...planRoute(map, turn.to, () => 0.1)], leg, s: Math.max(0, sAlong),
+      changeAt: new Map(), shift: null, heldT: 0,
       x: 0, z: 0, h: 0, v, a: 0, steer: 0, ay: 0,
       vFactor: 1, headway: 2, reaction: 0.6, stopWait: 1,
       state: stoppedAt !== undefined ? 'holding' : 'cruising', braking: stoppedAt !== undefined, signal: 0,

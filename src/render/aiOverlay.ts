@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import { pointOn, trafficMapFor } from '../sim/trafficMap';
+import { pointOn } from '../sim/trafficMap';
 import type { AiState, SimState } from '../sim/types';
-import type { Grid } from '../world/types';
 
 /* The traffic AI drawn over the road (R6 stage (c1)): a debug view, off by default, switched in the F1 panel ("Traffic
    AI: planned paths and states"). For each AI car, its route for the next 60 m and an outline of the car, coloured by
@@ -34,7 +33,7 @@ export class AiOverlay {
   private readonly colours = new Float32Array(MAX_VERTICES * 3);
   private readonly geometry = new THREE.BufferGeometry();
 
-  constructor(private readonly world: Grid) {
+  constructor() {
     this.group.name = 'ai-paths';
     this.group.visible = false;
     this.geometry.setAttribute('position', new THREE.BufferAttribute(this.positions, 3).setUsage(THREE.DynamicDrawUsage));
@@ -48,7 +47,7 @@ export class AiOverlay {
   update(sim: SimState, on: boolean): void {
     this.group.visible = on;
     if (!on) return;
-    const map = trafficMapFor(this.world);
+    const map = sim.map;
     let n = 0;
     const vertex = (x: number, z: number, c: THREE.Color): void => {
       this.positions.set([x, Y, z], n * 3);

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { driveInLane, simWait } from './drive';
+import { driveInLane, keepLane, simWait } from './drive';
 
 /* Boots the production build, runs a short scripted drive with real key presses,
    saves screenshots to artifacts/, and fails on any console error or uncaught exception.
@@ -94,13 +94,14 @@ test('boots, drives a scripted route start, and shows the score sheet', async ({
   await shot(page, '03-cockpit-driving');
 
   // Far chase camera (key 5), coasting toward the stop sign.
+  // Steered all the way: parked cars are solid (fix pack after R8 (e)), and a car left to roll drifts into one.
   await page.keyboard.press('Digit5');
-  await simWait(page, 2.5);
+  await keepLane(page, 2.5);
   await shot(page, '04-chase-camera');
 
   // Brake to a stop and hold the brake.
   await page.keyboard.down('KeyS');
-  await simWait(page, 3);
+  await keepLane(page, 3);
   expect((await probe(page)).kmh).toBe(0);
 
   // The tuning panel opens with F1, shows a frame rate, and does not steal the driving keys:

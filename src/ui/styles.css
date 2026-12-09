@@ -26,6 +26,8 @@ button:focus-visible, #view:focus-visible { outline: 3px solid var(--paint); out
 
 /* ---- HUD */
 #hud { position: absolute; inset: 0; pointer-events: none; }
+#minimap { position: absolute; left: 18px; bottom: 18px; width: 176px; height: 176px; border-radius: 50%; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45); }
+#hud.compact #minimap { width: 150px; height: 150px; left: 12px; bottom: 12px; }
 .panel { position: absolute; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; backdrop-filter: blur(6px); }
 .examiner { top: 16px; left: 16px; max-width: min(430px, calc(100% - 180px)); padding: 10px 14px 12px; border-left: 4px solid var(--paint); }
 .examiner p { margin: 2px 0 0; font-size: 1.02rem; font-weight: 600; text-wrap: balance; }
@@ -91,6 +93,8 @@ kbd { font-family: var(--mono); font-size: 0.8rem; background: rgba(255, 255, 25
 .devices { margin: -8px 0 14px; font-size: 0.85rem; color: var(--muted); }
 .option { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 18px; font-size: 0.92rem; }
 .option select { flex: 1 1 260px; }
+.volumes label { display: flex; align-items: center; gap: 6px; flex: 1 1 150px; font-size: 0.85rem; opacity: 0.9; }
+.volumes input[type=range] { flex: 1 1 80px; min-width: 60px; accent-color: var(--paint); }
 .option .gpu-line { flex: 1 0 100%; opacity: 0.75; font-size: 0.8rem; line-height: 1.35; }
 select { font: inherit; color: var(--ink); background: #20252b; border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
 
@@ -149,6 +153,7 @@ td.clean { color: var(--go); font-weight: 600; }
   #toasts { top: 120px; }
   #cluster { gap: 12px; padding: 8px 12px; }
   #touch .pad { bottom: 160px; }
+  #minimap, #hud.compact #minimap { width: 112px; height: 112px; left: 12px; top: 150px; bottom: auto; }
   .card { padding: 18px; }
   .card h1 { font-size: 1.5rem; }
 }
@@ -158,4 +163,5 @@ td.clean { color: var(--go); font-weight: 600; }
 .credits { flex: 1 1 100%; }
 .credits summary { cursor: pointer; }
 .credits p { margin: 0.4rem 0 0; }
-.credits a { color: inherit; }
+.credits a, #mapCredit a, #worldLink { color: inherit; }
+#mapCredit { flex: 1 1 100%; }

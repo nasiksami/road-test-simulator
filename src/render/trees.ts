@@ -5,6 +5,7 @@ import type { Assets, TreeTextures } from './assets';
 import type { HouseModelInfo, TownLayout } from './houseLayout';
 import { townTrees, treeSize, type TreePlacement, type TreeSpecies } from './treeLayout';
 import { detailLevel, fadeCodes, shadowCascades } from './treeLod';
+import { BatchCuller, PASS_MAIN, PASS_SHADOW } from './batchCull';
 
 /* Trees and shrubs (R5 stage (c)): every tree in the street is one bark BatchedMesh and one leaf BatchedMesh, so all
    of them cost two draw calls in each pass (main view, each shadow cascade, each mirror), and each tree is still
@@ -168,7 +169,6 @@ interface Instance {
 /** What the shadow passes need to know about the cascades: their cameras and depth ranges along the view (m). */
 export interface CascadeInfo { cameras: THREE.Camera[]; ranges: Array<[number, number]> }
 
-const MAIN = -1;
 
 export class Trees {
   readonly group = new THREE.Group();
@@ -194,12 +194,14 @@ export class Trees {
   private textures: TreeTextures | null = null;
   private sizeIndex = -1;
   private cascades: CascadeInfo = { cameras: [], ranges: [] };
-  /** Which pass each mesh's visibility is set up for (MAIN or a cascade), or null after a change. */
-  private readonly passOf = new Map<THREE.BatchedMesh, number | null>();
+  /** Pick the trees each pass draws, one per mesh (see setSlot for the bits). */
+  private barkCuller: BatchCuller | null = null;
+  private leafCuller: BatchCuller | null = null;
   private readonly colour = new THREE.Vector4();
   placements: TreePlacement[] = [];
 
-  constructor(private readonly world: Grid) {
+  /** `real` plants a real map's trees in place of the practice town's. */
+  constructor(private readonly world: Grid, private readonly real?: (species: TreeSpecies[]) => TreePlacement[]) {
     const patchLit = (leaves: boolean) => (shader: Shader): void => {
       Object.assign(shader.uniforms, this.uniforms);
       shader.vertexShader = shader.vertexShader
@@ -253,7 +255,7 @@ export class Trees {
   }
 
   /** Fetch the tree file and textures, then plant the street around the houses already laid out. */
-  async load(assets: Assets, sizeIndex: number, houses: TownLayout, houseModels: HouseModelInfo[], onProgress: (fraction: number) => void = () => {}): Promise<void> {
+  async load(assets: Assets, sizeIndex: number, houses: TownLayout | null, houseModels: HouseModelInfo[], onProgress: (fraction: number) => void = () => {}): Promise<void> {
     const [scene] = await Promise.all([
       assets.model('trees', (f) => onProgress(f * 0.6)),
       this.loadTextures(assets, sizeIndex, (f) => onProgress(0.6 + f * 0.4)),
@@ -325,7 +327,6 @@ export class Trees {
     const lift = Math.max(towardSun.y, 0.12);
     const shadowX = -towardSun.x / lift, shadowZ = -towardSun.z / lift;
     const ranges = this.cascades.ranges;
-    let changed = false;
     for (const inst of this.instances) {
       const p = inst.placement;
       const d = Math.hypot(p.x - cam.x, p.z - cam.z);
@@ -338,24 +339,25 @@ export class Trees {
       const depth = (p.x - cam.x) * forward.x + (p.z - cam.z) * forward.z - cam.y * forward.y;
       const mask = shadowCascades(depth, (shadowX * forward.x + shadowZ * forward.z) * inst.height, inst.crown, ranges);
       const [fadeOut, fadeIn] = next >= 0 ? fadeCodes(share) : [1, 1];
-      changed = this.setSlot(inst, inst.slots[0], level, visible, fadeOut, mask) || changed;
-      changed = this.setSlot(inst, inst.slots[1], next >= 0 ? next : level, visible && next >= 0, fadeIn, mask) || changed;
+      this.setSlot(inst, inst.slots[0], level, visible, fadeOut, mask);
+      this.setSlot(inst, inst.slots[1], next >= 0 ? next : level, visible && next >= 0, fadeIn, mask);
     }
-    if (changed) for (const mesh of [bark, leaves]) this.passOf.set(mesh, null);
+    this.barkCuller?.touch();
+    this.leafCuller?.touch();
   }
 
-  /** Point a slot at a level and fade. Returns true if what is drawn changed. */
-  private setSlot(inst: Instance, slot: Slot, level: number, on: boolean, fade: number, mask: number): boolean {
+  /** Point a slot at a level and fade, and say which passes draw it: the main view if it is on, and the shadow
+      cascades its shadow reaches. */
+  private setSlot(inst: Instance, slot: Slot, level: number, on: boolean, fade: number, mask: number): void {
     const bark = this.bark!, leaves = this.leaves!;
     // The far level is a billboard: it casts no shadow.
     const shadow = level === inst.levels.length - 1 ? 0 : mask;
-    let changed = false;
     if (level !== slot.level) {
       slot.level = level;
       const l = inst.levels[level]!;
       leaves.setGeometryIdAt(slot.leaves, l.leaves);
       if (l.bark >= 0) bark.setGeometryIdAt(slot.bark, l.bark);
-      changed = true;
+      slot.on = !on;   // the bark's bits depend on the level: set them again below
     }
     // Quantised, so the colour texture is not sent every frame for a change nobody can see.
     const f = Math.round(fade * 64) / 64;
@@ -364,26 +366,16 @@ export class Trees {
       leaves.setColorAt(slot.leaves, this.colour.set(inst.tint.r, inst.tint.g, inst.tint.b, f));
       bark.setColorAt(slot.bark, this.colour.set(inst.barkTint.r, inst.barkTint.g, inst.barkTint.b, f));
     }
-    if (on !== slot.on || shadow !== slot.shadow) { slot.on = on; slot.shadow = shadow; changed = true; }
-    return changed;
-  }
-
-  /** Show each mesh's instances for one pass: MAIN (any camera that is not a shadow cascade) or cascade i. */
-  private preparePass(mesh: THREE.BatchedMesh, pass: number): void {
-    if (this.passOf.get(mesh) === pass) return;
-    this.passOf.set(mesh, pass);
-    const isBark = mesh === this.bark;
-    for (const inst of this.instances) {
-      for (const slot of inst.slots) {
-        const id = isBark ? slot.bark : slot.leaves;
-        let show = slot.on && (pass === MAIN || ((slot.shadow >> pass) & 1) === 1);
-        if (isBark && slot.level >= 0 && inst.levels[slot.level]!.bark < 0) show = false;
-        if (mesh.getVisibleAt(id) !== show) mesh.setVisibleAt(id, show);
-      }
+    if (on !== slot.on || shadow !== slot.shadow) {
+      slot.on = on;
+      slot.shadow = shadow;
+      const bits = on ? PASS_MAIN | (shadow * PASS_SHADOW) : 0;
+      this.leafCuller!.mask[slot.leaves] = bits;
+      this.barkCuller!.mask[slot.bark] = inst.levels[level]!.bark < 0 ? 0 : bits;
     }
   }
 
-  private build(scene: THREE.Object3D, houses: TownLayout, houseModels: HouseModelInfo[]): void {
+  private build(scene: THREE.Object3D, houses: TownLayout | null, houseModels: HouseModelInfo[]): void {
     scene.updateMatrixWorld(true);
     const geometries = new Map<string, THREE.BufferGeometry>();
     const species = new Map<string, TreeSpecies>();
@@ -394,7 +386,7 @@ export class Trees {
       geometries.set(`${extras.variant}/${extras.level}/${extras.part}`, unpack(o.geometry as THREE.BufferGeometry, o.matrixWorld));
       if (extras.level === 0 && extras.part === 'leaves') species.set(extras.variant, { ...extras });
     });
-    this.placements = townTrees(this.world, houses, houseModels, [...species.values()]);
+    this.placements = this.real ? this.real([...species.values()]) : townTrees(this.world, houses!, houseModels, [...species.values()]);
 
     const vertexCount = (part: string): [number, number] => {
       let v = 0, i = 0;
@@ -449,22 +441,29 @@ export class Trees {
       const size = treeSize(p, sp);
       this.instances.push({ placement: p, levels, height: size.height, crown: size.crown, shrub: p.role === 'shrub' || p.role === 'hedge', tint, barkTint, slots: [slot(), slot()] });
     }
-    for (const mesh of [bark, leaves]) {
+    // Bounding spheres from each tree's fullest level, widened for the wind.
+    const fullLeaves = new Map<number, number>(), fullBark = new Map<number, number>();
+    for (const inst of this.instances) for (const slot of inst.slots) {
+      fullLeaves.set(slot.leaves, inst.levels[0]!.leaves);
+      fullBark.set(slot.bark, inst.levels.find((l) => l.bark >= 0)?.bark ?? 0);
+    }
+    this.leafCuller = new BatchCuller(leaves, [...fullLeaves.keys()], (id) => fullLeaves.get(id)!, 1);
+    this.barkCuller = new BatchCuller(bark, [...fullBark.keys()], (id) => fullBark.get(id)!, 1);
+    for (const [mesh, culler] of [[bark, this.barkCuller], [leaves, this.leafCuller]] as const) {
       mesh.computeBoundingBox();
       mesh.computeBoundingSphere();
-      // Each pass shows its own set of instances (see preparePass); BatchedMesh then culls them for that camera.
+      // Each pass draws its own set of trees: the main view those that are on, a cascade those whose shadow reaches it.
       const render = mesh.onBeforeRender.bind(mesh);
       const shadow = mesh.onBeforeShadow.bind(mesh);
       mesh.onBeforeRender = (renderer, sceneArg, camera, geometry, material, group) => {
-        this.preparePass(mesh, MAIN);
+        culler.prepare(camera, PASS_MAIN);
         render(renderer, sceneArg, camera, geometry, material, group);
       };
       mesh.onBeforeShadow = (renderer, object, camera, shadowCamera, geometry, depthMaterial, group) => {
         const cascade = this.cascades.cameras.indexOf(shadowCamera);
-        this.preparePass(mesh, cascade < 0 ? MAIN : cascade);
+        culler.prepare(shadowCamera, cascade < 0 ? PASS_MAIN : PASS_SHADOW << cascade);
         shadow(renderer, object, camera, shadowCamera, geometry, depthMaterial, group);
       };
-      this.passOf.set(mesh, null);
       this.group.add(mesh);
     }
     for (const g of geometries.values()) g.dispose();

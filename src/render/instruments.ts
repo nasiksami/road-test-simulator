@@ -7,8 +7,10 @@ import type { SimState } from '../sim/types';
    Everything is drawn here, so no picture files are needed.
    The needles, their hubs and the indicator arrows are drawn by the gauge material's shader from uniforms, not on the
    canvas: re-uploading the canvas (with its mipmaps) cost about 6.5 ms of GPU time per upload on integrated graphics,
-   and the needles move almost every frame. The canvas holds the dial faces and is redrawn only when the gear, the
-   low-beam tell-tale, the bulb check or a temperature segment changes. */
+   and the needles move almost every frame. The temperature bar's lit segments are drawn by the shader too: a segment
+   lights every 11 seconds while the engine warms, and each one was an upload that held the graphics process for 20 to
+   26 ms on the built-in AMD chip, a dropped frame every time (traced, R8 performance pass). The canvas holds the dial
+   faces and is redrawn only when the gear, the low-beam tell-tale or the bulb check changes. */
 
 const W = 1024;
 const H = 368;
@@ -22,8 +24,10 @@ const SWEEP = (270 * Math.PI) / 180;
 const BULB_CHECK_S = 2.5;
 /** Fuel level shown (0 to 1). The sim has no fuel; this is display only. */
 const FUEL = 0.68;
-/** Seconds for the temperature needle to come up from cold to normal. Display only. */
+/** The temperature gauge comes up from cold to normal (the middle of its bar) in this many seconds and stays
+    there. Display only. */
 const WARM_UP_S = 90;
+const TEMP_COLD = 0.15, TEMP_NORMAL = 0.5;
 
 const INK = '#e8edf2';
 const DIM = '#5b6168';
@@ -37,6 +41,9 @@ const needleAngle = (v: number, max: number): number => SWEEP_START - (Math.min(
 /** Dial geometry on the canvas, shared with the shader: radius, centre height, speedometer and tachometer centres. */
 const DIAL = { r: 166, cy: 186, left: 262, right: 762 } as const;
 const ARROW_Y = 40, ARROW_LEFT_X = 470, ARROW_RIGHT_X = 554;
+/** The fuel and temperature bars: segments, width, height and gap on the canvas (px), and how far below a dial's centre. */
+const BAR = { segments: 8, w: 112, h: 12, gap: 3, below: 112 } as const;
+const BAR_SEG = (BAR.w - BAR.gap * (BAR.segments - 1)) / BAR.segments;
 
 export interface InstrumentInput {
   kmh: number;
@@ -63,8 +70,13 @@ export function instrumentInput(sim: SimState, redline: number): InstrumentInput
     right: lit.right,
     lowBeam: lit.lowBeam,
     bulbCheck: sim.phase === 'driving' && sim.t < BULB_CHECK_S,
-    temp: Math.min(1, 0.15 + sim.t / WARM_UP_S),
+    temp: engineTemp(sim.t),
   };
+}
+
+/** The temperature shown (0 cold to 1 hot) `t` seconds into a drive: up to normal, then steady. */
+export function engineTemp(t: number): number {
+  return TEMP_COLD + (TEMP_NORMAL - TEMP_COLD) * Math.min(1, Math.max(0, t) / WARM_UP_S);
 }
 
 export class Instruments {
@@ -80,7 +92,11 @@ export class Instruments {
     gaugeHubColour: { value: new THREE.Color('#1c2026') },
     // An arrow's off colour over its lit colour, per channel (linear).
     gaugeArrowDim: { value: new THREE.Vector3() },
+    // Temperature bar: segments lit, then the lit colour (linear).
+    gaugeTemp: { value: new THREE.Vector4() },
   };
+  private readonly tempInk = new THREE.Color(INK);
+  private readonly tempHot = new THREE.Color(RED);
 
   constructor() {
     this.canvas.width = W;
@@ -108,7 +124,9 @@ export class Instruments {
   update(s: InstrumentInput): void {
     this.uniforms.gaugeNeedles.value.set(needleAngle(s.kmh, SPEEDO_MAX), needleAngle(s.rpm, TACHO_MAX));
     this.uniforms.gaugeArrows.value.set(s.left || s.bulbCheck ? 1 : 0, s.right || s.bulbCheck ? 1 : 0);
-    const key = [s.gear, s.lowBeam, s.bulbCheck, barSegments(s.temp), s.redline].join();
+    const lit = s.temp > 0.9 ? this.tempHot : this.tempInk;
+    this.uniforms.gaugeTemp.value.set(barSegments(s.temp), lit.r, lit.g, lit.b);
+    const key = [s.gear, s.lowBeam, s.bulbCheck, s.redline].join();
     if (key === this.key) return;
     this.key = key;
     this.draw(s);
@@ -130,8 +148,9 @@ export class Instruments {
     dial(g, right, cy, r, TACHO_MAX, 1000, 500, s.redline, (v) => String(v / 1000));
     label(g, left, cy + 46, 'km/h', 26);
     label(g, right, cy + 46, 'x1000 r/min', 22);
-    barGauge(g, left, cy + 112, 'E', 'F', FUEL, FUEL < 0.15);
-    barGauge(g, right, cy + 112, 'C', 'H', s.temp, s.temp > 0.9);
+    barGauge(g, left, cy + BAR.below, 'E', 'F', FUEL, FUEL < 0.15);
+    // Drawn unlit: the shader lights the temperature segments.
+    barGauge(g, right, cy + BAR.below, 'C', 'H', 0, false);
     fuelIcon(g, left, cy + 82);
     tempIcon(g, right, cy + 80);
 
@@ -177,6 +196,14 @@ uniform vec2 gaugeArrows;
 uniform vec3 gaugeNeedleColour;
 uniform vec3 gaugeHubColour;
 uniform vec3 gaugeArrowDim;
+uniform vec4 gaugeTemp;
+vec3 gaugeTempBar( vec3 colour, vec2 p, vec3 light ) {
+  vec2 q = p - vec2( ${(DIAL.right - BAR.w / 2).toFixed(1)}, ${(DIAL.cy + BAR.below - BAR.h / 2).toFixed(1)} );
+  if ( q.x < 0.0 || q.x >= ${BAR.w.toFixed(1)} || q.y < 0.0 || q.y >= ${BAR.h.toFixed(1)} ) return colour;
+  float pitch = ${(BAR_SEG + BAR.gap).toFixed(3)};
+  float i = floor( q.x / pitch );
+  return q.x - i * pitch < ${BAR_SEG.toFixed(3)} && i < gaugeTemp.x ? light * gaugeTemp.yzw : colour;
+}
 float gaugeSegment( vec2 p, vec2 a, vec2 b ) {
   vec2 pa = p - a, ba = b - a;
   return length( pa - ba * clamp( dot( pa, ba ) / dot( ba, ba ), 0.0, 1.0 ) );
@@ -199,6 +226,7 @@ const GAUGE_FRAGMENT = /* glsl */ `
   vec2 gp = vEmissiveMapUv * vec2( ${W.toFixed(1)}, ${H.toFixed(1)} );
   float px = max( length( fwidth( gp ) ), 1.0 );
   vec3 c = totalEmissiveRadiance;
+  c = gaugeTempBar( c, gp, emissive );
   c = gaugeArrow( c, gp, vec2( ${ARROW_LEFT_X.toFixed(1)}, ${ARROW_Y.toFixed(1)} ), gaugeArrows.x );
   c = gaugeArrow( c, gp, vec2( ${ARROW_RIGHT_X.toFixed(1)}, ${ARROW_Y.toFixed(1)} ), gaugeArrows.y );
   c = gaugeNeedle( c, gp, vec2( ${DIAL.left.toFixed(1)}, ${DIAL.cy.toFixed(1)} ), gaugeNeedles.x, px );
@@ -282,9 +310,9 @@ function lowBeamLamp(g: CanvasRenderingContext2D, cx: number, cy: number, color:
 
 /** A short level bar from `low` (left) to `high` (right), filled to `value`. */
 function barGauge(g: CanvasRenderingContext2D, cx: number, cy: number, low: string, high: string, value: number, warn: boolean): void {
-  const segments = 8, w = 112, h = 12, gap = 3;
+  const { segments, w, h, gap } = BAR;
   const lit = barSegments(value, segments);
-  const seg = (w - gap * (segments - 1)) / segments;
+  const seg = BAR_SEG;
   for (let i = 0; i < segments; i++) {
     g.fillStyle = i < lit ? (warn ? RED : INK) : '#22262b';
     g.fillRect(cx - w / 2 + i * (seg + gap), cy - h / 2, seg, h);

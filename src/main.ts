@@ -1,4 +1,11 @@
 import './ui/styles.css';
+import { buildStreetLaneGraph } from './world/streetLaneGraph';
+import { streetTrafficMap } from './sim/streetTraffic';
+import { trafficMapFor } from './sim/trafficMap';
+import { buildStreetSurface } from './world/streetSurface';
+import { streetParkedCars } from './world/streetScenery';
+import { streetSolids, townSolids } from './world/solids';
+import { Minimap } from './ui/minimap';
 import { CUSTOM, HIGH, applyPreset, gpuClass, gpuLabel, matchingPreset, parsePreset, type PresetIndex } from './config/quality';
 import { BOOKMARK_SEED, findBookmark, type Bookmark } from './render/bookmarks';
 import type { Tuning } from './config/tuning';
@@ -6,16 +13,20 @@ import { CAMERA_MODES, CAMERA_NAMES, type CameraMode } from './render/rig';
 import { View, type ViewOptions } from './render/view';
 import { saskatchewan } from './rules/packs/saskatchewan';
 import { FIXED_DT, MS_TO_KMH, NO_INPUT, createSim, endSim, setSignal, startSim, step, toggleGear, toggleLowBeam, type SimState } from './sim';
+import { GameAudio, type AudioDebug } from './audio/gameAudio';
 import { IndicatorRelay } from './audio/indicatorRelay';
+import { buildAmbienceMap } from './audio/soundModel';
 import { DebugPanel, loadTuning } from './ui/debugPanel';
 import { byId } from './ui/dom';
 import { Hud } from './ui/hud';
 import { InputReader, type Action } from './ui/input';
 import { QualityControl } from './ui/qualityControl';
 import { benchReport } from './ui/benchReport';
+import { PerfLog, RouteFollower, heapMb, type PerfRecording } from './ui/perfRun';
 import { hideScoreSheet, showScoreSheet } from './ui/scoreSheet';
 import { aiObb, obbOverlap } from './sim/traffic';
 import { phase0World } from './world';
+import type { StreetWorld } from './world/streetWorld';
 
 /* Wires the pure simulation to the renderer, input and UI.
    The only place that touches wall-clock time: it turns frame time into fixed 60 Hz sim steps. */
@@ -23,7 +34,7 @@ import { phase0World } from './world';
 declare global {
   interface Window {
     /** Read-only handle for the Playwright scripted drive. Not an API. */
-    __rts?: { readonly sim: SimState; readonly draw: { calls: number; triangles: number; shadowTriangles: number; mirrors: Record<string, number> }; readonly quality: Readonly<Record<string, number>>; readonly relayClicks: number; readonly tuning: Readonly<Tuning>; showCar(visible: boolean): void; mouseLook(dx: number, dy: number): void; recentre(): void; advance(seconds: number): number; manual(on: boolean): void };
+    __rts?: { readonly sim: SimState; readonly audio: AudioDebug; readonly draw: { calls: number; triangles: number; shadowTriangles: number; mirrors: Record<string, number> }; readonly quality: Readonly<Record<string, number>>; readonly street: { tiles: number; meshes: number; triangles: number } | null; readonly relayClicks: number; readonly tuning: Readonly<Tuning>; showCar(visible: boolean): void; mouseLook(dx: number, dy: number): void; recentre(): void; advance(seconds: number): number; manual(on: boolean): void; perf?: { place(x: number, z: number, h: number): void; drive(kmh: number): void; readonly driving: boolean; readonly travelled: number; start(): void; stop(): PerfRecording; resolution(): unknown; gpu: string } };
   }
 }
 
@@ -58,6 +69,12 @@ interface ShotExtras {
   props: { x: number; z: number; h: number }[];
   /** Ticks of full throttle in Drive, straight on, after the car is placed (a pull-out caught mid-way). */
   go: number;
+  /** Steering held during `go` (-1 to 1), at part throttle: a turn caught mid-way. */
+  steer: number;
+  /** Ticks of `go` driven straight before the steering goes on. */
+  steerAfter: number;
+  /** Show the HUD with the minimap on a bookmark (which otherwise has no HUD). */
+  minimap: boolean;
 }
 function shotExtrasFromUrl(): ShotExtras {
   const params = new URLSearchParams(window.location.search);
@@ -72,6 +89,9 @@ function shotExtrasFromUrl(): ShotExtras {
     player: place(params.get('player')),
     props: (params.get('prop') ?? '').split(';').map(place).filter((p) => p !== undefined),
     go: Math.max(0, Math.floor(Number(params.get('go')) || 0)),
+    steer: Math.max(-1, Math.min(1, Number(params.get('steer')) || 0)),
+    steerAfter: Math.max(0, Math.floor(Number(params.get('steerAfter')) || 0)),
+    minimap: params.get('minimap') === '1',
   };
 }
 
@@ -105,9 +125,33 @@ async function boot(): Promise<void> {
   // &lanes=1 shows the lane graph overlay (screenshots of the debug view).
   if (new URLSearchParams(window.location.search).get('lanes') === '1') tuning.render.laneGraph = 1;
   if (new URLSearchParams(window.location.search).get('ai') === '1') tuning.render.aiPaths = 1;
+  // &difficulty=easy|normal|busy sets the traffic for this visit (measurements and screenshots).
+  const urlDifficulty = ['easy', 'normal', 'busy'].indexOf(new URLSearchParams(window.location.search).get('difficulty') ?? '');
+  if (urlDifficulty >= 0) tuning.traffic.difficulty = urlDifficulty;
+  // The real map (R8): `?world=saskatoon`, or a bookmark that is on it. No signs, signals or route yet, so the drive
+  // is free: traffic, but no examiner and no end. Its data is fetched only when asked for.
+  const street: StreetWorld | undefined = new URLSearchParams(window.location.search).get('world') === 'saskatoon' || bookmarkFromUrl()?.world === 'saskatoon'
+    ? ((await import('./world/saskatoon.json')).default as unknown as StreetWorld) : undefined;
+  // One surface plan for both: the curbs the car feels are the curbs that are drawn.
+  const streetGraph = street ? buildStreetLaneGraph(street) : undefined;
+  const streetSurface = street && streetGraph ? buildStreetSurface(street, streetGraph) : undefined;
+  // The same lanes carry the traffic (R8 stage (e)). `&traffic=0` gives the empty streets back (for comparing).
+  const streetTraffic = street && new URLSearchParams(window.location.search).get('traffic') !== '0' ? streetTrafficMap(street, streetGraph) : undefined;
+  const ground = street && streetSurface ? { drivable: (p: [number, number]): boolean => streetSurface.drivable(p), curbHeight: street.surfacePlan.curbHeight } : undefined;
+  // Buildings, trees, poles and the cars parked at the curbs are solid (`&solids=0` lets the car through, for comparing).
+  const streetSolid = street && streetSurface && new URLSearchParams(window.location.search).get('solids') !== '0' ? streetSolids(street, streetSurface, world) : undefined;
+  const newSim = (seed: number): SimState => createSim({ seed, world, rules, tuning, free: street ? { x: street.start.x, z: street.start.z, heading: street.start.heading, ground, traffic: streetTraffic, solids: streetSolid } : undefined });
+  if (street) {
+    byId('startCard').querySelector('.eyebrow')!.textContent = 'Preview · Saskatoon, with traffic';
+    byId('startTitle').textContent = 'The real streets, with traffic';
+    byId('startCard').querySelector('.lede')!.textContent = 'The core around the exam centre, built from OpenStreetMap. Streets, buildings, trees, parked cars and traffic; no signs, signals or examiner yet. Until the lights exist, traffic treats a signalised junction as an all-way stop, and you are not marked there. Drive anywhere. Curbs, collisions and right of way are marked.';
+    byId('startCard').querySelector<HTMLElement>('.route')!.hidden = true;
+  }
+  byId<HTMLAnchorElement>('worldLink').textContent = street ? 'Back to the practice route' : 'Preview: the real Saskatoon streets, with traffic';
+  byId<HTMLAnchorElement>('worldLink').href = street ? '?' : '?world=saskatoon';
   let view: View;
   try {
-    view = new View(canvas, world, tuning);
+    view = new View(canvas, world, tuning, street, streetSurface, street && streetSurface ? streetParkedCars(street, streetSurface, world.parkingPlan) : undefined);
   } catch (err) {
     console.warn('WebGL failed to start', err);
     showLoadError('This browser could not start WebGL, which the 3D view needs. Try another browser or turn on hardware acceleration.');
@@ -189,7 +233,7 @@ async function boot(): Promise<void> {
   loading.hidden = true;
   startBtn.disabled = false;
 
-  let sim = createSim({ seed: 1, world, rules, tuning });
+  let sim = newSim(1);
   let camera: CameraMode = 'cockpit';
   const setCamera = (mode: CameraMode): void => {
     camera = mode;
@@ -207,6 +251,7 @@ async function boot(): Promise<void> {
     pauseCard.hidden = !on;
     hud.setVisible(!on);
     touchPad.hidden = on || !touchUI;
+    audio.setScene(on ? 'paused' : sim.phase === 'driving' ? 'driving' : 'menu');
     if (on) {
       releaseMouse();
       byId<HTMLButtonElement>('resumeBtn').focus();
@@ -227,11 +272,13 @@ async function boot(): Promise<void> {
   const mouseMode = byId<HTMLSelectElement>('mouseMode');
   // Traffic difficulty, likewise (it takes effect when the next test starts).
   const difficulty = byId<HTMLSelectElement>('difficulty');
+  const minimapOn = byId<HTMLSelectElement>('minimapOn');
   const syncMouseMode = (): void => {
+    minimapOn.value = String(tuning.render.minimap);
     mouseMode.value = String(tuning.input.mouseMode);
     difficulty.value = String(tuning.traffic.difficulty);
   };
-  const panel = new DebugPanel(stage, tuning, () => { syncMouseMode(); qualityEdited(); }, gpuLabel(view.gpuName()));
+  const panel = new DebugPanel(stage, tuning, () => { syncMouseMode(); syncVolumes(); qualityEdited(); }, gpuLabel(view.gpuName()));
   panel.onBenchmark = () => qualityControl.startBenchmark();
   ui.debug = panel;
   showQuality();
@@ -244,6 +291,11 @@ async function boot(): Promise<void> {
     panel.refresh();
     panel.save();
   });
+  minimapOn.addEventListener('change', () => {
+    tuning.render.minimap = Number(minimapOn.value);
+    panel.refresh();
+    panel.save();
+  });
   difficulty.addEventListener('change', () => {
     tuning.traffic.difficulty = Number(difficulty.value);
     panel.refresh();
@@ -251,8 +303,25 @@ async function boot(): Promise<void> {
   });
   syncMouseMode();
 
-  // The indicator's relay: the hook the indicator click sound attaches to in R4. Nothing plays yet.
-  const relay = new IndicatorRelay();
+  // Sound (R4). It only reads the sim. Nothing exists until the first click or key press (browser autoplay rules).
+  const audio = new GameAudio(
+    () => ({ master: tuning.audio.master, engine: tuning.audio.engine, effects: tuning.audio.effects, music: tuning.audio.music, mute: tuning.audio.mute === 1 }),
+    street ? buildAmbienceMap(street.buildings.filter((b) => b.kind === 'block').map((b) => b.poly), street.areas.filter((a) => a.kind === 'park').map((a) => a.poly)) : null,
+  );
+  const unlockAudio = (): void => audio.unlock();
+  window.addEventListener('pointerdown', unlockAudio);
+  window.addEventListener('keydown', unlockAudio);
+  const volumeSliders: Array<[HTMLInputElement, 'master' | 'engine' | 'effects' | 'music']> = [
+    [byId<HTMLInputElement>('volMaster'), 'master'], [byId<HTMLInputElement>('volEngine'), 'engine'],
+    [byId<HTMLInputElement>('volEffects'), 'effects'], [byId<HTMLInputElement>('volMusic'), 'music'],
+  ];
+  const syncVolumes = (): void => { for (const [el, key] of volumeSliders) el.value = String(tuning.audio[key]); };
+  for (const [el, key] of volumeSliders) {
+    el.addEventListener('input', () => { tuning.audio[key] = Number(el.value); panel.refresh(); panel.save(); });
+  }
+  syncVolumes();
+  // The indicator's relay clicks as the lamp switches, so the tick is in time with it.
+  const relay = new IndicatorRelay((on) => audio.click(on));
 
   const input = new InputReader({
     canvas,
@@ -265,6 +334,7 @@ async function boot(): Promise<void> {
       else if (action === 'toggleGear') toggleGear(sim);
       else if (action === 'toggleLowBeam') toggleLowBeam(sim);
       else if (action === 'pause') setPaused(!paused);
+      else if (action === 'mute') { tuning.audio.mute = tuning.audio.mute === 1 ? 0 : 1; panel.refresh(); panel.save(); }
       else if (paused && action !== 'restart' && action !== 'toggleDebug') return;
       else if (action === 'toggleCamera') setCamera(CAMERA_MODES[(CAMERA_MODES.indexOf(camera) + 1) % CAMERA_MODES.length] ?? 'cockpit');
       else if (action.startsWith('view')) setCamera(CAMERA_MODES[Number(action.slice(4)) - 1] ?? camera);
@@ -278,8 +348,11 @@ async function boot(): Promise<void> {
     input.clear();
     relay.reset();
     view.reset();
-    sim = createSim({ seed: pickSeed(), world, rules, tuning });
+    sim = newSim(pickSeed());
     startSim(sim);
+    audio.unlock();
+    audio.reset(sim);
+    audio.setScene('driving');
     byId('startCard').hidden = true;
     hideScoreSheet();
     hud.show(rules.passMax);
@@ -293,6 +366,7 @@ async function boot(): Promise<void> {
     touchPad.hidden = true;
     releaseMouse();
     showScoreSheet(sim);
+    audio.setScene('score');
   }
 
   startBtn.addEventListener('click', begin);
@@ -331,7 +405,7 @@ async function boot(): Promise<void> {
 
   // Development only: lets a debugging script reach the renderer and scene from the browser console.
   if (import.meta.env.DEV) (window as unknown as { __view: unknown }).__view = view;
-  window.__rts = { get sim() { return sim; }, get draw() { return view.stats(); }, quality: tuning.quality, get relayClicks() { return relay.clicks; }, showCar: (visible) => view.showPlayer(visible), tuning, mouseLook: (dx, dy) => input.mouseLook(dx, dy), recentre: () => input.recentre(), advance, manual: (on) => { manualStep = on; } };
+  window.__rts = { get sim() { return sim; }, get audio() { return audio.debug(); }, get draw() { return view.stats(); }, quality: tuning.quality, street: view.streetBuilt(), get relayClicks() { return relay.clicks; }, showCar: (visible) => view.showPlayer(visible), tuning, mouseLook: (dx, dy) => input.mouseLook(dx, dy), recentre: () => input.recentre(), advance, manual: (on) => { manualStep = on; } };
 
   /** Test hook: run the sim forward now, in the same fixed steps as the frame loop and with the live input (held keys,
       head), without waiting for frames. Software rendering in headless Chromium draws a frame every few seconds, and
@@ -352,6 +426,16 @@ async function boot(): Promise<void> {
     return sim.t;
   }
 
+  // The minimap: the same lanes, buildings, water and route the world has, on a small canvas of its own.
+  const townRoute: [number, number][] = [[world.start.x, world.start.z], [world.road.laneOffset, world.start.z - 12], [world.road.laneOffset, world.pullOver.nearZ + 10], [world.start.x, (world.pullOver.nearZ + world.pullOver.farZ) / 2]];
+  const minimap = new Minimap(byId<HTMLCanvasElement>('minimap'), {
+    graph: streetGraph ?? trafficMapFor(world).graph,
+    solids: street ? streetSolid ?? null : townSolids(world),
+    water: street?.water ?? [],
+    route: street ? street.route?.line ?? null : townRoute,
+    junctions: street?.junctions.map((j) => [j.x, j.z, j.radius] as const),
+  });
+
   const bookmark = bookmarkFromUrl();
   if (bookmark) {
     showBookmark(bookmark);
@@ -361,22 +445,31 @@ async function boot(): Promise<void> {
   /** Build a bookmark's frozen scene and keep drawing it. Sets data-shot="ready" on <body> once drawn. */
   function showBookmark(b: Bookmark): void {
     byId('startCard').hidden = true;
+    // A view from high above (the whole map): the haze that hides the distance at street level would hide everything.
+    if (typeof b.camera !== 'string' && b.camera.position[1] > 300) { tuning.render.fogStart = 2900; tuning.render.fogEnd = 3000; }
     const extras = shotExtrasFromUrl();
+    if (extras.minimap) byId('hud').hidden = false;
     const hold = { ...NO_INPUT, brake: 1, headYaw: (extras.headDeg * Math.PI) / 180 };
-    sim = createSim({ seed: BOOKMARK_SEED, world, rules, tuning });
+    sim = newSim(BOOKMARK_SEED);
     startSim(sim);
-    for (let i = 0; i < b.preRollTicks; i++) step(sim, hold, FIXED_DT);
     const at = extras.player ?? b.car;
-    Object.assign(sim.car, { x: at.x, z: at.z, h: at.h, v: 0, vy: 0, r: 0 });
-    // The car is put down by hand: take away any traffic car standing where it lands (screenshots only).
-    const clear = { x: at.x, z: at.z, h: at.h, hl: world.vehicle.length / 2 + 1, hw: world.vehicle.width / 2 + 0.5 };
-    sim.ai = sim.ai.filter((o) => !obbOverlap(aiObb(o), clear));
+    const putDown = (): void => {
+      Object.assign(sim.car, { x: at.x, z: at.z, h: at.h, v: 0, vy: 0, r: 0 });
+      // The car is put down by hand: take away any traffic car standing where it lands (screenshots only).
+      const clear = { x: at.x, z: at.z, h: at.h, hl: world.vehicle.length / 2 + 1, hw: world.vehicle.width / 2 + 0.5 };
+      sim.ai = sim.ai.filter((o) => !obbOverlap(aiObb(o), clear));
+    };
+    // On the real map the traffic lives round the player's car: it is put down first, and the pre-roll is the time
+    // the traffic has to come to it. In the practice town the pre-roll comes first, as it always has.
+    if (street) putDown();
+    for (let i = 0; i < b.preRollTicks; i++) step(sim, hold, FIXED_DT);
+    if (!street) putDown();
     for (const prop of extras.props) view.addProp(prop.x, prop.z, prop.h);
     for (let i = 0; i < b.settleTicks; i++) step(sim, hold, FIXED_DT);
     if (extras.go > 0) {
       step(sim, hold, FIXED_DT);
       toggleGear(sim);
-      for (let i = 0; i < extras.go; i++) step(sim, { ...NO_INPUT, throttle: 1 }, FIXED_DT);
+      for (let i = 0; i < extras.go; i++) step(sim, { ...NO_INPUT, throttle: extras.steer ? 0.35 : 1, steer: i >= extras.steerAfter ? extras.steer : 0 }, FIXED_DT);
     }
 
     const options: ViewOptions = extras.view ? { camera: extras.view }
@@ -387,6 +480,7 @@ async function boot(): Promise<void> {
     const draw = (now: number): void => {
       const frameMs = now - previous;
       previous = now;
+      if (extras.minimap) { hud.update(sim); minimap.draw(sim, true, tuning.render.minimapNear, tuning.render.minimapFar); }
       view.draw(sim, options, 0);
       panel.frame(now, frameMs, sim, input.telemetry, view.stats());
       if (++frames === 10) document.body.dataset.shot = 'ready';
@@ -395,9 +489,28 @@ async function boot(): Promise<void> {
     requestAnimationFrame(draw);
   }
 
+  // Performance runs (`?perf=1`, scripts/perf-run.mjs): a frame log, per-pass timing, and a route follower that
+  // carries the car round the test route. Nothing of it exists otherwise.
+  const perfLog = new URLSearchParams(window.location.search).get('perf') === '1' ? new PerfLog() : null;
+  let follower: RouteFollower | null = null;
+  if (perfLog) {
+    view.enableProbe();
+    window.__rts.perf = {
+      place: (x, z, h) => { follower = null; Object.assign(sim.car, { x, z, h, v: 0, vy: 0, r: 0 }); },
+      drive: (kmh) => { if (street?.route) follower = new RouteFollower(street.route.line, kmh / 3.6); },
+      get driving() { return follower !== null && !follower.done; },
+      get travelled() { return follower?.travelled ?? 0; },
+      start: () => perfLog.start(),
+      stop: () => perfLog.stop(),
+      resolution: () => view.resolution(),
+      gpu: view.gpuName(),
+    };
+  }
+
   let acc = 0;
   let last = performance.now();
   function frame(now: number): void {
+    const now0 = performance.now();
     const frameMs = now - last;
     const dt = Math.min(0.1, frameMs / 1000);
     last = now;
@@ -415,11 +528,15 @@ async function boot(): Promise<void> {
       }
       if (n === MAX_STEPS_PER_FRAME) acc = 0;
       if (sim.phase !== 'driving') finish();
+      if (follower && !follower.done) Object.assign(sim.car, follower.advance(dt));
     }
     hud.update(sim);
+    minimap.draw(sim, tuning.render.minimap === 1, tuning.render.minimapNear, tuning.render.minimapFar);
+    audio.frame(sim, camera === 'cockpit', input.horn && !paused, dt);
     view.draw(sim, benchCamera ? { camera: benchCamera, head: { yaw: 0, pitch: 0 } } : paused ? { camera: 'orbit' } : { camera, head: input.headNow }, dt);
     qualityControl.frame(frameMs);
     panel.frame(now, frameMs, sim, input.telemetry, view.stats());
+    perfLog?.frame({ frameMs, jsMs: performance.now() - now0, heapMb: heapMb(), counters: view.counters(), x: sim.car.x, z: sim.car.z, probe: view.lastProbeFrame });
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

@@ -71,6 +71,12 @@ describe('recorded results (M1 vehicle model, default tuning)', () => {
      (different times, still 0 points). The rolling driver on seeds 4 and 5 comes up behind a queue and rolls the
      stop later; on seeds 1 and 6 it now also cuts off cross traffic (seed 1 two cars). The flat-out driver gets the
      same speed fail on every seed (an AI car no longer brakes for a player closing on it from behind). */
+  /* Re-recorded deliberately on 2026-12-08 for the fix pack after R8 stage (e) (steering 70 deg/s and a 0.35 s key
+     ramp; solid cars and scenery). Every result is the same except: the rolling driver's times on seeds 2 and 5
+     move by 0.02 and 0.1 s (below the whole seconds recorded here), and the flat-out driver on seed 5 runs into the
+     back of a traffic car on the very tick it would have been failed for speed. Cars are solid now and the contact is
+     found as the car moves, before the speed check, so the fail is the collision. */
+  const flatOutIntoCar = result(7, 'failed', 7, 'Collision with another vehicle', [...PULL_OUT, 'collision.vehicle', 'speed.major']);
   const RECORDED: Record<DriverMode, Record<number, Recorded>> = {
     careful: {
       1: result(50, 'finished', 0, null, []),
@@ -90,7 +96,7 @@ describe('recorded results (M1 vehicle model, default tuning)', () => {
     },
     // The new car reaches 80 km/h before the stop sign, so the fail is now for speed, not for running the sign.
     flatOut: {
-      1: flatOut, 2: flatOut, 3: flatOut, 4: flatOut, 5: flatOut, 6: flatOut,
+      1: flatOut, 2: flatOut, 3: flatOut, 4: flatOut, 5: flatOutIntoCar, 6: flatOut,
     },
   };
 

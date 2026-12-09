@@ -29,7 +29,7 @@ describe('keyboard easing', () => {
     const k = new KeyboardEasing();
     for (let i = 0; i < 6; i++) k.update({ ...NONE, left: true }, 0, t, DT);   // 0.1 s tap
     expect(k.steer).toBeLessThan(0);
-    expect(k.steer).toBeGreaterThan(-0.25);
+    expect(k.steer).toBeGreaterThan(-0.3);   // 0.1 s of a 0.35 s ramp
   });
 
   it('Space brakes harder and faster than S', () => {
@@ -58,10 +58,11 @@ describe('keyboard easing', () => {
 describe('keyboard steering end to end (key ramp + road-wheel rate limit)', () => {
   it('reports the combined times at standstill with default tuning', () => {
     const timing = keyboardSteeringTiming(defaultTuning(), 0);
-    // Recorded with default tuning. The wheel rate limit (40 deg/s over 35 deg) is the slower smoother.
-    expect(timing.centreToLock).toBeCloseTo(0.88, 1);
-    expect(timing.lockToLock).toBeCloseTo(1.52, 1);
-    expect(timing.lockToCentre).toBeCloseTo(0.63, 1);
+    // Recorded with default tuning (fix pack after R8 stage (e): 70 deg/s at the wheels, 0.35 s key ramp; was
+    // 0.88 / 1.52 / 0.65 s). The wheel rate limit (70 deg/s over 35 deg) is still the slower smoother.
+    expect(timing.centreToLock).toBeCloseTo(0.5, 1);
+    expect(timing.lockToLock).toBeCloseTo(0.92, 1);
+    expect(timing.lockToCentre).toBeCloseTo(0.42, 1);
   });
 
   it('responds to both tunables', () => {

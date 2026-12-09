@@ -4,8 +4,9 @@ import {
   aiAheadOfPlayer, aiMover, approachOf, edgeOf as edge, pastLine, playerBoxId, playerEntryAhead, playerInBox, playerMover, whoFirst,
   type Approach,
 } from './rightOfWay';
-import { pointOn, trafficMapFor, type TrafficMap } from './trafficMap';
-import type { AiCar, AiMistake, AiState, SimState, Tick } from './types';
+import { cellKey, hiddenFrom, type SpawnPoint } from './streetTraffic';
+import { pointOn, type PathPoint, type TrafficMap } from './trafficMap';
+import type { AiCar, AiMistake, AiState, LaneShift, SimState, Tick } from './types';
 
 /* Traffic AI (R6 stages (c1) and (c2)): cars drive the lane graph's street lanes, turning paths and parking stubs, in
    the simulation, at the fixed 60 Hz step, from their own seeded random stream. Nothing here reads the clock or the
@@ -31,7 +32,19 @@ import type { AiCar, AiMistake, AiState, SimState, Tick } from './types';
        pulling into a space, left while waiting to pull out.
    Cars come in at the town's edges out of the player's sight (more of them near the player, often in bunches of 2 to
    4, so queues form), and leave at the far edge or park. Parked cars now and then pull out. Some drivers have one
-   small habit (the difficulty's mistake rate), none of which can cause a crash. */
+   small habit (the difficulty's mistake rate), none of which can cause a crash.
+
+   On a street world (R8 stage (e)) the same drivers also:
+     - Come and go around the player: in on a plain stretch of lane between `spawnDistance` and `spawnFar` metres
+       away where a building hides all of the car from the player, and out again once far off and hidden (or very
+       far). Routes are made a few junctions ahead at a time and never end until the car leaves the area.
+     - Change lanes on a road with several: a route may need the lane beside it for its next turn. The car signals
+       for `laneChangeSignal` seconds, then moves over once the lane beside it has room ahead and nobody behind who
+       would have to brake (`laneGap`), across `laneChangeTime` seconds of travel, and counts as in both lanes
+       meanwhile. With no gap before the solid line it gives the turn up and carries on in its own lane.
+     - Yield to the vehicle on the right where there is no sign or signal, and to everyone at a yield sign. Cars
+       standing in a ring, each with one on its right, are let go lowest id first after their patience.
+     - Treat a signal as an all-way stop until the lights exist (the entry's `stops` says so). */
 
 const WHEELBASE = 2.6;
 /** Swept-path check: sample spacing (m) and the clearance either side of the car's own half width (m). */
@@ -48,6 +61,23 @@ const STILL = 0.05;
 const TURN_WEIGHTS = { straight: 0.4, right: 0.3, left: 0.3 } as const;
 /** The renderer draws at most 32 cars; parked AI cars count. */
 const POOL_MAX = 30;
+/** Street worlds: routes are kept this many legs ahead of the car; a route that needs the lane beside it is this
+    much less likely than one that does not; and a lane change is planned only where the dashed line runs at least
+    this far (m, for each lane crossed). */
+const ROUTE_AHEAD = 6;
+const CHANGE_SHARE = 0.7;
+const CHANGE_ROOM = 60;
+/** Far cars are looked at for retiring once in this many ticks each (the sight test is not free). */
+const RETIRE_EVERY = 30;
+/** Two cars whose paths run together: this near to level (m) at the meeting point, the lower id goes first. */
+const MERGE_TIE = 0.5;
+const MERGE_LEAD = 8;
+/** Paths closer than this (m) are the same piece of road. */
+const MERGE_NEAR = 2.2;
+/** A car waiting to pull round the parked player stops this much further back (m). */
+const PASS_STANDOFF = 9;
+/** The player standing this long (s) in a lane, away from any stop line, is taken to have stopped for good. */
+const STALLED_AFTER = 10;
 /** How long (s) an AI car ready to go waits for a player who stopped first but does not move (they are waving it on). */
 const PLAYER_FIRST_PATIENCE = 4;
 /** A leaving car signals this long (s, plus up to 1.5 by driver) before it looks for its gap. */
@@ -161,14 +191,15 @@ function newCar(s: SimState, route: number[], leg: number, at: number, opt: NewC
     patience: t.deadlockWait + rng() * 2,
     mistake,
     state: 'cruising', braking: false, signal: 0,
+    changeAt: new Map(), shift: null, heldT: 0,
     stopNode: -1, stopT: 0, arrivedT: 0, committed: -1, goT: 0, stillT: 0, penalized: false,
   };
-  place(trafficMapFor(s.world), c);
+  place(s.map, c);
   return c;
 }
 
 function place(map: TrafficMap, c: AiCar): void {
-  const p = pointOn(map, c.route[c.leg]!, c.s);
+  const p = c.shift ? shiftedPoint(map, c, c.s, c.shift.moving ? c.shift.done / c.shift.len : 0) : pointOn(map, c.route[c.leg]!, c.s);
   c.x = p.x; c.z = p.z; c.h = p.h;
   c.steer = Math.atan(WHEELBASE * p.k);
   c.ay = c.v * c.v * p.k;
@@ -207,7 +238,8 @@ function pickSource(s: SimState, list: readonly { x: number; z: number; id: numb
 /** Fill the town at the start of a test: cars already part-way along their routes, on plain lanes away from the
     intersections and the player, spaced out. Nothing pops in: the first frame already shows them. */
 export function fillTraffic(s: SimState): void {
-  const map = trafficMapFor(s.world);
+  const map = s.map;
+  if (map.local) return fillLocal(s, map);
   const rng = s.aiRng;
   for (let tries = 0; tries < s.aiTarget * 30 && s.ai.length < s.aiTarget; tries++) {
     const route = planRoute(map, pickSource(s, map.sources), rng);
@@ -296,6 +328,7 @@ function spaceUsable(s: SimState, map: TrafficMap, space: number, length: number
 /** Bring one car in at a town edge the player cannot see from where they are (or the next of a bunch). */
 function trySpawn(s: SimState, map: TrafficMap): void {
   const rng = s.aiRng, t = s.tuning.traffic;
+  if (map.local) return spawnLocal(s, map);
   let src: number;
   const bunch = s.aiBunch;
   if (bunch) {
@@ -449,6 +482,13 @@ export function enterBlock(s: SimState, map: TrafficMap, c: AiCar, ap: Approach,
     if (w === null || w === 'a' || (w === 'tie' && c.id < o.id)) continue;
     // A car standing at its line with no room past the box cannot go: it does not hold up the others (gridlock).
     if (o.v < 0.1 && om.stoppedAt !== null && noRoomBeyond(s, map, o, oa)) continue;
+    if (map.local && !me.entry.stops && !om.entry.stops && o.v < 0.3) {
+      // No stop sign on either side (street worlds), and they are standing at their line too. With no room past the
+      // box they cannot go. Otherwise it is a stand-off (each waits for the one on its right): held past its
+      // patience, the lowest id goes.
+      if (noRoomBeyond(s, map, o, oa)) continue;
+      if (c.heldT > c.patience && o.heldT > 0.5 && c.id < o.id) continue;
+    }
     // They go first, if they are really there: a through car due within my gap, or a car stopped at its line.
     if (!om.entry.stops ? om.eta < gap : om.stoppedAt !== null) return `car ${o.id} goes first (${w})`;
   }
@@ -520,7 +560,7 @@ interface Command { a: number; state: AiState; byPlayer: number; room: number }
 
 export function stepTraffic(s: SimState, tick: Tick): TrafficReport {
   const { dt } = tick;
-  const map = trafficMapFor(s.world);
+  const map = s.map;
   const t = s.tuning.traffic;
   const report: TrafficReport = { brakedForPlayer: [], failedToYield: [], collided: false, collidedParked: false };
 
@@ -538,12 +578,16 @@ export function stepTraffic(s: SimState, tick: Tick): TrafficReport {
   }
 
   // Who is on which edge, and where everyone is heading, from this tick's snapshot.
-  const onEdge = new Map<number, AiCar[]>();
+  if (map.local) for (const o of s.ai) if (o.mode === 'drive') extendRoute(s, map, o);
+  // A car in a lane change is in the lane it is leaving, and in the one it is joining too once it moves over.
+  const onEdge: OnEdge = new Map();
   for (const o of s.ai) {
     if (o.mode !== 'drive') continue;
     const id = o.route[o.leg]!;
-    const list = onEdge.get(id);
-    if (list) list.push(o); else onEdge.set(id, [o]);
+    if (!o.shift) { occupy(onEdge, id, o, o.s); continue; }
+    const len = edge(map, id).length;
+    occupy(onEdge, o.shift.from, o, (o.s * edge(map, o.shift.from).length) / len);
+    if (o.shift.moving) occupy(onEdge, o.shift.to, o, (o.s * edge(map, o.shift.to).length) / len);
   }
   const approaches = new Map<AiCar, Approach | null>();
   for (const o of s.ai) approaches.set(o, approachOf(map, o));
@@ -551,7 +595,7 @@ export function stepTraffic(s: SimState, tick: Tick): TrafficReport {
   // The player driving into a box: did they go ahead of a car with the right of way, or into one already crossing it?
   // Judged with the boldest gap any driver accepts (gapMin): the same judgement the AI drives by.
   const box = playerBoxId(s, map);
-  if (box !== null && box !== s.aiPlayerBox && Math.abs(s.car.v) > 0.3) {
+  if (box !== null && box !== s.aiPlayerBox && Math.abs(s.car.v) > 0.3 && boxScored(map, box)) {
     report.failedToYield.push(...aiAheadOfPlayer(s, map, box, t.gapMin, approaches));
   }
   s.aiPlayerBox = box;
@@ -559,7 +603,9 @@ export function stepTraffic(s: SimState, tick: Tick): TrafficReport {
   const ped = s.ped;
 
   // Decided in order: a car that takes the box this tick is already in the box for the cars after it.
-  const commands: Command[] = s.ai.map((c) => (c.mode === 'drive' ? decide(s, map, t, dt, c, onEdge, approaches, player, ped) : standing(s, map, dt, c)));
+  const merging: Merging = { futures: new Map(), orders: new Map() };
+  s.aiPlayerStill = Math.abs(s.car.v) < 0.3 ? s.aiPlayerStill + dt : 0;
+  const commands: Command[] = s.ai.map((c) => (c.mode === 'drive' ? decide(s, map, t, dt, c, onEdge, approaches, player, ped, merging) : standing(s, map, dt, c)));
 
   for (let k = s.ai.length - 1; k >= 0; k--) {
     const c = s.ai[k]!;
@@ -593,6 +639,10 @@ export function stepTraffic(s: SimState, tick: Tick): TrafficReport {
       if (c.v <= STILL) c.a = 0;
     }
     c.s += travel;
+    if (c.shift?.moving) {
+      c.shift.done += travel;
+      if (c.shift.done >= c.shift.len) endShift(s, map, c);
+    }
     c.stillT = c.v <= STILL ? c.stillT + dt : 0;
     c.state = cmd.state;
     c.braking = cmd.a < -0.4 || c.v <= STILL;
@@ -608,6 +658,9 @@ export function stepTraffic(s: SimState, tick: Tick): TrafficReport {
       if (e.kind === 'parking' && c.space >= 0) { s.spacesTaken.delete(c.space); c.space = -1; }
       c.leg++;
       if (c.leg >= c.route.length) { gone = true; break; }
+      // (A lane change always ends, or is given up, before the solid line: this only tidies up.)
+      c.shift = null;
+      if (c.changeAt.has(c.leg)) beginShift(s, map, c);
     }
     if (gone) {
       s.ai.splice(k, 1);
@@ -623,7 +676,16 @@ export function stepTraffic(s: SimState, tick: Tick): TrafficReport {
       c.mode = 'parked'; c.modeT = 0; c.v = 0; c.a = 0; c.state = 'parked'; c.braking = false;
       s.aiStats.parkedIn++;
     }
-    const outOfSight = Math.hypot(c.x - s.car.x, c.z - s.car.z) > t.spawnDistance * 0.6;
+    const away = Math.hypot(c.x - s.car.x, c.z - s.car.z);
+    // Street worlds: far from the player and hidden from them (or very far), a car is taken away; another comes in
+    // nearer. Never one in the middle of an intersection.
+    if (map.local && away > t.retireDistance && c.committed < 0 && (Math.round(s.t / dt) + c.id) % RETIRE_EVERY === 0
+      && (away > t.retireFar || hiddenFrom(map.local, s.car.x, s.car.z, c.x, c.z, c.h, c.length / 2, t.sightTrust))) {
+      s.ai.splice(k, 1);
+      s.aiStats.retired++;
+      continue;
+    }
+    const outOfSight = away > t.spawnDistance * 0.6;
     if (c.stillT > t.stuckDespawn && outOfSight) {
       if (c.space >= 0) s.spacesTaken.delete(c.space);
       s.ai.splice(k, 1);
@@ -647,6 +709,8 @@ export function stepTraffic(s: SimState, tick: Tick): TrafficReport {
     parking space. A driver with a late signal puts it on only in the last few metres; one with none, never. */
 function signalFor(map: TrafficMap, c: AiCar, t: TrafficTuning): -1 | 0 | 1 {
   if (c.mistake === 'noSignal') return 0;
+  // A lane change: toward the lane it is moving to (lanes count from the left), until it is in it.
+  if (c.shift) return (edge(map, c.shift.to).lane ?? 0) > (edge(map, c.shift.from).lane ?? 0) ? 1 : -1;
   const lead = c.mistake === 'lateSignal' ? 6 : t.signalLead;
   let d = -c.s;
   for (let k = c.leg; k < c.route.length && d < lead; k++) {
@@ -668,9 +732,26 @@ function standing(s: SimState, map: TrafficMap, _dt: number, c: AiCar): Command 
   return { a: 0, state: c.mode === 'parked' ? 'parked' : 'holding', byPlayer: 0, room: 0 };
 }
 
-function decide(s: SimState, map: TrafficMap, t: TrafficTuning, dt: number, c: AiCar, onEdge: Map<number, AiCar[]>,
-  approaches: Map<AiCar, Approach | null>, player: Obb, ped: SimState['ped']): Command {
+function decide(s: SimState, map: TrafficMap, t: TrafficTuning, dt: number, c: AiCar, onEdge: OnEdge,
+  approaches: Map<AiCar, Approach | null>, player: Obb, ped: SimState['ped'], merging: Merging): Command {
   const v = c.v;
+  // A lane change in hand: signal, then move over when the lane beside has room; give it up at the solid line.
+  if (c.shift && !c.shift.moving) {
+    const sh = c.shift;
+    const link = map.changes.get(sh.from)?.find((x) => x.to === sh.to);
+    const scale = edge(map, sh.from).length / edge(map, c.route[c.leg]!).length;
+    const len = Math.max(t.laneChangeMin, Math.min(t.laneChangeMax, v * t.laneChangeTime));
+    sh.sigT += dt;
+    if (!link || c.s * scale + len > link.s1) {
+      dropShift(s, map, c, sh.from);
+      approaches.set(c, approachOf(map, c));
+    } else if (c.s * scale >= link.s0 && sh.sigT >= t.laneChangeSignal && laneGap(s, map, t, c, sh, onEdge, player)) {
+      sh.moving = true; sh.len = len; sh.done = 0;
+      occupy(onEdge, sh.to, c, (c.s * edge(map, sh.to).length) / edge(map, c.route[c.leg]!).length);
+      s.aiStats.laneChanges++;
+    }
+  }
+  const sh = c.shift;
   const range = Math.max(25, Math.min(90, 15 + v * 3 + (v * v) / (2 * t.comfortBrake)));
   const v0 = desiredSpeed(map, c, t, range);
   const A = v < 4 ? t.startAccel : t.accel, B = t.comfortBrake;
@@ -695,12 +776,17 @@ function decide(s: SimState, map: TrafficMap, t: TrafficTuning, dt: number, c: A
   let d = -c.s;
   for (let k = c.leg; k < c.route.length && d < range; k++) {
     const id = c.route[k]!;
-    for (const o of onEdge.get(id) ?? []) {
-      if (o === c) continue;
-      const along = d + o.s;
-      if (along <= 0) continue;
-      leaders.add(o);
-      consider(along - front - o.length / 2, o.v, 'following');
+    // In a lane change the car ahead is the one in the lane it stands in, and in the lane it is moving into.
+    const lanes = k === c.leg && sh ? (sh.moving ? [sh.from, sh.to] : [sh.from]) : [id];
+    for (const lane of lanes) {
+      const scale = lane === id ? 1 : here.length / edge(map, lane).length;
+      for (const { o, s: os } of onEdge.get(lane) ?? []) {
+        if (o === c) continue;
+        const along = d + os * scale;
+        if (along <= 0) continue;
+        leaders.add(o);
+        consider(along - front - o.length / 2, o.v, 'following');
+      }
     }
     d += edge(map, id).length;
   }
@@ -718,6 +804,8 @@ function decide(s: SimState, map: TrafficMap, t: TrafficTuning, dt: number, c: A
   const inBox = pastLine(c, approaches.get(c) ?? null);
   const lastMoment = (v * v) / (2 * t.maxBrake) + 1.0;
 
+  const seen = new Set<AiCar>();
+  let playerAhead = false;
   // 2. Anything else in the swept path: another car (moving, parked or leaving), the player, the pedestrian (and its
   //    next 3 s of walking).
   const near = s.ai.filter((o) => o !== c && !leaders.has(o) && Math.hypot(o.x - c.x, o.z - c.z) < range + 8);
@@ -740,22 +828,28 @@ function decide(s: SimState, map: TrafficMap, t: TrafficTuning, dt: number, c: A
       }
       return false;
     };
-    const seen = new Set<AiCar>();
     let playerHit = false, pedHit = false;
     let leg = c.leg, sOn = c.s + front + 0.5;
+    // The sweep starts half a metre ahead of the bumper, so a thing found by its first sample may be nearer than the
+    // sample says, right up to touching: the car may then not move forward at all. (Without this the hard limit never
+    // fell below 0.2 m for anything the sweep finds, and a car settling at a few cm/s crept on into it.)
+    const hardLimit = (dist: number): number => (dist <= front + 0.5 ? 0 : dist - front - 0.3);
     for (let dist = front + 0.5; dist < range; dist += SAMPLE_STEP, sOn += SAMPLE_STEP) {
       while (leg < c.route.length && sOn > edge(map, c.route[leg]!).length) { sOn -= edge(map, c.route[leg]!).length; leg++; }
       if (leg >= c.route.length) break;
-      const p = pointOn(map, c.route[leg]!, sOn);
+      // (Mid lane change: the path it will really take, sideways move included.)
+      const p = sh && leg === c.leg ? shiftedPoint(map, c, sOn, sh.moving ? Math.min(1, (sh.done + dist) / sh.len) : 0) : pointOn(map, c.route[leg]!, sOn);
       for (const o of near) {
         if (seen.has(o) || pointObbDistance(p.x, p.z, aiObb(o)) > reach) continue;
         seen.add(o);
-        consider(dist - front, Math.max(0, o.v * Math.cos(o.h - p.h)), 'following');
+        consider(dist - front, Math.max(0, o.v * Math.cos(o.h - p.h)), 'following', false, hardLimit(dist));
       }
       if (playerNear && !playerHit && (!inBox || dist - front < lastMoment) && playerThere(p, dist)) {
         playerHit = true;
-        consider(dist - front, Math.max(0, s.car.v * Math.cos(s.car.h - p.h)), 'following', true);
+        // Waiting to pull round a parked player, it stops well back, with room to steer out.
+        consider(dist - front - (sh?.pass && !sh.moving ? PASS_STANDOFF : 0), Math.max(0, s.car.v * Math.cos(s.car.h - p.h)), 'following', true, Math.min(hardLimit(dist), dist - front - (sh?.pass && !sh.moving ? PASS_STANDOFF : 0) - 0.3));
       }
+      playerAhead ||= playerHit;
       if (pedNear && !pedHit && ped) {
         const walk = Math.max(ped.v, 1.3) * 3 * ped.dir;
         // Distance from the sample to the pedestrian's next 3 s along the crosswalk (x).
@@ -763,6 +857,26 @@ function decide(s: SimState, map: TrafficMap, t: TrafficTuning, dt: number, c: A
         if (Math.hypot(p.x - px, p.z - ped.z) < reach + 0.5) { pedHit = true; consider(Math.max(0.1, dist - front - 1.5), 0, 'holding', false, dist - front - 1.5); }
       }
     }
+  }
+
+  if (map.local) {
+    // 2b. A car beside it whose path runs into its own (two lanes that merge, a lane change): whoever reaches the
+    //     meeting point first goes first, the other falls in behind.
+    for (const o of near) {
+      if (o.mode !== 'drive' || leaders.has(o) || seen.has(o) || Math.cos(o.h - c.h) < 0.5) continue;
+      const first = mergeFirst(map, c, o, approaches, merging);
+      if (!first) continue;
+      // One that must give way at the intersection ahead goes first only if well ahead already.
+      const lead = first.give ? MERGE_LEAD : first.take ? -MERGE_LEAD : 0;
+      if (first.mine < first.theirs - lead - MERGE_TIE || (first.mine <= first.theirs - lead + MERGE_TIE && c.id < o.id)) continue;
+      const gap = first.mine - first.theirs - front - o.length / 2;
+      if (gap > 0.5) consider(gap, Math.max(0, o.v * Math.cos(o.h - c.h)), 'following', false, Infinity);
+      else consider(Math.max(0.3, first.mine - front - 1), 0, 'stopping', false, Infinity);
+    }
+    // 2c. The player's car standing in its lane, parked or stopped a good while away from any stop line: with a
+    //     lane beside it, it pulls round (a lane change like any other: signal, gap, move over).
+    if (sh?.pass && !sh.moving && !playerAhead) { dropShift(s, map, c, sh.from, false); approaches.set(c, approachOf(map, c)); }
+    else if (!sh && playerAhead && here.kind === 'lane' && playerStalled(s, map)) passPlayer(s, map, c);
   }
 
   // 3. The intersection ahead: the stop line, and whether it may go in.
@@ -800,7 +914,8 @@ function decide(s: SimState, map: TrafficMap, t: TrafficTuning, dt: number, c: A
       if (toLine < (v * v) / (2 * t.comfortBrake) + 4) c.committed = ap.turn;
     } else hold = true;
     if (hold) consider(toLine + t.minGap, 0, v < 0.3 && toLine < 2 ? 'holding' : 'stopping', false, toLine);
-  }
+    c.heldT = hold && v < 0.3 && toLine < 3 ? c.heldT + dt : 0;
+  } else c.heldT = 0;
 
   // A standing car moves off only after its reaction time.
   if (v <= STILL && a > 0) {
@@ -808,4 +923,349 @@ function decide(s: SimState, map: TrafficMap, t: TrafficTuning, dt: number, c: A
     if (c.goT < c.reaction) a = 0;
   } else if (v > STILL) c.goT = 0;
   return { a: Math.max(-t.maxBrake, a), state, byPlayer, room };
+}
+
+// --- Street worlds: lanes side by side, routes made as the car goes, cars around the player ------------------------------
+
+type OnEdge = Map<number, { o: AiCar; s: number }[]>;
+
+function occupy(onEdge: OnEdge, id: number, o: AiCar, at: number): void {
+  const list = onEdge.get(id);
+  if (list) list.push({ o, s: at }); else onEdge.set(id, [{ o, s: at }]);
+}
+
+/** Is the player marked at this intersection? Not where a way in is under a stand-in control. */
+function boxScored(map: TrafficMap, id: string): boolean {
+  for (const e of map.entries.values()) if (e.intersection === id && !e.scored) return false;
+  return true;
+}
+
+const smooth = (w: number): number => w * w * (3 - 2 * w);
+const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** Where a car in a lane change is, `at` metres along its route's lane edge and a share `w` (0 to 1) of the way
+    over: between the same place in the lane it is leaving and in the one it is joining, eased at both ends, and
+    turned the way it is drifting. */
+function shiftedPoint(map: TrafficMap, c: AiCar, at: number, w: number): PathPoint {
+  const sh = c.shift!, len = edge(map, c.route[c.leg]!).length;
+  const a = pointOn(map, sh.from, (at * edge(map, sh.from).length) / len), b = pointOn(map, sh.to, (at * edge(map, sh.to).length) / len);
+  const u = smooth(w);
+  const h = a.h + wrap(b.h - a.h) * u;
+  // How far the lanes are apart here, to the right of travel, and how fast the car crosses that per metre driven.
+  const side = (b.x - a.x) * Math.cos(h) + (b.z - a.z) * Math.sin(h);
+  const drift = sh.moving ? (side * 6 * w * (1 - w)) / sh.len : 0;
+  return { x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u, h: wrap(h + Math.atan(drift)), k: a.k + (b.k - a.k) * u };
+}
+
+/** The lane edge beside `from`, one lane nearer to lane edge `target` (of the same street and stretch), if the
+    line between them may be crossed there. */
+function towards(map: TrafficMap, from: number, target: number): number | null {
+  const a = edge(map, from).lane ?? 0, b = edge(map, target).lane ?? 0;
+  if (a === b) return null;
+  const want = a + Math.sign(b - a);
+  return map.changes.get(from)?.find((x) => edge(map, x.to).lane === want)?.to ?? null;
+}
+
+/** On reaching a leg with a lane change planned: stand in the old lane and start signalling. */
+function beginShift(s: SimState, map: TrafficMap, c: AiCar): boolean {
+  const from = c.changeAt.get(c.leg)!;
+  c.changeAt.delete(c.leg);
+  const to = towards(map, from, c.route[c.leg]!);
+  c.shift = { from, to: to ?? from, moving: false, sigT: 0, len: 1, done: 0 };
+  if (to === null) dropShift(s, map, c, from);
+  return to !== null;
+}
+
+/** One lane crossed: done, or on to the next lane over. */
+function endShift(s: SimState, map: TrafficMap, c: AiCar): void {
+  const sh = c.shift!;
+  if (sh.to === c.route[c.leg]) { c.shift = null; return; }
+  const next = towards(map, sh.to, c.route[c.leg]!);
+  if (next === null) { dropShift(s, map, c, sh.to); return; }
+  // Already signalling: it only needs its gap.
+  c.shift = { from: sh.to, to: next, moving: false, sigT: sh.sigT, len: 1, done: 0 };
+}
+
+/** Give a lane change up: the car stays in lane edge `lane`, where it stands, and takes a way on from there. */
+function dropShift(s: SimState, map: TrafficMap, c: AiCar, lane: number, counted = true): void {
+  c.s = (c.s * edge(map, lane).length) / edge(map, c.route[c.leg]!).length;
+  c.route = [...c.route.slice(0, c.leg), lane];
+  for (const k of [...c.changeAt.keys()]) if (k >= c.leg) c.changeAt.delete(k);
+  c.shift = null;
+  // Whatever it had taken or stopped for was on the way it has given up.
+  c.committed = -1;
+  c.stopNode = -1;
+  if (counted) s.aiStats.laneChangesDropped++;
+  extendRoute(s, map, c, false);
+}
+
+/** Has the lane beside room for car c to move over now? Never cutting in: room ahead to follow at its speed, and
+    nobody behind (car or player) who would be left less than `laneChangeGap` seconds or have to brake harder than
+    `laneChangeBrake`. Nobody alongside. */
+function laneGap(s: SimState, map: TrafficMap, t: TrafficTuning, c: AiCar, sh: LaneShift, onEdge: OnEdge, player: Obb): boolean {
+  const len = edge(map, c.route[c.leg]!).length, toLen = edge(map, sh.to).length;
+  const at = (c.s * toLen) / len, v = c.v, half = c.length / 2;
+  /** Someone `along` metres ahead (negative: behind) in that lane, `h` long by half, at speed vo, needing `slack` s more. */
+  const fine = (along: number, h: number, vo: number, slack: number): boolean => {
+    if (along >= 0) return along - half - h >= t.minGap + Math.max(0, v * 0.8 + (v * v - vo * vo) / (2 * t.comfortBrake));
+    return -along - half - h >= t.minGap + vo * (t.laneChangeGap + slack) + Math.max(0, (vo * vo - v * v) / (2 * t.laneChangeBrake));
+  };
+  const listed = new Set<AiCar>();
+  for (const { o, s: os } of onEdge.get(sh.to) ?? []) {
+    if (o === c) continue;
+    listed.add(o);
+    if (!fine(os - at, o.length / 2, o.v, 0)) return false;
+  }
+  // Anyone else in that lane near here (coming off the edge before it, say): judged where they stand.
+  const p = pointOn(map, sh.to, at);
+  const fx = Math.sin(p.h), fz = -Math.cos(p.h);
+  for (const o of s.ai) {
+    if (o === c || listed.has(o) || o.mode !== 'drive') continue;
+    const rx = o.x - p.x, rz = o.z - p.z;
+    if (Math.abs(rx) > 45 || Math.abs(rz) > 45 || Math.abs(rx * -fz + rz * fx) > 2) continue;
+    if (!fine(rx * fx + rz * fz, o.length / 2, Math.max(0, o.v * Math.cos(o.h - p.h)), 0)) return false;
+  }
+  // The player, found along the lane itself (it may curve): within 2.4 m of it, up to 60 m either way.
+  const pv = s.car.v * Math.cos(s.car.h - p.h);
+  for (let d = -60; d <= 60; d += 3) {
+    const q = pointOn(map, sh.to, Math.max(0, Math.min(toLen, at + d)));
+    if (Math.hypot(player.x - q.x, player.z - q.z) > 2.4) continue;
+    if (pv < -1 || !fine(d, player.hl + 1.5, Math.max(0, pv), 0.5)) return false;
+  }
+  return true;
+}
+
+/** Which way a turning path goes and onto which street: two lanes offering the same are the same choice. */
+function moveKey(map: TrafficMap, e: LaneEdge): string {
+  return `${e.turn}:${map.out[e.to]![0]?.street ?? e.to}`;
+}
+
+/** Keep car c's route ROUTE_AHEAD legs ahead of it (street worlds). At the end of a street it picks a turning path:
+    one from its own lane, or (less often, and only where the dashed line is long enough) one from a lane beside it,
+    which plans a lane change on the way there. `mayChange` false: not on the stretch it is on now. */
+export function extendRoute(s: SimState, map: TrafficMap, c: AiCar, mayChange = true): void {
+  const rng = s.aiRng;
+  for (let guard = 0; guard < 40 && c.route.length - c.leg <= ROUTE_AHEAD; guard++) {
+    const last = edge(map, c.route[c.route.length - 1]!);
+    if (map.graph.nodes[last.to]!.end === 'sink') return;
+    const outs = map.out[last.to]!;
+    if (outs.length === 0) return;
+    const turns = outs.filter((e) => e.kind === 'turn');
+    if (last.kind !== 'lane' || turns.length === 0) {
+      c.route.push(outs.length === 1 ? outs[0]!.id : outs[Math.floor(rng() * outs.length)]!.id);
+      continue;
+    }
+    const options: { e: LaneEdge; w: number; plan: { at: number; lane: number } | null }[] = turns.map((e) => ({ e, w: TURN_WEIGHTS[e.turn ?? 'straight'], plan: null }));
+    if (map.changes.size > 0 && (mayChange || guard > 0)) {
+      const have = new Set(options.map((o) => moveKey(map, o.e)));
+      const run = map.runOf.get(last.id);
+      for (let lane = 0; run !== undefined; lane++) {
+        const beside = map.laneRuns.get(`${last.street}:${last.dir}:${lane}`);
+        if (!beside) break;
+        if (lane === last.lane) continue;
+        const plan = changePlan(map, c, lane);
+        if (!plan) continue;
+        for (const e of map.out[edge(map, beside[run]!).to]!) {
+          if (e.kind !== 'turn' || have.has(moveKey(map, e))) continue;
+          have.add(moveKey(map, e));
+          options.push({ e, w: TURN_WEIGHTS[e.turn ?? 'straight'] * CHANGE_SHARE, plan });
+        }
+      }
+    }
+    let pick = options[0]!;
+    if (options.length > 1) {
+      let r = rng() * options.reduce((a, o) => a + o.w, 0);
+      for (const o of options) { pick = o; r -= o.w; if (r < 0) break; }
+    }
+    if (pick.plan) {
+      // From where the change is made, the route runs in the other lane.
+      const { at, lane } = pick.plan;
+      const was = c.route[at]!;
+      for (let i = at; i < c.route.length; i++) {
+        const e = edge(map, c.route[i]!);
+        c.route[i] = map.laneRuns.get(`${e.street}:${e.dir}:${lane}`)![map.runOf.get(e.id)!]!;
+      }
+      c.changeAt.set(at, was);
+      if (at === c.leg) {
+        c.s = (c.s * edge(map, c.route[at]!).length) / edge(map, was).length;
+        // (Given up at once, the route has already been made again from the lane it is in.)
+        if (!beginShift(s, map, c)) return;
+      }
+    }
+    c.route.push(pick.e.id);
+  }
+}
+
+/** Where along the last stretch of car c's route it could move to `lane`: the first leg whose dashed line is long
+    enough, or null (none, or a change is already planned or in hand there). */
+function changePlan(map: TrafficMap, c: AiCar, lane: number): { at: number; lane: number } | null {
+  const end = c.route.length - 1, last = edge(map, c.route[end]!);
+  let first = end;
+  while (first - 1 >= c.leg) {
+    const e = edge(map, c.route[first - 1]!);
+    if (e.kind !== 'lane' || e.street !== last.street || e.dir !== last.dir) break;
+    first--;
+  }
+  if (c.shift && first === c.leg) return null;
+  for (let i = first; i <= end; i++) if (c.changeAt.has(i)) return null;
+  const steps = Math.abs(lane - (last.lane ?? 0)), way = Math.sign(lane - (last.lane ?? 0));
+  for (let i = first; i <= end; i++) {
+    const id = c.route[i]!;
+    const link = map.changes.get(id)?.find((x) => edge(map, x.to).lane === (edge(map, id).lane ?? 0) + way);
+    if (!link) continue;
+    const from = i === c.leg ? Math.max(link.s0, c.s + 5) : link.s0;
+    if (link.s1 - from >= steps * CHANGE_ROOM) return { at: i, lane };
+  }
+  return null;
+}
+
+/** A place for a car to come in, between `min` and `max` metres from the player, `clear` metres from every other
+    car and, with `hidden`, where the player cannot see it. A few seeded tries; null if none of them will do. */
+function spawnSpot(s: SimState, map: TrafficMap, min: number, max: number, hidden: boolean, clear: number): number | null {
+  const local = map.local!, px = s.car.x, pz = s.car.z;
+  const near: number[] = [];
+  for (let cx = Math.floor((px - max) / local.cell); cx <= Math.floor((px + max) / local.cell); cx++) {
+    for (let cz = Math.floor((pz - max) / local.cell); cz <= Math.floor((pz + max) / local.cell); cz++) {
+      for (const i of local.cells.get(cellKey(cx, cz)) ?? []) {
+        const p = local.spawns[i]!, d = Math.hypot(p.x - px, p.z - pz);
+        if (d >= min && d <= max) near.push(i);
+      }
+    }
+  }
+  if (near.length === 0) return null;
+  for (let tries = 0; tries < 8; tries++) {
+    const i = near[Math.floor(s.aiRng() * near.length)]!;
+    if (spotFree(s, map, local.spawns[i]!, hidden, clear)) return i;
+  }
+  return null;
+}
+
+function spotFree(s: SimState, map: TrafficMap, p: SpawnPoint, hidden: boolean, clear: number): boolean {
+  if (!s.ai.every((o) => Math.hypot(o.x - p.x, o.z - p.z) > clear)) return false;
+  return !hidden || hiddenFrom(map.local!, s.car.x, s.car.z, p.x, p.z, pointOn(map, p.edge, p.s).h, 2.6, s.tuning.traffic.sightTrust);
+}
+
+function carAt(s: SimState, map: TrafficMap, p: SpawnPoint, speedShare: number): AiCar {
+  const c = newCar(s, [p.edge], 0, p.s);
+  extendRoute(s, map, c);
+  const e = edge(map, c.route[0]!);
+  c.v = Math.min(e.speed, e.schoolZone ? map.graph.schoolSpeed : Infinity) * c.vFactor * speedShare;
+  place(map, c);
+  s.ai.push(c);
+  s.aiStats.spawned++;
+  return c;
+}
+
+/** Street worlds at the start of a drive: cars already on the streets around the player, none within 50 m. */
+function fillLocal(s: SimState, map: TrafficMap): void {
+  const t = s.tuning.traffic;
+  for (let tries = 0; tries < s.aiTarget * 6 && s.ai.length < s.aiTarget; tries++) {
+    const i = spawnSpot(s, map, 50, t.spawnFar, false, 20);
+    if (i !== null) carAt(s, map, map.local!.spawns[i]!, 1);
+  }
+}
+
+/** Street worlds: bring one car in near the player, out of their sight (or the next of a bunch, behind the last). */
+function spawnLocal(s: SimState, map: TrafficMap): void {
+  const t = s.tuning.traffic, spawns = map.local!.spawns;
+  const bunch = s.aiBunch;
+  let at: number;
+  if (bunch) {
+    const p = spawns[bunch.source]!;
+    if (Math.hypot(p.x - s.car.x, p.z - s.car.z) < t.spawnDistance * 0.8 || !spotFree(s, map, p, true, 0)) { s.aiBunch = null; return; }
+    if (!spotFree(s, map, p, false, BUNCH_CLEAR)) return;
+    at = bunch.source;
+    bunch.count--;
+    if (bunch.count <= 0) s.aiBunch = null;
+  } else {
+    const found = spawnSpot(s, map, t.spawnDistance, t.spawnFar, true, SPAWN_CLEAR);
+    if (found === null) return;
+    at = found;
+  }
+  carAt(s, map, spawns[at]!, 0.9);
+  if (!bunch && s.aiRng() < difficultyValue(t, 'bunch')) s.aiBunch = { source: at, count: 1 + Math.floor(s.aiRng() * 3) };
+}
+
+// --- Street worlds: paths that run together, and the parked player --------------------------------------------------------
+
+interface Merging {
+  /** Each car's path ahead this tick: points 2 m apart with their distance from the car's middle. */
+  futures: Map<AiCar, { x: number; z: number; d: number }[]>;
+  /** For a pair of cars (lower id first): how far each is from where their paths first run together, or null. */
+  orders: Map<number, { lo: number; hi: number } | null>;
+}
+
+/** Car c's path over the next 3 s (14 m at least). It ends at the line of an intersection the car has not taken:
+    until then it is not going in. */
+function futureOf(map: TrafficMap, c: AiCar, merging: Merging): { x: number; z: number; d: number }[] {
+  let f = merging.futures.get(c);
+  if (f) return f;
+  f = [];
+  const reach = Math.max(14, c.v * 3);
+  let leg = c.leg, at = c.s;
+  for (let d = 0; d <= reach; d += 2, at += 2) {
+    while (leg < c.route.length && at > edge(map, c.route[leg]!).length) {
+      at -= edge(map, c.route[leg]!).length;
+      leg++;
+      if (leg < c.route.length && edge(map, c.route[leg]!).kind === 'turn' && c.route[leg] !== c.committed) leg = c.route.length;
+    }
+    if (leg >= c.route.length) break;
+    const sh = c.shift;
+    const p = sh && leg === c.leg ? shiftedPoint(map, c, at, sh.moving ? Math.min(1, (sh.done + d) / sh.len) : 0) : pointOn(map, c.route[leg]!, at);
+    f.push({ x: p.x, z: p.z, d });
+  }
+  merging.futures.set(c, f);
+  return f;
+}
+
+/** Where the paths of cars c and o first run together, if they do: how far each is from there, and whether one of
+    them must give way to the other at the intersection they are both coming to (a yield or stop sign against
+    none): `give` c gives way, `take` o does. The same answer whichever of the two asks. */
+function mergeFirst(map: TrafficMap, c: AiCar, o: AiCar, approaches: Map<AiCar, Approach | null>, merging: Merging): { mine: number; theirs: number; give: boolean; take: boolean } | null {
+  const lo = c.id < o.id ? c : o, hi = lo === c ? o : c;
+  const key = lo.id * 1048576 + hi.id;
+  let order = merging.orders.get(key);
+  if (order === undefined) {
+    order = null;
+    const a = futureOf(map, lo, merging), b = futureOf(map, hi, merging);
+    let best = Infinity;
+    for (const p of a) {
+      for (const q of b) {
+        if (p.d + q.d >= best || Math.abs(p.x - q.x) > MERGE_NEAR || Math.abs(p.z - q.z) > MERGE_NEAR || Math.hypot(p.x - q.x, p.z - q.z) > MERGE_NEAR) continue;
+        best = p.d + q.d;
+        order = { lo: p.d, hi: q.d };
+      }
+    }
+    merging.orders.set(key, order);
+  }
+  if (!order) return null;
+  const mine = c === lo ? order.lo : order.hi, theirs = c === lo ? order.hi : order.lo;
+  const ac = approaches.get(c), ao = approaches.get(o);
+  const rank = (ap: Approach): number => (ap.entry.stops ? 2 : ap.entry.gives ? 1 : 0);
+  const same = !!ac && !!ao && ac.entry.intersection === ao.entry.intersection;
+  return { mine, theirs, give: same && rank(ac!) > rank(ao!), take: same && rank(ac!) < rank(ao!) };
+}
+
+/** Has the player stopped in the road for good? In Park, or standing a good while away from any line they could be
+    waiting at. */
+function playerStalled(s: SimState, map: TrafficMap): boolean {
+  if (s.car.park) return true;
+  if (s.aiPlayerStill < STALLED_AFTER) return false;
+  const ahead = playerEntryAhead(s, map);
+  return !ahead || ahead.front > 20;
+}
+
+/** Start pulling round the player: if there is a lane beside this one that may be moved into here, the car's route
+    now runs in it, and the lane change is in hand. */
+function passPlayer(s: SimState, map: TrafficMap, c: AiCar): void {
+  const from = c.route[c.leg]!;
+  const link = map.changes.get(from)?.find((x) => c.s >= x.s0 - 2 && c.s + s.tuning.traffic.laneChangeMin < x.s1);
+  if (!link) return;
+  c.s = (c.s * edge(map, link.to).length) / edge(map, from).length;
+  c.route = [...c.route.slice(0, c.leg), link.to];
+  for (const k of [...c.changeAt.keys()]) if (k >= c.leg) c.changeAt.delete(k);
+  c.committed = -1;
+  c.stopNode = -1;
+  c.shift = { from, to: link.to, moving: false, sigT: 0, len: 1, done: 0, pass: true };
+  extendRoute(s, map, c, false);
 }

@@ -48,7 +48,9 @@ export const TUNING_SPEC = {
     // --- steering
     maxSteerDeg: p(35, 20, 45, 0.5, '°', 'Max road-wheel angle'),
     latAccelCmd: p(5.5, 2, 9, 0.1, 'm/s²', 'Cornering at full steering input'),
-    steerRateDeg: p(40, 10, 200, 1, '°/s', 'Steer rate (road wheel)'),
+    scrapeMaxDeg: p(30, 0, 60, 1, '°', 'Hitting something: slides along it if the angle to it is under this, else stops dead'),
+    scrapeDecel: p(3, 0, 12, 0.5, 'm/s²', 'Speed lost while scraping along something'),
+    steerRateDeg: p(70, 10, 200, 1, '°/s', 'Steer rate (road wheel)'),
     selfCentreBaseDeg: p(15, 0, 100, 1, '°/s', 'Extra return rate at standstill'),
     selfCentrePerSpeedDeg: p(2, 0, 10, 0.1, '°/s per m/s', 'Extra return rate with speed'),
     blendStart: p(3, 1, 6, 0.1, 'm/s', 'Tyre model starts blending in'),
@@ -68,6 +70,11 @@ export const TUNING_SPEC = {
     finalDrive: p(4.1, 2.5, 5.5, 0.05, '', 'Final drive'),
     efficiency: p(0.9, 0.6, 1, 0.01, '', 'Driveline efficiency'),
     wheelRadius: p(0.31, 0.25, 0.4, 0.005, 'm', 'Wheel radius'),
+    // --- curbs (the real map)
+    curbHitLoss: p(0.1, 0, 0.5, 0.01, '', 'Curb: speed lost per wheel strike (share)'),
+    curbDrag: p(3, 0, 10, 0.1, 'm/s²', 'Curb: drag with all four wheels off the road'),
+    curbJoltDeg: p(1.6, 0, 6, 0.1, '°', 'Curb: body jolt per wheel strike'),
+    curbJoltDecay: p(7, 1, 20, 0.5, '1/s', 'Curb: how fast the jolt dies away'),
     upshiftRpmLight: p(2400, 1500, 4000, 50, 'rpm', 'Upshift at light throttle'),
     upshiftRpmFull: p(5600, 3500, 7500, 50, 'rpm', 'Upshift at full throttle'),
     downshiftRpmLight: p(1100, 800, 2000, 50, 'rpm', 'Downshift at light throttle'),
@@ -86,7 +93,7 @@ export const TUNING_SPEC = {
   },
   input: {
     // --- keyboard easing
-    kbSteerRampTime: p(0.6, 0.05, 2, 0.05, 's', 'Keys: centre to full steer'),
+    kbSteerRampTime: p(0.35, 0.05, 2, 0.05, 's', 'Keys: centre to full steer'),
     kbSteerReturnTime: p(0.3, 0.05, 2, 0.05, 's', 'Keys: full steer back to centre'),
     kbSteerSlowKmh: p(40, 10, 100, 5, 'km/h', 'Keys: steering ramp slows above'),
     kbSteerSlowFactor: p(0.5, 0.1, 1, 0.05, '', 'Keys: ramp speed at twice that speed'),
@@ -205,6 +212,7 @@ export const TUNING_SPEC = {
     bounceLightIntensity: p(1.2, 0, 4, 0.05, '', 'Ground bounce fill (lifts shaded sides)'),
     skyBrightness: p(1.0, 0.1, 3, 0.05, '', 'Sky brightness (background only)'),
     sunBearingDeg: p(140, 0, 360, 1, '°', 'Sun compass bearing (0 = north, 90 = east)'),
+    houseDrawRange: p(450, 100, 2000, 10, 'm', 'Buildings (real map): drawn within (blocks 1.6 times as far)'),
     fogStart: p(160, 20, 1000, 10, 'm', 'Haze starts'),
     fogEnd: p(700, 100, 3000, 10, 'm', 'Haze fully hides'),
     ambientFloor: p(0.3, 0, 1.5, 0.05, '', 'Ambient floor (lifts the darkest surfaces)'),
@@ -228,6 +236,9 @@ export const TUNING_SPEC = {
     markingBrightness: p(0.9, 0.3, 1.5, 0.05, '×', 'Road paint and decal brightness'),
     markingOpacity: p(1, 0.2, 1, 0.05, '', 'Road paint and decal opacity'),
     // Debug view of the lane graph (R6 stage (a)): lanes, turns, stubs, pedestrian paths, holds and conflicts.
+    minimap: choice(1, 'Minimap (round, bottom corner)', OFF_ON),
+    minimapNear: p(90, 40, 300, 5, 'm', 'Minimap: metres from centre to rim, standing still'),
+    minimapFar: p(150, 60, 500, 5, 'm', 'Minimap: metres from centre to rim at 60 km/h'),
     laneGraph: choice(0, 'Lane graph overlay (debug)', OFF_ON),
     aiPaths: choice(0, 'Traffic AI: planned paths and states (debug)', OFF_ON),
     markingFarBoost: p(1.5, 0, 4, 0.1, '×', 'Road paint opacity boost far away (offsets mipmap thinning)'),
@@ -370,6 +381,14 @@ export const TUNING_SPEC = {
     maxPixelRatio: p(2, 0.5, 2, 0.25, '×', 'Resolution cap (device pixels per CSS pixel)'),
     detailRange: p(1, 0.4, 1, 0.05, '×', 'Detail distance: scales how far trees, shrubs, houses, furniture and parked-car detail reach'),
   },
+  audio: {
+    // R4: the volume sliders of the menu. 0 to 1; the gain is the square, so the lower half is useful.
+    master: p(0.8, 0, 1, 0.05, '', 'Master volume'),
+    engine: p(0.7, 0, 1, 0.05, '', 'Engine volume'),
+    effects: p(0.8, 0, 1, 0.05, '', 'Effects volume (tyres, wind, traffic, horn, ambience)'),
+    music: p(0.5, 0, 1, 0.05, '', 'Music volume (menus and score screen only)'),
+    mute: choice(0, 'Mute everything (M)', OFF_ON),
+  },
   traffic: {
     // R6 stage (c1): the traffic AI. Read by the simulation, so every number here is part of what a replay needs.
     // The car count is taken at the start of each test from the preset then in force.
@@ -411,6 +430,17 @@ export const TUNING_SPEC = {
     signalLead: p(30, 10, 60, 1, 'm', 'Turn signal on this far before the turn'),
     spawnDistance: p(120, 40, 300, 5, 'm', 'New cars appear at least this far from the player'),
     stuckDespawn: p(90, 30, 600, 5, 's', 'A car stopped this long, out of sight, is taken away'),
+    // R8 stage (e): the real map. Cars live around the player, and change lanes.
+    spawnFar: p(260, 120, 600, 10, 'm', 'Real map: new cars appear no further than this from the player (and only out of sight)'),
+    sightTrust: p(250, 100, 600, 10, 'm', 'Real map: only a building this near the player counts as hiding a car'),
+    retireDistance: p(300, 150, 800, 10, 'm', 'Real map: a car this far off is taken away once out of sight'),
+    retireFar: p(500, 200, 1500, 10, 'm', 'Real map: a car this far off is taken away, seen or not'),
+    laneChangeSignal: p(2.0, 0.5, 6, 0.1, 's', 'Lane change: signal on this long before moving over'),
+    laneChangeTime: p(3.5, 2, 8, 0.1, 's', 'Lane change: time to move across'),
+    laneChangeMin: p(14, 8, 40, 1, 'm', 'Lane change: shortest distance to move across (slow traffic)'),
+    laneChangeMax: p(45, 20, 90, 1, 'm', 'Lane change: longest distance to move across'),
+    laneChangeGap: p(1.2, 0.5, 4, 0.1, 's', 'Lane change: gap left to the car behind in the new lane'),
+    laneChangeBrake: p(1.5, 0.5, 4, 0.1, 'm/s²', 'Lane change: the car behind must not need to brake harder than this'),
   },
 } as const satisfies Record<string, Record<string, ParamSpec>>;
 
@@ -425,6 +455,7 @@ export type DriverTuning = Values<typeof TUNING_SPEC.driver>;
 export type CameraTuning = Values<typeof TUNING_SPEC.camera>;
 export type QualityTuning = Values<typeof TUNING_SPEC.quality>;
 export type TrafficTuning = Values<typeof TUNING_SPEC.traffic>;
+export type AudioTuning = Values<typeof TUNING_SPEC.audio>;
 export interface Tuning {
   vehicle: VehicleTuning;
   input: InputTuning;
@@ -434,6 +465,7 @@ export interface Tuning {
   camera: CameraTuning;
   quality: QualityTuning;
   traffic: TrafficTuning;
+  audio: AudioTuning;
 }
 
 export const TUNING_SECTIONS: { key: TuningSection; title: string }[] = [
@@ -445,6 +477,7 @@ export const TUNING_SECTIONS: { key: TuningSection; title: string }[] = [
   { key: 'render', title: 'Lighting, shadows and effects' },
   { key: 'car', title: 'Car look, cockpit and body lean' },
   { key: 'traffic', title: 'Traffic AI' },
+  { key: 'audio', title: 'Sound' },
 ];
 
 /** A fresh, independent copy of the starting values. */

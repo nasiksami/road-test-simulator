@@ -74,6 +74,25 @@ where that asset first ships. (The Kiri '86 and the station wagon shipped in R5 
 stage (b); all three moved to the first table.)
 - This work is based on "Powe Poles" (https://sketchfab.com/3d-models/powe-poles-cbc37f2a61a9416eaa33aad157507670) by Gunnar Correa (https://sketchfab.com/gunnarcorrea) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
 
+## Map data (OpenStreetMap, ODbL: the one exception to "CC0 or CC BY only", for map data only)
+Decision (user, 2026-12-07): ODbL is accepted for OpenStreetMap map data only, and the world data generated from it is
+offered under the ODbL. Licence checked on https://www.openstreetmap.org/copyright, 2026-12-07.
+
+| Asset | Author | Used for | Source URL | Licence | Original file in `assets-src/` | Output | Changes made | Added |
+|---|---|---|---|---|---|---|---|---|
+| OpenStreetMap extract, Saskatoon exam-office box (south 52.1300, west −106.6715, north 52.1450, east −106.6395; OSM state 2026-12-07 21:20:36 UTC) | © OpenStreetMap contributors | The R8 Saskatoon world: streets, junctions and their controls, back lanes, sidewalks, crossings, building outlines, parks, trees. Also the R8 plan's coverage report. | Overpass API, https://overpass-api.de/api/interpreter, with the query in `scripts/osm/saskatoon.overpassql`. The office address was geocoded with Nominatim (OpenStreetMap's own geocoder, same licence). | ODbL 1.0 | `osm/saskatoon-exam-box-2026-12-07.osm.json` (5.1 MB), with a copy of the query and a README | `src/world/saskatoon.json` (a derived database, offered under the ODbL: see `src/world/SASKATOON-README.md`); `docs/R8-JUNCTIONS.md`; pictures in `docs/shots/r8-plan/` and `docs/shots/r8a/`, each carrying the credit. Not loaded by the game yet (R8 stage (b) onwards). | Converted by `src/world/osm/convert.ts`: projected to metres around the exam office, cut to the driveable area, ways joined into streets between junctions, both sides of divided roads merged into one junction, gaps filled with defaults (each marked `default`), hand settings from `src/world/saskatoon-overrides.json` (each marked `override`). | 2026-12-07 |
+
+- **Credit shown:** "© OpenStreetMap contributors", linked to https://www.openstreetmap.org/copyright: on the start card
+  (the menu), in the in-game credits, in `src/world/SASKATOON-README.md`, and on every picture.
+- **To fetch it again:** `npm run world:update` (downloads, then rebuilds the world). A later download will differ:
+  OpenStreetMap changes daily. The first download of 2026-12-07 (state 20:41:50 UTC, used for the plan's numbers) was
+  replaced by the second of the same day; the generated world was identical apart from the timestamp.
+- **City of Saskatoon open data: not used** (user, 2026-12-07). Its site (opendata.saskatoon.ca, read 2026-12-07) says
+  the City "is currently investigating options for formal open data licensing" and grants, in the meantime, "a broad
+  license to use the currently published data ... for your own analysis and applications", with all rights staying
+  with the City. The site's own record also carries the label "CC-BY-SA". That is an unclear licence under our rules.
+- **Not used:** Google Maps, Street View, or any other map.
+
 ## Made here (no third-party content)
 | Item | Output | How |
 |---|---|---|
@@ -82,6 +101,11 @@ stage (b); all three moved to the first table.)
 | Sign faces and their lettering | `textures/signs/signs_{512,1024}.ktx2` | Drawn by `scripts/lib/signs.mjs` as SVG from scratch: shapes at real proportions, pictograms (two children walking, a child with a ball) and a stroke font made for this project (capitals, digits, k, m, h, punctuation; no font file is used). Generic Canadian style; nothing traced or copied from a handbook or a sign standard's drawings. Text comes from the world file (limits, street names) and the asset config (school hours). |
 | Street furniture | (none: built at run time) | Street lights, hydrants, community mailboxes (generic, no markings), carts, fences and power poles are made from boxes and cylinders in `src/render/furniture.ts`. |
 | `manifest.json` | `manifest.json` | Written by `npm run assets`: the list of files and sizes the game's loader reads first. |
+
+## Sound (R4)
+No sound file is shipped. Every sound is made in the browser as it plays (`src/audio/gameAudio.ts`), and the menu
+music is a short piece written for this game and played by the game (`src/audio/musicScore.ts`): our own work, so
+there is nothing to license or credit. If a recording replaces any of it later, it is recorded here first.
 
 ## Notes
 - Up to M1 no asset files shipped; the sky HDRI (R1) was the first. Traffic cars are still boxes built in code (houses ship from R5

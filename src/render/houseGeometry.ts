@@ -1,3 +1,4 @@
+import { triangulate } from '../world/streetSurface';
 import * as THREE from 'three';
 
 /* Buildings made here rather than downloaded: garages and the school (R5 stage (b)). They use the same parts
@@ -152,4 +153,67 @@ export function mirrored(source: THREE.BufferGeometry): THREE.BufferGeometry {
     index.setX(i + 2, b);
   }
   return g;
+}
+
+/** A building that is its own outline pushed up (R8 stage (d): downtown and mid-size blocks, the exam centre).
+    `outline` is about the building's middle, clockwise seen from above; `front` is the side with the doors.
+    Brick or stucco walls, a band of windows on each storey (taller at street level), a flat roof with a cap.
+    `plain` leaves the windows out (backdrop). `doors` adds glazed doors under a flat canopy on the front. */
+export function blockGeometry(outline: [number, number][], height: number, levels: number, opts: { plain?: boolean; doors?: boolean; front?: { a: [number, number]; b: [number, number] } } = {}): THREE.BufferGeometry {
+  const s = new Shape();
+  const n = outline.length, storey = height / Math.max(1, levels), cap = 0.3;
+  for (let i = 0; i < n; i++) {
+    const a = outline[i]!, b = outline[(i + 1) % n]!;
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (l < 0.05) continue;
+    const d: [number, number] = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], out: [number, number] = [d[1], -d[0]];
+    // Seen from outside, `b` is on the left.
+    const at = (m: number, y: number, push = 0): V3 => [a[0] + d[0] * m + out[0] * push, y, a[1] + d[1] * m + out[1] * push];
+    const panel = (m0: number, m1: number, y0: number, y1: number, slot: number, push = 0): void => s.poly([at(m1, y0, push), at(m0, y0, push), at(m0, y1, push), at(m1, y1, push)], slot);
+    panel(0, l, 0, height, SLOT.cladding);
+    panel(0, l, height, height + cap, SLOT.trim, 0.04);
+    if (opts.plain || l < 4) continue;
+    const isFront = opts.doors && opts.front && Math.hypot(opts.front.a[0] - a[0], opts.front.a[1] - a[1]) < 0.01;
+    for (let k = 0; k < levels; k++) {
+      const y0 = k * storey + (k === 0 ? 0.7 : 0.9), y1 = Math.min((k + 1) * storey - 0.5, k * storey + (k === 0 ? 2.9 : 2.4));
+      if (y1 - y0 < 0.6) continue;
+      // Panes about 2.4 m wide between piers, shared out along the wall.
+      const count = Math.max(1, Math.floor((l - 1.2) / 3.2)), pitch = (l - 1.2) / count;
+      for (let c = 0; c < count; c++) {
+        const m0 = 0.6 + c * pitch + 0.35, m1 = 0.6 + (c + 1) * pitch - 0.35;
+        if (isFront && k === 0 && m1 > l / 2 - 2.2 && m0 < l / 2 + 2.2) continue;   // the doors go here
+        panel(m0, m1, y0, y1, SLOT.glass, 0.03);
+      }
+    }
+    if (isFront) {
+      const m = l / 2;
+      panel(m - 1.8, m + 1.8, 0, 2.4, SLOT.door, 0.04);
+      panel(m - 1.8, m + 1.8, 2.4, 3.0, SLOT.glass, 0.04);
+      // A flat canopy over the doors, on two posts.
+      const c0 = at(m - 3, 3.1, 0), c1 = at(m + 3, 3.1, 0), c2 = at(m + 3, 3.1, 2.6), c3 = at(m - 3, 3.1, 2.6);
+      const lift = (p: V3, dy: number): V3 => [p[0], p[1] + dy, p[2]];
+      s.poly([c3, c2, c1, c0], SLOT.trim);
+      s.poly([c0, c1, c2, c3].map((p) => lift(p, 0.25)).reverse() as V3[], SLOT.trim);
+      s.poly([lift(c2, 0), lift(c3, 0), lift(c3, 0.25), lift(c2, 0.25)], SLOT.trim);
+      s.poly([lift(c3, 0), lift(c0, 0), lift(c0, 0.25), lift(c3, 0.25)], SLOT.trim);
+      s.poly([lift(c1, 0), lift(c2, 0), lift(c2, 0.25), lift(c1, 0.25)], SLOT.trim);
+      for (const pm of [m - 2.8, m + 2.8]) {
+        const p0 = at(pm - 0.1, 0, 2.4), p1 = at(pm + 0.1, 0, 2.4), p2 = at(pm + 0.1, 0, 2.6), p3 = at(pm - 0.1, 0, 2.6);
+        const up = (p: V3): V3 => [p[0], 3.1, p[2]];
+        s.poly([p3, p2, up(p2), up(p3)], SLOT.metal);
+        s.poly([p1, p0, up(p0), up(p1)], SLOT.metal);
+        s.poly([p0, p3, up(p3), up(p0)], SLOT.metal);
+        s.poly([p2, p1, up(p1), up(p2)], SLOT.metal);
+      }
+    }
+  }
+  // The roof, and the top of the cap (one flat lid a little above the roof line is enough at street level).
+  const tris = triangulate(outline);
+  for (let i = 0; i < tris.length; i += 3) {
+    const p = outline[tris[i]!]!, q = outline[tris[i + 1]!]!, r = outline[tris[i + 2]!]!;
+    const up = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]) < 0;
+    const y = height + cap;
+    s.poly(up ? [[p[0], y, p[1]], [q[0], y, q[1]], [r[0], y, r[1]]] : [[p[0], y, p[1]], [r[0], y, r[1]], [q[0], y, q[1]]], SLOT.roof);
+  }
+  return s.geometry();
 }

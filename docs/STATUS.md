@@ -1,7 +1,7 @@
 # Status
 
-Last updated: 2026-12-07 (R6 paused after stage (c2), merged into master and deployed. R8, the Saskatoon slice from
-OpenStreetMap, is next on branch `r8-osm`; not started.)
+Last updated: 2026-12-08 (R4 Sound built on branch `r8-osm`, after the fix pack and its follow-ups. Stopped for the
+user to listen; R8 stage (f) not started. The school zone and the route are unchanged, pending the user's ground check.)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -14,14 +14,696 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | R1 Rendering foundation | PBR pipeline, HDRI sky, cascaded shadows, post-processing, quality presets, asset pipeline, five camera bookmarks | Done. Accepted by the user and merged. **Frame rate on the reference machine still not reported.** |
 | R2 The car | Real car model, wheels, interior, lights, three mirrors | Done. All four stages accepted by the user, merged into master. Generic Sedan (scaled to 0.9) as the player's car; the Kiri '86 is kept for traffic in R6. **Frame rate on the reference machine still not reported.** |
 | R3 Views | Seven cameras, mouse look, shoulder and mirror checks from where the camera points | Done. All three stages accepted, merged into master. Smaller HUD in the bonnet view too (the user's last fix). **Frame rate on the reference machine still not reported.** |
-| R4 Sound | Engine loops by rpm and load, tyres, wind, indicator, horn, ambience | Not started |
+| R4 Sound | Synthesized engine, tyres, wind, curb and collision sounds, indicator, horn, traffic in 3D, ambience, menu music, volume sliders | **Built on `r8-osm` (2026-12-08). Waiting for the user's ears.** |
 | R5 The street | Road mesh generator, houses, trees, street furniture, signs, instancing | Done. Declared complete by the user, merged into master and deployed. Stage (e) part one (Copy results, Low preset) shipped; **the benchmark was never pasted**, so detail distances and budgets were not tuned. |
-| R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | **Paused after (c2)** (user, 2026-12-07). (a0), (a), (b) and (c1) accepted; (c2) built and waiting for your look. Merged into master and deployed. (c3) pedestrians, (d) animated people and (e) traffic lights follow R8, on the real map. Plan approved: `docs/R6-PLAN.md`. |
+| R6 Life | Traffic models, animated pedestrians, traffic lights, lane-graph AI | **Paused after (c2)** (user, 2026-12-07). (a0) to (c2) accepted (the user drove (c2), 2026-12-07). Merged into master and deployed. (c3) pedestrians and (d) animated people follow R8, on the real map. (e) traffic lights moved into R8. Plan approved: `docs/R6-PLAN.md`. |
 | R7 Atmosphere | Time of day, night, rain, snow, grip by conditions | Not started |
-| R8 Saskatoon slice | The real neighbourhood from OpenStreetMap (credit "Map data from OpenStreetMap") | Next. Branch `r8-osm` created from master; nothing built yet. |
+| R8 Saskatoon slice | The real neighbourhood from OpenStreetMap (credit "Map data from OpenStreetMap") | Plan reviewed (`docs/R8-PLAN.md`). Stages (a) to (c) accepted. Stages (a) to (d) accepted. Performance pass accepted (2026-12-08). **Stage (e) built (2026-12-08), waiting for your look.** Stages (f) to (h) not started. Branch `r8-osm`. |
 | Later | Rules and score sheet v2 with replay, parking | Not started |
 
 R2 was built in four stages with a stop after each; all four were accepted.
+
+## R4 Sound (2026-12-08; stopped here for the user's ears, R8 (f) not started)
+Built on `r8-osm` at the user's instruction, after the fix pack's follow-ups (below). **I cannot hear any of it.**
+What follows is what plays when; whether it sounds like a car is yours to judge.
+
+**How it is made.** All of it is synthesized in Web Audio as it plays: no sound file is loaded (0 MB). The sim is
+untouched: the sound reads `sim` each frame and nothing else (`src/audio/gameAudio.ts`); what each sound should be
+doing is plain arithmetic in `src/audio/soundModel.ts`, tested in Node (`tests/sound.test.ts`, 16 cases). Sound
+starts on the first click or key press. If the browser refuses audio the game carries on silent.
+
+| Sound | What drives it | What to listen for |
+| --- | --- | --- |
+| Engine | `rpm`, `throttle` (after the engine's lag), the gear change's torque cut. A four-cylinder note: 26.7 Hz at 800 rpm, 100 Hz at 3000 | In Park: a steady idle that is not perfectly even. Pressing the gas: louder **and** brighter, not just higher. Lifting off at the same speed: quieter and duller at the same pitch |
+| Creep | the same, from the sim's creep | Release the brake in Drive: the note barely changes but the tyres start to whisper |
+| Gear changes | `gearNum` and the torque cut | Accelerate firmly from rest: at each change the engine drops out for a moment, a soft thud, and the note comes back lower |
+| Tyre roll | speed; off the road when two or more wheels are up over the curb | A hiss that rises with speed; on the grass it turns lower, rougher and louder |
+| Tyre squeal | sideways and braking force against the grip (from 80 % of it), above 12 km/h | Hard cornering at 40 to 50 km/h, or Space (hard brake) from speed. None in normal driving |
+| Curb | `curb.hits` (a thump per wheel strike) and `curb.scrape` | Mount a curb: one thump per wheel. Drive along with one side up: a gritty drag |
+| Collision | `hitN`, `hitV` (new this session) | A thud and crunch, bigger with speed, with a short rattle after a hard one |
+| Scrape along a wall | `scrapeV` | A harsh, ringing scrape for as long as the car slides along it |
+| Indicator | the lamp's own on/off (`IndicatorRelay`) | Tick as the lamp lights, lower tock as it goes out: watch the dash arrow against the sound |
+| Horn | **G** held (new key) | Two notes together. Sound only: no rule hears it |
+| Wind | speed squared | Nothing in town; clear from about 60 km/h; quieter inside than on the chase cameras |
+| Traffic | the six loudest AI cars within 70 m, each placed left/right and front/back, with pitch shift as they pass | Stand at a corner on Busy: cars come from one side, pass, and fade to the other, falling in pitch. Use headphones |
+| Ambience | the map: floor area of big buildings per 80 m cell, and the parks | Downtown (2nd Ave N at 25th): a low city hum (0.71 against 0.13 in the park). City Park: quieter, leaves, now and then a bird |
+| Music | menu and score screen only | A slow four-chord piece. It must stop the moment you press Start and never play while driving or paused |
+
+- **Inside and outside:** in the driver's seat everything outside is dulled (a 3.2 kHz filter); on the other cameras
+  it is open.
+- **Volume:** sliders for Master, Engine, Effects and Music in the menu, the same four plus Mute in F1 (Sound). **M**
+  mutes. Saved with the other settings.
+- **Cost:** `frame()` took 0.13 ms on average in the headless test (software rendering on the same CPU, so if
+  anything pessimistic). Not measured on the reference GPUs: no perf window was opened for this.
+- **Browser test** (`e2e/sound.spec.ts`): locked before the first click; music in the menu; silent with the music
+  slider at 0; idle note 26.9 Hz; 114.8 Hz after 4 s of acceleration; the tick count equals the lamp's switch count;
+  M silences the output and brings it back; pause is silent; the score screen has music.
+
+**Decisions I made that you may want otherwise**
+- **Music is synthesized too**, written for this game (`src/audio/musicScore.ts`), instead of a CC0 or CC BY
+  recording: no licence to track and no download. If you would rather have a recorded track, say so and I will
+  propose specific CC0 ones.
+- **No recordings at all.** Your brief allowed them "where they sound better". I cannot hear which do. The likeliest
+  to be worth replacing with CC0 recordings: the horn, the collision, and the ambience (synthetic birds especially).
+- **Horn on G**, mute on **M**. No horn on the gamepad or the touch pad yet.
+- Ambience sits on the Effects slider.
+
+**Known shortfalls**
+- The engine is one four-cylinder voice with no separate exhaust, no induction roar at full throttle and no
+  overrun burble. Traffic cars are a hum and tyre noise, all the same character.
+- No reversing sound, no door, starter or handbrake, no rain. No brake squeal (the spec's original list had it).
+- Squeal is one pitch family; it does not tell front from rear.
+- The practice town has no map of parks or big buildings, so its ambience is one fixed light mix.
+- The sound follows the car, not the camera: on the top-down view traffic is still heard from the driver's seat.
+
+### Follow-ups to the fix pack (2026-12-08, commit `a2a5325`)
+- **Glancing hits scrape.** From the last clear place the tick's move is tried turned 5°, 10° ... up to 30°
+  (`scrapeMaxDeg`) to either side; the smallest turn that is clear is taken, so the car slides along the thing. It
+  keeps the along part of its speed (cos of the turn), loses 3 m/s² (`scrapeDecel`) while scraping, and yaws up to
+  40°/s toward the line. Steeper hits stop dead as before. Marked once per contact; a contact now lasts while the
+  car is within 0.3 m of anything, so a long scrape is one collision, not several. Tests: 10° and 20° to a wall at
+  40 km/h slide, stay on their side and are marked once; 45° and 90° stop dead; 0° in tuning restores the old stop.
+  No recorded practice-town drive changed.
+- **Minimap.** The arrow is drawn last, edged white, and the next-turn ring is left off within 20 px of it. Traffic
+  dots are 4 px, dark with a white edge. The river is filled: its four bank lines close into one area (two gaps
+  bridged across the river's width where the map data stops) with one island. The next turn is only one made inside
+  a junction: 27 of the route's 50 direction changes. A bend that happens to lie inside a junction would still
+  count. Pictures: `docs/shots/r8-fix2/`.
+
+### For the user to judge (this session)
+1. Sound, each row of the table above, with headphones for the traffic.
+2. The balance: is the engine too loud or too quiet against tyres and wind at 50 km/h? Is the music level right?
+3. Does anything click, crackle or drone? Say where.
+4. Scraping: brush a wall or a parked car at a shallow angle. Does 30° feel like the right line between a scrape
+   and a stop?
+5. Minimap: dots and river as you wanted?
+
+## Fix pack after stage (e) (2026-12-08; accepted by the user)
+From the user's drive of stage (e). Branch `r8-osm`, pushed. Stage (e) itself is accepted.
+
+### 1. Steering
+**Changed:** `steerRateDeg` 40 → 70 °/s (road wheels), `kbSteerRampTime` 0.6 → 0.35 s (keys, centre to full): the
+values you liked in F1. Nothing else: the lock (35°), the speed-sensitive limit (`latAccelCmd` 5.5 m/s²) and the key
+ramp slowing above 40 km/h were already there and are unchanged.
+
+| | Before | After |
+| --- | --- | --- |
+| Keys, lock to lock, standing | 1.52 s | **0.92 s** |
+| Keys, centre to full lock | 0.88 s | **0.50 s** |
+| Keys, full lock back to centre (key released) | 0.65 s | 0.42 s |
+| Keys, centre to full at 55 km/h (full is less lock there) | 0.75 s | 0.43 s |
+| Turning circle, curb to curb | 10.4 m | 10.4 m (unchanged; a mid-size sedan is about 10.5 to 11) |
+| Right turn from the curb lane, 15 km/h, 3.3 m lanes, 5 m curb radius, keys only | fits, 0.44 m to spare, key down 3.0 m before the corner | fits, **0.52 m**, key down 2.0 m before |
+| The same at 20 km/h | fits, 0.21 m | fits, 0.29 m |
+| The same, 3.5 m lanes and 6 m radius (the practice town) | fits, 0.72 m | fits, 0.74 m |
+| The same, 3.0 m lanes (the narrowest on the map) | fits, 0.26 m | fits, 0.13 m |
+| Residential left, two 3.3 m lanes each street, 15 km/h | fits, 0.18 m | fits, 0.14 m |
+| Full key for 1 s at 50 km/h: peak cornering / sideslip | 5.4 m/s² / 0.5° | 5.5 m/s² / 0.7°, settles |
+| The same at 60 km/h | 5.2 m/s² / 0.8° | 5.5 m/s² / 0.8°, settles |
+
+- The turn tests are a key-only driver (`tests/steeringBench.ts`): one key from a chosen point to a chosen heading,
+  tapping to hold part lock; every combination is tried and the best kept. "Room" is the least distance from any
+  corner of the car to the curb or the lane's edge.
+- **Read this honestly:** both turns fitted before too. What the change buys is time: the wheels are at full lock
+  0.38 s sooner, so the turn can start a metre later and needs less planning. The differences in room (a few cm
+  either way) are within the search's step. Whether it feels smoother and sharper is yours to judge.
+- No snapping: a 0.1 s tap is 29 % of the key's travel and 7° at the wheels.
+
+**Recorded practice-town drives** (every trace moves, since the car steers differently; results compared one by one):
+43 of 46 guard drives have the same outcome, points, time and events. The three that differ:
+- rolling driver, seed 2: ends 0.017 s later (35.217 s). Steering only.
+- rolling driver, seed 5: ends 0.1 s earlier (53.867 s). Steering only.
+- flat-out driver, seed 5: failed at the same instant (7.48 s), now for "Collision with another vehicle" instead of
+  excessive speed. It runs into the back of a traffic car on the very tick it reaches the speed fail; cars are solid
+  now and the contact is found as the car moves, before the speed check. (Checked: the car is 4.6 m ahead, centre to
+  centre, bumper to bumper.) This one is from item 2, not from steering.
+
+### 2. Solid things
+- **Solid now, on both maps:** buildings (houses, garages, the school, the blocks), tree trunks, street lights,
+  power poles, hydrants, mailboxes, sign posts, fences, parked cars and traffic. Practice town: 500 buildings,
+  2438 trees, 116 poles, 134 fence runs, 19 signs. Real map: 1869 buildings, 2488 trees, 986 poles, 471 parked cars.
+- **Curbs are as they were:** mountable, felt and marked.
+- **Hitting one:** the car is put back to the last clear place on its way (within 3 % of that tick's move: under
+  1 cm at 50 km/h) and stops dead. No bounce, no slide along the wall. It can back away or steer off: a move is
+  refused only if it makes a contact that was not there before.
+- **Marked** under the rule pack: `collision.object` "Struck a fixed object" (new, automatic fail, placeholder like
+  every value in the pack), `collision.parked`, `collision.vehicle`. In the road test it ends the test. On the free
+  drive the drive goes on and every new contact is marked (before, only the first automatic fail of a free drive was
+  recorded; that is fixed).
+- **In the sim, pure and deterministic:** `src/sim/solids.ts` (circles and polygons in 16 m cells). The lists come
+  from the same layouts the renderer draws (`src/world/solids.ts`). Model footprints are in
+  `src/world/sceneryModels.json` (`npm run world:models` rewrites it from the model files; a test checks it), so the
+  sim does not depend on models being loaded.
+- **The AI still never causes a collision:** its rules are untouched, and the stage (e) soak and R6 tests pass
+  unchanged. A traffic car that stops against the player does not push through; the player can still drive away.
+- **Tests** (`tests/solids.test.ts`): a drive into a building, a pole, a tree and a parked car on the real map, each
+  stopped within 5 cm, facing as it came, marked once, pushed against for 2 s without moving or a second mark,
+  backed away, hit again for a second mark; a traffic car; a curb still mounts; the road test ends on a boulevard
+  tree; same drive twice is identical; the careful driver still scores 0 on six seeds.
+
+**Short of what you may expect**
+- A glancing touch stops the car as dead as a square hit. Real cars scrape along; this one does not.
+- Not solid: garbage carts, tree crowns (only trunks), people, the school-zone and signal furniture that does not
+  exist yet. Blocks are solid to their drawn outline; houses to their model's rectangle (a carport is solid too).
+- The speed at impact does not change anything (no damage, no bigger penalty).
+- `src/sim` now imports the layout arithmetic that lives under `src/render/` (houseLayout, treeLayout, realLayout,
+  realTrees) through `src/world/solids.ts`. Those files have no Three.js in them, so rule 1 holds in fact, but they
+  sit in the wrong folder. Moving them to `src/world/` is a rename I did not do in a fix pack.
+- The real map's scenery is now laid out twice at start-up (once for the sim, once for the renderer).
+
+### 3. Minimap
+- Round, bottom left, 176 px (150 px with the small HUD, 112 px top left on a phone). Ahead is up; a red N rides the
+  rim. Streets (from the lane graph, so both maps draw the same way), buildings faintly, the river in blue, traffic
+  as light dots, the player as a red arrow, the test route in yellow with the next turn in white and ringed.
+- Sees 90 m standing still, widening smoothly to 150 m at 60 km/h (`minimapNear`, `minimapFar` in F1).
+- Cheap: a 2D canvas of its own, paths built once in 128 m cells, a dozen cells stroked per redraw, redrawn every
+  other frame. No extra 3D pass.
+- Toggle: "Minimap" in the menu, and `Minimap` in the F1 panel (Render). On both maps.
+- `docs/shots/r8-fix1/`: `minimap-downtown`, `minimap-city-park`, `minimap-turning`, `minimap-at-speed`,
+  `minimap-practice-town`, each with a `-close` crop of the map alone and a `-before` (the same frame, minimap off).
+
+**Short of the brief**
+- The river is its bank lines drawn 9 m wide, not a filled area: the world data has lines, not a polygon.
+- Roads are lane-wide strokes; a wide junction shows as its turning paths, with small gaps between them.
+- The practice town's "route" is a straight line up the test road to the pull-over, drawn by hand in `main.ts`.
+- The route finder calls 50 turns on the 4.7 km real route; some are bends in one street. The highlight is the next
+  of those, which is sometimes a bend rather than a junction.
+- No street names, no destination marker.
+- Looked at in the pictures: when the car is at the next turn, the white ring sits on the player's arrow and half
+  hides it (`minimap-turning`). Traffic dots are small (2.6 px) and light on a grey road: readable in the close
+  crops, easy to miss at a glance. Parked cars are not drawn, only moving traffic. At City Park the bookmark's car
+  faces against the route, so the ringed turn is behind it: correct by the route, odd to look at.
+
+### 4. The three frames over 25 ms
+Explained in the stage (e) section below ("where the three long frames were"): in each of them the page's own script
+took its normal 6 to 8 ms, nothing was compiled or uploaded, and the frame's length was a whole multiple of the
+screen's 6.9 ms; frames of the same kind come at the same rate with no traffic. So it is not spawning and not
+culling. **No cheap fix was found, and none was made.** This pack's two runs show the same picture: 2 frames over
+25 ms on each chip (27.7 and 48.5 ms), script 4.0 to 6.2 ms in all four, GPU time normal.
+- A traced run (what the browser's own processes were doing in those frames) was opened with your OK and **failed in
+  my script**: the trace of the whole route is over 512 MB, more than Node holds in one string, and it was lost.
+  `scripts/perf-run.mjs --trace` now reads the trace object by object (tested headless). It has not been run again:
+  that is a fourth window and needs your OK.
+- Still open for (f): that trace, the page's roughly 90 MB/s of short-lived garbage, and the longest script frame.
+
+### Performance (measured once at the end, Busy)
+`npm run perf`, real map, Busy, the test route at 50 km/h, visible Chrome pinned to one chip, one run each.
+
+| | Stage (e) | Fix pack | Target |
+| --- | --- | --- | --- |
+| Medium, RTX 3050 Ti, driving | 131.1 fps, worst 69.6 ms, 2 over 25 ms | **130.2 fps**, p95 13.9 ms, worst 48.6 ms, **2 over 25 ms** | 60 fps: met. No frame over 25 ms: **not met** |
+| Medium, RTX, standing (three places) | | 131.6 / 130.5 / 139.6 fps, worst 21 ms, 0 over | met |
+| Low, AMD Radeon, driving | 97.2 fps, worst 48.6 ms, 1 over | **96.8 fps**, p95 14 ms, worst 48.5 ms, **2 over 25 ms** | 60 fps: met. No frame over 25 ms: **not met** |
+| Low, AMD, standing | | 94.9 / 93.5 / 104.5 fps, worst 20.8 ms, 0 over | met |
+
+- Solids and the minimap cost under 1 fps in either run (script per frame: 5.66 ms Medium, 4.4 ms Low). That
+  difference is inside what one run against another varies by; it is not a measured cost of either feature.
+- The perf run's route follower places the car itself, so it does not exercise the solid stop.
+- Draw calls: 137 average, 160 at most (Medium); 52 and 73 (Low).
+
+### Browser tests
+All 50 pass (45 existing, 5 minimap). One needed a change: `e2e/boot.spec.ts` let go of the wheel for 5.5 s after
+pulling out, pointing 2.4° right, and now ran into a parked car (solid, and an automatic fail). Its driver now keeps
+the lane through the coast and the stop, as `e2e/pause.spec.ts` already did. That is the test's driver, not the game.
+
+### For the user to judge
+1. Steering: keys in town at 15 to 30 km/h, a right turn from the curb lane, a residential left. Smoother and
+   sharper, or now too quick? Then 50 to 60 km/h on 2nd Ave N or Spadina: stable?
+2. Drive into a building, a pole, a parked car and the back of a traffic car. Does the stop read as a crash? Is the
+   dead stop on a glancing touch acceptable, or do you want the car to slide along walls?
+3. Back out after a crash and carry on: any place the car gets stuck for good?
+4. Minimap: size, corner, colours; does the rotation read; is the route line and the next-turn ring clear; is the
+   zoom with speed right (90 m to 150 m)?
+5. Minimap off in the menu and in F1: gone on both?
+
+## R8 stage (e): traffic on the real map (2026-12-08; accepted by the user)
+Full account: `docs/R8-PLAN.md`, "Stage (e) as built". Branch `r8-osm`, pushed.
+
+**Your decisions, recorded**
+- The performance pass is accepted. All five visible trade-offs are **declined and held in reserve**: ambient occlusion
+  stays on Medium, all mirrors stay, the draw distances stay.
+
+**Small fix first: the temperature gauge.** It warmed from cold to full red over 90 s. It now warms from 0.15 to the
+middle (0.5) over the same 90 s and stays there (`engineTemp` in `src/render/instruments.ts`). Still drawn in the
+gauge shader: no canvas upload.
+
+**What was built**
+- The (c1)/(c2) traffic AI drives the real streets: `?world=saskatoon` now has traffic (`&traffic=0` removes it,
+  `&difficulty=easy|normal|busy` sets it for a visit).
+- **Around the player only.** Cars come in 120 to 260 m away, and only where buildings hide the whole car from you;
+  they go once more than 300 m away and hidden (or 500 m away). How many: Easy / Normal / Busy share of the preset's
+  count, as in the practice town (Busy: 10 on Low, 16 on Medium, 24 on High).
+- **Lane changes** on roads with several lanes: a car that needs the lane beside it for its next turn signals for
+  2 s, checks the gap ahead and behind in that lane (1.2 s behind, and nobody there may need to brake harder than
+  1.5 m/s²), moves over along 14 to 45 m, and gives the change up at the solid line if no gap came. It never cuts in.
+- **One-ways, turn restrictions and the junction movements** are the stage (b) lane graph: the AI can only drive
+  what is in it.
+- **Uncontrolled junctions: yield to the vehicle on the right.** Stop and yield signs as the data has them. Controls
+  are read from the world data, so your survey edits in `saskatoon-overrides.json` flow in with `npm run world:osm`.
+- **Signals do not exist until stage (f).** Until then the AI treats every signalised junction as an all-way stop,
+  and **the player is not marked for stopping or right of way there**. This is one line of data:
+  `"signalStandIn": "allWayStop"` in the `lanePlan` of `src/world/saskatoon-overrides.json`.
+  **Stage (f) must remove that line** (and the `standIn` / `scored` plumbing it feeds can go with it); a test already
+  shows that without it a signal is not a stop and is marked.
+- **The AI never causes a collision** (R6 rules 1 to 3 apply unchanged). Cars also pull round the player's car when
+  it stands in a lane for 10 s and there is a lane beside it.
+- **The player is marked** on the free drive for collisions and for right of way at signed and uncontrolled
+  junctions (placeholder points), as well as for curbs. There is still no examiner, route or end.
+
+**Found and fixed on the way (stage (b) geometry)**
+- Where OpenStreetMap runs the two sides of a divided road into one point, their lanes lay on top of each other
+  head-on (2nd Ave N at Princess St, 3rd Ave N, Spadina Cres). The sides are now parted at such junctions. Lanes that
+  merge at a shallow angle are held back until they are clear of each other. No two lanes overlap any more (tested).
+  The road surface follows the lanes, so it moved slightly at those places; curb-clearance list: 2 of 1140 paths.
+- **The AI's hard "never touch" limit did not work for anything found by its path sweep** (the player's car, a
+  parked car, a car crossing its path). An AI car has two guards: the smooth following model, and a hard limit on how
+  far its front may move in a tick ("never within 0.3 m of what is ahead"). The sweep's first sample is 0.5 m ahead of
+  the bumper, so for a swept obstacle the limit could never fall below 0.2 m, however near the obstacle was. A car
+  that has all but stopped is allowed to settle at up to 5 cm/s until the hard limit stops it; with no limit it crept
+  on. On the real map a car queued behind the player's car, parked in a one-lane City Park street, crept 2.4 m in a
+  minute and touched it. This is a fault of the AI on both maps (R6 rule 1), not of the map. **Fixed on both**: a thing
+  found by the first sample allows no forward movement at all. All practice-town recordings (the 12 seeds of each
+  driver, the world guard, the R6 soaks) are unchanged, to the last digit: no recorded drive ever had a car settle that
+  close to a swept obstacle, so nothing needed re-recording. A first attempt (stop the settling creep outright) was
+  wrong and is not in: it changed 36 recordings and pushed hard braking past the limit of the R6 smoothness test.
+
+**Tests** (`npm run check`: 510 pass)
+- Soak: 10 seeds, 6 minutes each, Busy, at five places: no two cars touch, nothing stuck, nothing wrong-way on a
+  one-way, every stop sign and stand-in signal gets a full stop, every lane change is signalled and leaves its gap,
+  every car comes in out of sight. Longest standstill 36 s (a queue). 23 lane changes made, 1 given up.
+- The same seed gives the same traffic; another seed, different traffic.
+- Scripted: yield to the right; four cars arriving at once (the stand-off resolves); the stand-in signal; what the
+  player is and is not marked for; a player parked in the only lane; a careless player crossing 69 junctions without
+  looking (4 yield faults marked, no collision).
+- Sim cost on the real map, Busy: 0.08 to 0.14 / 0.18 to 0.32 / 0.31 to 0.54 ms per tick for 10 / 16 / 24 cars (Node, this laptop; the higher figures with other work running).
+
+**Performance** (`npm run perf`, Busy, the route drive; targets 60 fps and worst frame under 25 ms)
+| | fps | 95th percentile | worst frame | frames over 25 ms | draw calls | script ms |
+| --- | --- | --- | --- | --- | --- | --- |
+| Medium, RTX, standing (three places) | 130.9 to 140.5 | 7.1 to 13.9 ms | 14.1 ms | 0 | 131 to 140 (151 at most) | 4.9 to 5.5 |
+| Medium, RTX, driving the route | 131.1 | 13.9 ms | **69.6 ms** | **2** (69.6 and 27.7 ms) | 138 (159 at most) | 5.7 |
+| Low, AMD, standing (three places) | 94.3 to 105 | 14.0 ms | 21.1 ms | 0 | 50 to 55 (72 at most) | 4.2 to 4.6 |
+| Low, AMD, driving the route | 97.2 | 14.0 ms | **48.6 ms** | **1** | 52 (73 at most) | 4.4 |
+
+- **60 fps: met on both.** Traffic costs about 1 ms of script a frame on Medium (5.7 against 4.7 before) and a few
+  draw calls; Low on the AMD chip is 97 fps driving (104 before traffic).
+- **Worst frame under 25 ms: not met.** Three single frames in two drives. Looked at afterwards in the recordings
+  (`artifacts/perf/r8e-*.raw.json`), no new run:
+
+  | Frame | Where | Our script in that frame | Heap |
+  | --- | --- | --- | --- |
+  | 69.6 ms (RTX, 228 s in) | x 1144, z -658: the north-east corner, Spadina Cres at the link road | 7.7 ms | the usual 25 MB young-generation sweep |
+  | 27.7 ms (RTX, 322 s in) | x 551, z -193: City Park, Princess St at 7th Ave N | 6.8 ms | no change |
+  | 48.6 ms (AMD, 258 s in) | x 1028, z -321: Spadina Cres at Duke St | 5.9 ms | no change |
+
+  - **Not spawning and not culling.** The sim step (spawning, routes, sight checks) and all culling and drawing run
+    inside the timed frame callback, and it took its ordinary 6 to 8 ms in all three. The lost time is 3, 6 and 9
+    whole screen refreshes (6.9 ms each) spent outside the page's script.
+  - **Not new with traffic.** The runs of the performance pass, without traffic, have the same kind of frame at about
+    the same rate: one in 13.5 minutes on the AMD chip (27.7 ms), several in 20.7 minutes on the RTX (27.7 to 83 ms),
+    each with a normal script time, most of them standing still.
+  - **My first reading was wrong**: I put the 69.6 ms frame down to a garbage collection fed by the traffic step.
+    The same 25 MB drop happens every 37 frames (1452 times in that drive) with normal frames, and the page made
+    about 90 MB of garbage a second before traffic too; traffic adds about 8 %.
+  - **No cheap fix**, since nothing of ours is slow in those frames. Kept in mind for stage (f):
+    1. One `--trace` run (a visible window, your OK needed) would show what the browser or the system was doing.
+    2. The 90 MB/s of short-lived garbage (mostly the renderer, every frame) is worth cutting whether or not it is
+       the cause; it is not a small job.
+    3. Longest script frame of the Busy drives: 22.3 ms on the RTX, 16.1 ms on the AMD chip (99 % of frames under
+       9 and 7 ms). Under the target, but the nearest thing of ours to it; not yet attributed.
+
+**Broken, or short of what you asked**
+- **The start pose stands in a traffic lane** (the right lane of 2nd Ave N, which has no parking lane in the data).
+  Cars pull round after 10 s. A proper start (pulling out from the exam centre) belongs with the route.
+- **"One-way" here means one side of a divided road.** The box has no plain one-way street with traffic on it that I
+  could photograph; the one-way picture is 2nd Ave N by the exam centre.
+- **Cars vanish and appear**, never in view, but a street you just looked down can be empty or full when you look
+  again. At the edge of the map cars drive off the end of the data and are taken away.
+- **Turning cars follow the stage (b) paths exactly**: at the two tight paths on the curb-clearance list a car's
+  corner passes within 0.45 to 0.6 m of the curb.
+- **All-way-stop downtown is slow**: queues of five to seven form at 25th St on Busy. That is the stand-in, not the AI.
+- AI cars do not use parking spaces on the real map, and do not react to the parked cars of the street scene other
+  than by staying in their lanes. No pedestrians yet ((c3) follows R8).
+- The lane-change signal is a 2 s minimum; whether that reads as "signalled first" from the driver's seat is yours
+  to judge.
+- The route follower used by `npm run perf` does not look at traffic: it drives through the junctions regardless,
+  and the AI brakes for it. The numbers measure drawing and sim cost, not a legal drive.
+
+**For the user to judge**
+1. Drive `?world=saskatoon` on Normal and on Busy. Does the traffic feel like a city, too thin, too thick?
+2. Sit at a downtown junction (25th St at 1st or 2nd Ave): do the cars take turns in a way you can read?
+3. City Park, any junction without signs: do cars give way to the one on their right, and to you when you are on
+   their right? Does anyone bully you or freeze?
+4. 2nd Ave N or 25th St: watch for a lane change. Signal first, then a smooth move? Any cut-in?
+5. Stop in a lane for 15 s: do cars pull round you sensibly (two lanes) or wait (one lane)?
+6. Can you catch a car appearing or vanishing in view? Where?
+7. Look at the two parted junctions (2nd Ave N at Princess St; Spadina Cres at the 25th St bridge): do the road
+   edges look right after the lanes moved?
+8. The temperature gauge: needle of segments to the middle by 90 s, then still.
+9. `docs/shots/r8e/`: the eleven bookmarks before and after (after has traffic, 20 s after the car is put down),
+   and five scenes: `traffic-skewed-junction`, `traffic-one-way`, `traffic-lane-change`, `traffic-downtown-queue`,
+   `traffic-yield-to-right`.
+
+## R8 performance pass (2026-12-08; accepted, the five trade-offs declined and held in reserve)
+Everything, with the method and the full before/after table: `docs/R8-PLAN.md`, "Performance pass before stage (e)".
+
+**Measured** (driver's seat, installed Chrome with a throwaway profile, pinned to each GPU; `npm run perf`):
+
+| | Before | After |
+| --- | --- | --- |
+| Medium, RTX, exam centre: fps / draw calls / script ms / GPU ms | 131.5 / 206 (219 at most) / 6.7 / 7.2 | 135.1 / **133 (143 at most)** / 4.7 / 7.0 |
+| Medium, RTX, driving the route: fps / worst frame / frames over 25 ms | 123.3 / 27.9 ms / 2 | 132.9 / **21.0 ms / 0** |
+| Low, AMD, exam centre: fps / 95th percentile / draw calls | 106.1 / 14.0 ms / 84 | 102.6 / 14.0 ms / 51 |
+| Low, AMD, driving the route: fps / 95th percentile / worst frame / frames over 25 ms | 108.5 / 14.0 ms / 41.9 ms / 21 | 104.3 / 14.0 ms / **21.0 ms / 0** |
+
+**The long frames were two things**, neither of them shaders, textures, loading or garbage collection:
+- Three.js walking and sorting every building, tree, car and pole in every pass (script frames of 13 to 27 ms where
+  many trees are in view). Replaced by `src/render/batchCull.ts`.
+- The temperature gauge re-uploading the whole instrument picture every 11 s for the first 90 s of a drive (20 to
+  26 ms each on the AMD chip). Now drawn in the gauge shader. This is the 34.7 ms you read.
+
+**Also changed:** the road is one mesh per material (4 calls a pass, was 30 to 40).
+
+**Broken or worse**
+- Low on the AMD chip averages 1 to 4 fps less (still 98 to 110): the one-mesh road costs that chip 0.1 to 0.45 ms.
+- Triangle counts are higher (the whole road goes through every pass): 1.38 M at the exam centre on Medium, was 1.01 M.
+- Medium on the RTX still sits on the edge of 144 Hz: 7.0 ms of GPU, half of it ambient occlusion.
+- One unexplained 27.7 ms frame, standing, on the AMD chip in the final run.
+
+**For the user**
+1. Run the F1 benchmark on `?world=saskatoon` again (Medium on the RTX) and compare with your 72 fps / 34.7 ms /
+   257 calls. With the F1 panel open your numbers will sit below mine.
+2. Drive Spadina Cres past the parks (where the stutter was) on Low on the AMD chip: is it smooth now?
+3. Look at the temperature gauge in the first 90 s: segments should light as before.
+4. Decide the five visible trade-offs listed in the plan (ambient occlusion on Medium, mirrors taking turns, the road
+   in blocks, draw distances, the R6 Low savings). None is applied.
+5. `docs/shots/r8-perf/`: before and after at the eleven bookmarks. They should look the same.
+
+**Checks:** `npm run check` passes (476 tests, 4 new in `tests/batchCull.test.ts`); the real-map and practice-town
+screenshot runs pass.
+
+## R8 stage (d): buildings and the street scene (2026-12-07; stopped here, (e) not started)
+Open the game with `?world=saskatoon` (or the link at the bottom of the start card). The practice town is untouched
+and still the default. Details and every number: `docs/R8-PLAN.md`, "Stage (d) as built".
+
+**Your benchmark did not arrive.** The message ended at "My benchmark (stage (c), and the practice town for
+comparison):" with nothing after it. I have no baseline and no frame rate, so nothing here has been tuned against a
+measured number. Please paste it again, and run the new one below.
+
+**Done before (d)**
+- Spadina Cres under the University Bridge and the ramp down to it are left out (`leaveOut` in the overrides, five
+  ways). The streets that remain still connect; the route is unchanged (4,685 m).
+- Corner radius by class: 5 m residential, 9 m tertiary, 10 m secondary, 12 m primary; a corner takes the larger
+  street's.
+- Curbs are felt and scored: a jolt and up to 10 % of the speed per wheel that crosses, a drag of 3 m/s² with all
+  four wheels up, and `lane.curb` ("Wheels over the curb", 3 placeholder points; the rule already existed in the
+  pack, which is `placeholder: true`) once per mount. Sound hooks for R4: `sim.curb.hits`, `sim.curb.scrape`.
+- Curb cuts where the 45 back lanes meet a street (92 of them, one at the reversing spot), with a ramp.
+- Road tiles and the ground cast no shadows. Mirrors draw only the road tiles within 150 m (`mirrorRange`).
+  Draw calls before and after are in the plan; in short, seat views fell by 2 to 5 calls on Low and 6 to 16 on
+  Medium, and the shadow maps now hold the car alone.
+
+**Done in (d)**
+- 918 houses and 534 garages fitted to their real footprints; 417 larger buildings pushed up from their outlines
+  with window bands; the "DRIVER EXAM CENTRE" on the office's own footprint, with doors, a canopy and a board, and
+  no agency name or logo.
+- Backdrop: streets outside the core as plain asphalt, their buildings at lowest detail.
+- 2,485 trees (boulevard elm rows, the mapped trees, the parks), 601 street lights, 145 hydrants, 239 poles with
+  wires down the back lanes, 471 parked cars at residential curbs.
+- All of it drawn by the practice town's existing batches (houses, trees, furniture, parked cars); no new assets.
+- `npm run check`: typecheck, lint, 472 tests, all pass (20 new: `tests/streetCurb.test.ts`,
+  `tests/streetScenery.test.ts`).
+
+**Pictures (opened and looked at)**: `docs/shots/r8d/`, the same eleven bookmarks, each `-before.png` (stage (c))
+and `-after.png`; and the plan drawings again (`plan*.png`) with the new corners and curb cuts.
+
+**What falls short**
+- **The world stops at the edge of the box.** Looking south across 25th St from the downtown bookmark there is
+  grass to the horizon where downtown should be; the same to the west past Idylwyld. There is no skyline.
+- **No river.** East of Spadina Cres is flat grass with scattered trees. No water, no bank, no bridge. The
+  river's outline is in the world file; nothing draws it yet.
+- **Blocks are boxes.** Extruded outlines with one flat dark rectangle per storey and bay: no glass reflection, no
+  shopfronts, no doors except on the exam centre, no roof plant, one height per building. They read as
+  placeholders, and downtown is made of them.
+- **The exam centre** is a large pale block with a canopy and a board too small to read from the car. It is
+  identifiable only if you know where to look.
+- **Houses are the practice town's nine models** scaled to each footprint, so City Park's real variety (old
+  two-storey houses, apartment blocks between them) is missing, and a stretched model shows it. Lots have no
+  fences, hedges, paths to the door, driveways or garden trees: houses sit on open grass.
+- **No driveways at all.** The map has none in the core and I generated none.
+- **Furniture is thin:** lights, hydrants and back-lane poles only. No mailboxes, bins, benches, bus stops,
+  parking meters or bike racks. Street lights stand in the verge at a fixed spacing, not where the real ones are.
+- **Boulevard trees are one species at an even spacing** on every residential street; the real canopy is not
+  mapped. Park trees are a seeded scatter.
+- **Parked cars and buildings do not stop the car** in the free drive: you pass through them. Only curbs are felt.
+- **Parked cars are on residential streets only**; downtown curbs are empty, and nothing is parked in the car parks.
+- **Sidewalks** are still flat ribbons that overlap at corners and do not ramp at crossings.
+- **The view from above** draws only what is within range of the camera, so most houses and trees are missing in
+  it. It is a diagnostic.
+- **The mount is scored but you cannot see the score** in the free drive: there is no examiner sheet on this map
+  until stage (g). The mark is in the event log (and in the tests).
+- Two turning paths pass within 0.9 m of a curb (33rd St E at 2nd Ave N, 0.60 m; the one-lane piece of 3rd Ave N
+  at the fork, 0.67 m). Eight short streets are squeezed between close junctions.
+- Still flat, still no signs, signals, traffic or people.
+- Headless counts only (table in the plan). I have no frame rate for this map.
+
+**For the user to judge**
+1. **Curbs (feel; I cannot judge it).** Drive at a curb slowly, then at 30 km/h, then along one with two wheels up.
+   Is the jolt too much or too little, and does the car slow about right? Numbers: 10 % of speed per wheel
+   (`curbHitLoss`), 3 m/s² drag (`curbDrag`), 1.6° jolt (`curbJoltDeg`), all in F1 under the vehicle group.
+2. **Curb cuts.** Turn into a back lane in City Park and reverse into the one at the reversing spot on Princess St.
+   No bump, no mark? Wide enough?
+3. **Corners.** With 9 to 12 m on the bigger streets, can you now make every turn on the loop without a wheel on
+   the curb? Any corner that now looks too sweeping?
+4. **The exam centre.** Does it read as a public office you would start a test from? The board is small.
+5. **City Park streets.** Houses, garages on the back lanes, elm rows, parked cars: does it feel like the place?
+   What is most wrong?
+6. **Downtown blocks.** Plain boxes with window bands. Good enough as background, or the first thing to improve?
+7. The eleven screenshots: anything in the wrong place.
+
+**Benchmark for you to run (I have not measured frame rate)**
+1. `npm run build`, then `npm run preview`, and open the address it prints with `?world=saskatoon` on the end.
+2. Browser on the **AMD chip** (the menu shows the GPU and says integrated): press Start, stay at the curb outside
+   the exam centre, press F1, press Benchmark, wait about 12 seconds, press Copy results, paste it to me.
+3. Then drive to a **City Park residential street** (north on 2nd Ave, right on Princess or Duke, stop mid-block
+   between houses) and run it again. This is the heaviest place now: houses, trees and parked cars on both sides.
+4. Browser on the **RTX** (the menu says discrete): the same two runs.
+5. One run per GPU on the practice town (the address without `?world=saskatoon`), at its start, for comparison.
+6. The stage (c) benchmark you meant to paste, if you still have it.
+What I will read: frame rate and worst frame for **Low on the AMD chip** and **Medium on the RTX**, with the draw
+calls and triangles beside them. Target: 60 on both. If either misses, the first things I would turn down are
+`houseDrawRange` (450 m), the tree detail distances and which objects go into the shadow maps on that preset; you
+can try `houseDrawRange` yourself in F1 (render group).
+
+**Not done, on purpose**: stage (e). Nothing of it is started.
+
+## R8 stage (c): roads you can see and drive (2026-12-07; accepted by the user)
+Open the game with `?world=saskatoon` (or the link at the bottom of the start card). The practice town is untouched
+and still the default.
+
+**Done**
+- Decisions recorded: the yield at the 2nd Ave N / 3rd Ave N fork is a hand override (the one-lane northbound piece
+  yields); City Park Collegiate's zone and the North Park Wilson spur are both kept as data, nothing changed. All
+  three are on the ground-check list (`docs/R8-PLAN.md` section 4, items 9 to 11).
+- The road surface of the whole core: swept streets, junction slabs, curbs, verges, sidewalks, paths, back lanes,
+  centre lines, lane lines, stop lines, crosswalks. 41 tiles, 149,788 triangles. Details and numbers:
+  `docs/R8-PLAN.md`, "Stage (c) as built".
+- A free drive on it: the player's car only. No traffic, people, rules, score or end (`SimOptions.free`).
+- Paths tidied: lanes at a fork are shared out in order; a ramp joins the lane ahead of it. Paths from one arm that
+  cross inside a junction: 0 (was 2).
+- Curb check on every path: none leaves the asphalt; 10 of 1,153 pass within half a car of a curb, none on the
+  route (listed in the plan).
+- Eleven new bookmarks (ids 101 to 111): five places from the seat, the same five from behind, one from above.
+- `npm run world:surface`; `e2e/saskatoon.spec.ts`; 17 new tests in `tests/streetSurface.test.ts`.
+- `npm run check`: typecheck, lint, 452 tests, all pass.
+
+**Pictures (opened and looked at)**: `docs/shots/r8c/`: `1-exam-centre`, `2-downtown-signal`, `3-city-park`,
+`4-33rd-warman`, `5-spadina-river`, each `-seat-after.png` and `-chase-after.png`; `6-core-from-above-after.png`;
+and the plan drawings `plan.png`, `plan-33rd-warman.png`, `plan-25th-spadina.png`, `plan-divided-signal.png`,
+`plan-skew-fork.png`, `plan-residential.png`, `plan-start.png`. No "before": nothing was drawn on this map before.
+
+**What falls short**
+- It is roads on an empty plain. No buildings, trees, signs, signals, poles, parked cars or river: stage (d) and
+  later. Without them there is no sense of place and it is hard to tell which street you are on.
+- The open ground is one flat grass texture to the horizon; it tiles visibly from above.
+- Sidewalks and paths are flat ribbons laid on the people network: they overlap at corners, do not ramp down to the
+  road at crossings, and generated ones sit a fixed 3.4 m outside the curb.
+- Back lanes are a strip of asphalt laid across the verge: no curb cut where they meet the street, so the curb
+  runs across their mouths. The reversing exercise spot has the same fault.
+- No driveways. No parking lane markings. No arrows, no bike lanes, no painted medians.
+- Curbs do not stop the car: you can drive over them and across the grass. There is no bump either.
+- Roads are flat. The river bank, the underpass and the bridge are all at one level, so Spadina Cres runs *through*
+  the University Bridge ramps rather than under the bridge. That whole corner (six of the ten tight paths) is wrong
+  until levels exist or the ramps are left out.
+- 33rd and Warman is one very large slab of asphalt with crosswalk lines far apart. It reads as a car park more
+  than a junction. Real islands and channelising lines there are not in the map.
+- Seven short streets between close junctions are squeezed almost to nothing (listed by `npm run world:surface`).
+- Lane widths, lane counts and which lane turns are defaults wherever the map is silent (most of the core).
+- The view from above is a diagnostic, not a pretty picture.
+- Headless counts only. I have no frame rate for this map.
+
+**For the user to judge**
+1. Drive it (`?world=saskatoon`): the loop from the exam centre if you can follow it without signs, or anywhere.
+   Do the streets, corners and widths feel like the real ones? Any corner you cannot make without mounting the curb?
+2. The eleven screenshots and `plan.png`: anything in the wrong place.
+3. `plan-33rd-warman.png` and `plan-25th-spadina.png`: are the paths now what traffic does?
+4. The Spadina / University Bridge corner: leave the ramps out of the core, or keep them and set widths by hand?
+5. Corner radius 5 m everywhere: too tight, too generous, or right for City Park?
+
+**Benchmark for you to run (I have not measured frame rate)**
+The F1 benchmark measures Low, Medium and High in one go (about 12 seconds) from where the car stands.
+1. `npm run build`, then `npm run preview`, and open the address it prints with `?world=saskatoon` on the end.
+2. With the browser on the **AMD chip** (the menu shows the GPU and says integrated): press Start, stay at the curb
+   outside the exam centre, press F1, press Benchmark, wait, press Copy results, paste it to me.
+3. With the browser on the **RTX** (the menu says discrete): the same again.
+4. If you have time: drive to 33rd and Warman and to Spadina by the river and run it once more at each, on either GPU.
+5. For comparison, one run per GPU on the practice town (the address without `?world=saskatoon`), at its start.
+6. What I will read: the frame rate and worst frame for **Low on the AMD chip** and **Medium on the RTX**, with the
+   draw calls and triangles beside them. Target: 60 on both. The exam centre is the heaviest of the five places in
+   my table (53 calls on Low, 175 on Medium, headless).
+The benchmark was written for the practice town and I have only run the real map headless: if it fails or shows
+nothing on the real map, tell me what you see.
+
+**Not done, on purpose**: stage (d). Nothing of it is started.
+
+## R8 stage (b): the lane graph and people network on real streets (2026-12-07; accepted by the user)
+The game plays exactly as before: nothing loads the new world or this graph yet. This stage is a generator, a checker,
+tests and pictures.
+
+**Done**
+- `src/world/streetLaneGraph.ts`: lanes, turning paths, holds, conflicts, lane changes and the people network for
+  world format v2. Details and numbers: `docs/R8-PLAN.md`, "Stage (b) as built".
+- The converter lists each junction's allowed movements (`junction.moves`), so the big merged junctions and the
+  map's turn restrictions are handled as data. World rebuilt; route unchanged (4,685 m); no control changed.
+- `laneGraph.ts` gained optional fields only (street, direction and lane on an edge; `uncontrolled` hold; `path`
+  for people; lane changes). The grid town's graph and its tests are untouched.
+- `npm run world:lanes` draws the pictures in `docs/shots/r8b/` and prints the checks and counts (about 2 minutes).
+- School survey and a route proposal: `docs/R8-PLAN.md`, "School zones". **Route not changed.**
+- `npm run check`: typecheck, lint, 435 tests, all pass (19 new in `tests/streetLaneGraph.test.ts`).
+
+**Pictures (opened and looked at)**: `docs/shots/r8b/` lanes.png, people.png, junction-33rd-warman.png,
+junction-25th-spadina.png, junction-divided-signal.png, junction-skew-fork.png, junction-residential.png,
+people-downtown.png, people-citypark.png, people-33rd-warman.png. No "before": this is new data, not a changed view.
+
+**What falls short**
+- 33rd and Warman: every allowed movement has a path and the banned turns have none, but the paths are long (up to
+  about 130 m), cross one another freely and are not what a driver would call lanes through the junction. Good
+  enough for traffic to get through; it will need guide paths by hand or by rule once stage (c) shows the surface.
+- 25th and Spadina: the 42 m link between the two junctions is squeezed to almost nothing, so the paths bunch into a
+  knot there. Five streets are squeezed this way (listed by `npm run world:lanes`).
+- A two-way road that becomes a divided pair shifts its lanes sideways over 14 m: a visible S.
+- Where a road has more lanes after a junction than before, or fewer, lanes spread or merge inside the junction.
+  No map data says which lane does what (no `turn:lanes` in the core), so left-from-left, right-from-right is assumed.
+- Lane counts are taken from the approach end of each street and held along it. Only one street varies
+  (Spadina Cres at the bridge ramp).
+- Some one-way pieces can only be reached from outside the area (the lanes off the University Bridge, 33rd St
+  eastbound west of Warman Rd): traffic can use them, the test route cannot. U-turns round a median are not offered.
+- People: generated sidewalks are a fixed 3.4 m outside the road edge, not placed against real lots; a few stubs
+  remain beside Warman Rd; generated crossings at the west side of 33rd and 2nd Ave N run at odd angles; 9 % of the
+  network (22 small pieces, mostly park and campus paths) is not joined to the main piece.
+- **A likely map-reading error, for your ground check:** at the fork where 2nd Ave N leaves 3rd Ave N (just south of
+  Duke St) the map has a yield sign tagged `direction=south`. Stage (a) reads that as "southbound traffic yields",
+  which puts the yield on the four-lane road. The one-lane northbound piece of 3rd Ave N joining there is the
+  likelier one. One line in `saskatoon-overrides.json` fixes it once you say which.
+- Curb clearance of turning paths is unchecked until stage (c).
+
+**For the user to judge**
+1. `docs/shots/r8b/lanes.png` and the five junction close-ups: do the paths go where traffic really goes?
+2. `people.png` and its close-ups: are generated sidewalks (orange) and crossings (dashed) where you would expect?
+3. The school-zone proposal (spur past North Park Wilson School, about 0.9 km more and a bigger area) or keep
+   City Park Collegiate switchable.
+4. The yield at the 2nd Ave N / 3rd Ave N fork.
+5. Stage (a) answer 1 to 3 arrived with its "[or: change ...]" placeholder unedited; read as "OK as drawn".
+
+## R8 stage (a): world format v2 and the OpenStreetMap converter (2026-12-07; accepted by the user)
+The game itself plays exactly as before: nothing loads the new world yet. This stage is data, a converter and tests.
+
+**Done**
+- **World format v2** (`src/world/streetWorld.ts`): streets from junction to junction with a cross-section per piece;
+  junctions with their arms, each arm's control and the map's turn restrictions. Every value records whether it came
+  from the map, from a default, or from the overrides file.
+- **Converter** (`src/world/osm/convert.ts`, pure and deterministic) and three commands:
+  - `npm run world:update`: downloads the box from OpenStreetMap and rebuilds the world. One command. It prints which
+    junction controls changed, so your map edits are visible when they arrive.
+  - `npm run world:osm`: rebuilds without downloading (after editing the overrides file).
+  - `npm run world:picture`: draws the world into `docs/shots/r8a/`.
+- **The core converted** (`src/world/saskatoon.json`, 0.8 MB): 193 streets (24.0 km), 81 intersections, 45 back lanes,
+  1468 buildings (and 409 backdrop ones), sidewalks, crossings, parks, trees, the river bank.
+  - Controls: 17 signals, 2 all-way stops, 30 stop-sign junctions, 3 yields, 29 uncontrolled.
+  - **22 controls are from the map; 59 are our defaults** (stop on the smaller street, or uncontrolled
+    between equal streets). `docs/R8-JUNCTIONS.md` lists every junction with its id.
+- **Overrides file** (`src/world/saskatoon-overrides.json`): area, defaults, the start (one value), the exam centre's
+  label, the City Park Collegiate zone (**off**), junction controls set by hand (**none yet**) and the route's points.
+  `docs/R8-PLAN.md` lists them. An override naming a junction that does not exist stops the build with a message.
+- **The route** is found by the converter: 4.7 km, 17 steps, with the three-point turn and the back-lane reversing
+  added on Princess St.
+- **Start card:** "R3 VIEWS · ROUTE 1" is now "ROAD TEST PRACTICE · ROUTE 1". "Map data © OpenStreetMap contributors"
+  (linked) is on the start card and in the credits.
+- **Licence:** `CLAUDE.md` allows ODbL for OpenStreetMap map data only. `src/world/SASKATOON-README.md` offers the
+  world data under the ODbL. `ASSETS.md` updated.
+- **Plan updated** with your eight decisions, the overrides in force, the rule table with proposed placeholder points,
+  the route as built, and "Stage (a) as built".
+
+**Checked**
+- `npm run check` passes: 416 tests, 19 of them new (`tests/osmWorld.test.ts`): each converter rule on a small
+  hand-made map; the committed world's references, controls, reachability and route; and that converting the download
+  again gives the committed file byte for byte.
+- `npm run world:update` was run for real once: Overpass refused the first try (HTTP 502), answered the second, and the
+  rebuilt world was identical apart from the map timestamp.
+- Pictures opened and looked at: `docs/shots/r8a/world.png`, `route.png`, `detail-downtown.png`, `detail-citypark.png`,
+  `start-card-before.png`, `start-card-after.png`, `start-card-credits-after.png`.
+- `npm run e2e` was **not** run: the only change the game shows is two lines of text on the start card, which the
+  screenshots cover.
+
+**What falls short**
+- The pictures are a flat drawing of the data, not the game. Nothing here shows how the streets will look.
+- Street widths are the map's where tagged (40 % of length) and class defaults elsewhere, so some streets are
+  drawn wider or narrower than they are.
+- Streets that leave the area end as stubs at the first map point outside it; some stubs south of 25th St are over
+  100 m long. Stage (c) has to end them properly.
+- Each junction is a point with a radius, not a shape. The big ones (33rd/Warman with 7 legs, 25th/Spadina at the
+  bridge) are only merged, not understood; stage (b) has to draw their turn paths.
+- Only 8 of the map's turn restrictions are attached to junctions. The rest name median links that were folded
+  into a junction; stage (b) must handle them.
+- Parking aisles, driveways and the pay lot beside the office are not in the world.
+- With the zone off, nothing on the route is a school zone.
+- The start card's headline still describes the grid town ("One stop sign, one school zone, one examiner"). It
+  changes when the Saskatoon route becomes playable.
+
+**For you to judge**
+1. `docs/shots/r8a/world.png`: is this the right area? Is the west edge (just beyond 1st Ave N) where you want it?
+2. `route.png`: the route with the two new manoeuvres. Is the three-point turn spot (Princess St east of 9th Ave)
+   quiet enough? Is the reversing lane (north side of Princess, between 7th and 6th) a good one?
+3. `detail-downtown.png`: the start arrow at the curb outside the exam centre, facing south. Right place?
+4. The rule table in `docs/R8-PLAN.md` section 6: change any proposed points.
+5. `docs/R8-JUNCTIONS.md`: the ids you need for overrides. The ones on the route marked "our default" are listed in
+   driving order in the plan, section 8.
+6. Try it: add a junction to `"junctions"` in the overrides file, run `npm run world:osm`, then `npm run world:picture`.
+
+**Benchmark:** nothing to compare for this stage, because the game draws nothing new. What would help now is a
+baseline of today's town, taken once, to compare against at stages (c) and (d): F1 benchmark, Copy results, on **Low
+with the AMD chip** and on **Medium with the RTX**. The figures to compare later are frames per second at each of the
+five bookmarks, draw calls, triangles, and the sim's microseconds per tick. Targets stay 60 fps on both, and under
+300 draw calls.
+
+## R8 planning (2026-12-07; reviewed by the user the same day)
+- **Done:** OpenStreetMap data for the area around the exam office downloaded (`assets-src/osm/`, git-ignored;
+  `ASSETS.md` has the row and the query). Analysed. `docs/R8-PLAN.md` written, with three pictures in
+  `docs/shots/r8-plan/` (coverage, controls, route). `docs/R6-PLAN.md` says (e) moved to R8.
+- **No game code changed:** nothing in `src/`, `tests/` or `index.html`. `npm run check` was not re-run, because
+  only documents changed.
+- **Main findings:**
+  - The named edges give 2.07 km by 1.38 km, not 1.2 by 1 km. The plan recommends building east of 1st Ave N first.
+  - 103 intersections; 63 have no control tagged in OSM. 25 of those are on the proposed route.
+  - Speed limits are missing on 57 % of street length, lanes on 41 %, parking on 81 %.
+  - No construction is tagged near 1st Ave: the Link work is not in the data.
+  - OpenStreetMap's licence (ODbL) is not CC0 or CC BY. The generated world file would have to be offered under it.
+  - City of Saskatoon open data has no clear licence. None of it was used.
+- **Not verified:** every performance figure in the plan is an estimate. The route's time (15 to 17 minutes) is an
+  estimate. The per-street numbers come straight from the analysis script; I did not check them by hand against the map.
+- **The user answered the decisions** (recorded at the top of the plan) and will do the ground check with
+  StreetComplete, adding signs to OpenStreetMap.
+- **(c2)** was accepted by the user (driven, "feels good"). The F1 benchmark is still not pasted.
 
 ## R6 paused; merged and deployed (2026-12-07)
 - Change of plan (user): R6 stops after stage (c2). R8, the Saskatoon slice from OpenStreetMap, starts next. R6 stages

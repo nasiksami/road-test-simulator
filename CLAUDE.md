@@ -16,6 +16,8 @@ Planning lives in `docs/`. Read `docs/SPEC.md` and `docs/STATUS.md` before start
 - `npm run check` - typecheck + lint + test
 - `npm run build` - production build
 - `npm run assets` - optimise `assets-src/` into `public/assets/` (added in R1)
+- `npm run perf` - performance run on the real map in visible Chrome, pinned to one GPU (`-- --gpu amd|rtx --quality low|medium`). Opens a window: ask the user first.
+- `npm run world:update` - download the Saskatoon box from OpenStreetMap again and rebuild `src/world/saskatoon.json` (R8). `npm run world:osm` rebuilds without downloading; `npm run world:picture` draws it. `npm run world:lanes` draws its lane graph and people network and prints the checks. `npm run world:surface` draws its road surface plan and prints the curb-clearance list.
 
 ## Architecture rules
 1. `src/sim/` is pure TypeScript: no Three.js, no DOM, no `Math.random`, no wall-clock time. Fixed 60 Hz step, seeded RNG. It must run in Node so every rule is unit-testable and every drive is replayable from (seed + input log).
@@ -63,6 +65,10 @@ The game picks its first preset from the GPU its own WebGL context reports: inte
 
 ## Assets and legal
 - CC0 or CC BY assets only. Never NonCommercial, NoDerivatives, "editorial use" or unclear licences. Check the licence on the asset's own page, not the site's general terms.
+- One exception (user, 2026-12-07): OpenStreetMap map data, which is under the Open Database License (ODbL). ODbL is allowed for OpenStreetMap map data only, never for models, textures, sounds or anything else.
+  - The world data generated from it (`src/world/saskatoon.json`) is offered under the ODbL; `src/world/SASKATOON-README.md` says so.
+  - Credit "© OpenStreetMap contributors", linked to openstreetmap.org/copyright, in the menu, the credits and that README.
+  - Hand corrections go in `src/world/saskatoon-overrides.json`, never into the generated file.
 - Record every asset in `ASSETS.md` before it is committed: name, author, source URL, licence, what it is used for, and what was changed. CC BY assets also need a credit line in the in-game credits.
 - Free sources, in order of preference:
   - Poly Haven (CC0): HDRI skies, PBR textures, some props and plants.
@@ -83,7 +89,7 @@ The game picks its first preset from the GPU its own WebGL context reports: inte
 1. Try at least three free options and record why each failed in `docs/BLOCKERS.md`, with screenshots where relevant.
 2. Propose the single cheapest purchase that removes the blocker, with price, licence and link.
 3. Do nothing further on it until the user approves. Never buy, and never build on the assumption of a purchase.
-- Map data comes from OpenStreetMap (credit "Map data from OpenStreetMap" in the menu and credits). Never trace or copy from Google Maps or Street View.
+- Map data comes from OpenStreetMap (credit "Map data © OpenStreetMap contributors" in the menu and credits). Never trace or copy from Google Maps or Street View.
 - Do not copy text, diagrams or questions from the SGI handbook or other prep sites. Do not use SGI logos. The app must state it is independent and not affiliated with SGI.
 
 ## Working agreement

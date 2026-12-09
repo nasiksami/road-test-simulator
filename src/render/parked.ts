@@ -3,6 +3,7 @@ import type { QualityTuning, RenderTuning } from '../config/tuning';
 import { townParkedCars, type ParkedCar } from '../world/parking';
 import type { Grid } from '../world/types';
 import type { Assets } from './assets';
+import { BatchCuller, PASS_MAIN, PASS_SHADOW, PASS_SHADOWS } from './batchCull';
 
 /* Parked cars (R5 stage (d)): the Kiri '86 and the station wagon from models/parked.glb, each at three detail
    levels, all in one BatchedMesh (one draw call per pass). Where they stand is the same list the simulation makes
@@ -77,13 +78,15 @@ export class Parked {
   private mesh: THREE.BatchedMesh | null = null;
   /** Geometry ids per model, by detail level. */
   private levels: Level[][] = [];
-  private instances: Array<{ id: number; car: ParkedCar; level: number; shown: boolean }> = [];
+  private instances: Array<{ id: number; car: ParkedCar; level: number; shown: boolean; on: boolean }> = [];
+  private culler: BatchCuller | null = null;
   /** The sim's parked list last seen, and the spaces in it (a car that pulls out leaves the list: R6 stage (c2)). */
   private seenList: readonly ParkedCar[] | null = null;
   private seenLength = -1;
 
-  constructor(private readonly world: Grid) {
-    this.cars = townParkedCars(world);
+  /** `cars` parks a real map's cars in place of the practice town's. */
+  constructor(private readonly world: Grid, cars?: ParkedCar[]) {
+    this.cars = cars ?? townParkedCars(world);
     this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0, side: THREE.DoubleSide });
     this.material.userData.patch = (shader: { uniforms: Record<string, unknown>; vertexShader: string; fragmentShader: string }): void => {
       Object.assign(shader.uniforms, this.uniforms);
@@ -125,11 +128,17 @@ export class Parked {
       // Heading 0 = north (-z), clockwise; the models face -z.
       mesh.setMatrixAt(id, m.compose(v.set(car.x, 0, car.z), q.setFromAxisAngle(up, -car.heading), one));
       mesh.setColorAt(id, colour.set(this.world.parkingPlan.colours[car.colour] ?? '#888888'));
-      this.instances.push({ id, car, level: 0, shown: true });
+      this.instances.push({ id, car, level: 0, shown: true, on: false });
     }
     mesh.computeBoundingBox();
     mesh.computeBoundingSphere();
     for (const levels of found) for (const g of levels) g.dispose();
+    const culler = new BatchCuller(mesh, this.instances.map((i) => i.id), (id) => this.levels[this.instances[id]!.car.model]![0]!.geometry);
+    this.culler = culler;
+    const render = mesh.onBeforeRender.bind(mesh);
+    const shadow = mesh.onBeforeShadow.bind(mesh);
+    mesh.onBeforeRender = (...args) => { culler.prepare(args[2], PASS_MAIN); render(...args); };
+    mesh.onBeforeShadow = (...args) => { culler.prepare(args[3], PASS_SHADOW); shadow(...args); };
     this.mesh = mesh;
     this.group.add(mesh);
     onProgress(1);
@@ -139,15 +148,15 @@ export class Parked {
       (`parked`: they pulled out and are traffic now). */
   update(t: RenderTuning, q: QualityTuning, camera: THREE.Camera, parked?: readonly ParkedCar[]): void {
     this.uniforms.parkedLook.value.set(t.parkedPaintRoughness, t.parkedGlassReflection);
-    const mesh = this.mesh;
-    if (!mesh) return;
+    const mesh = this.mesh, culler = this.culler;
+    if (!mesh || !culler) return;
     if (parked && (parked !== this.seenList || parked.length !== this.seenLength)) {
       this.seenList = parked;
       this.seenLength = parked.length;
       const present = new Set(parked.map((p) => p.space));
       for (const inst of this.instances) {
         const shown = inst.car.space === undefined || present.has(inst.car.space);
-        if (shown !== inst.shown) { mesh.setVisibleAt(inst.id, shown); inst.shown = shown; }
+        inst.shown = shown;
       }
     }
     const cx = camera.position.x, cz = camera.position.z;
@@ -160,7 +169,9 @@ export class Parked {
         mesh.setGeometryIdAt(inst.id, levels[level]!.geometry);
         inst.level = level;
       }
+      if (inst.shown !== inst.on) { inst.on = inst.shown; culler.mask[inst.id] = inst.on ? PASS_MAIN | PASS_SHADOWS : 0; }
     }
+    culler.touch();
   }
 }
 

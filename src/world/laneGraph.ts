@@ -29,7 +29,8 @@ import type { Grid, GridIntersection } from './types';
    which the AI decides. */
 
 export type LaneEdgeKind = 'lane' | 'turn' | 'backLane' | 'mouth' | 'driveway' | 'parking';
-export type HoldKind = 'stop' | 'signal' | 'yield' | 'crosswalk';
+/** `uncontrolled`: no sign or signal, so yield to the vehicle on the right (street worlds only). */
+export type HoldKind = 'stop' | 'signal' | 'yield' | 'uncontrolled' | 'crosswalk';
 export type Turn = 'straight' | 'right' | 'left';
 export type RoadName = 'ns' | 'ew';
 
@@ -38,6 +39,9 @@ export interface Hold {
   intersection: string;
   /** For a crosswalk: painted or not. */
   marked?: boolean;
+  /** For a signal with no lights yet (street worlds, until R8 stage (f)): what it is driven as meanwhile. A hold
+      with a stand-in is not one the player is marked at. */
+  standIn?: 'allWayStop';
 }
 
 export interface LaneNode {
@@ -67,6 +71,11 @@ export interface LaneEdge {
   road?: RoadName;
   /** Parking moves: the space (`townParkingSpaces` index) this edge leaves or enters. */
   space?: number;
+  /** Street worlds: the street (world format v2 id), the direction along it (1 = a to b) and the lane, counted
+      from the left-most lane of that direction. On a turn: the street and lane it leaves. */
+  street?: string;
+  dir?: 1 | -1;
+  lane?: number;
 }
 
 export interface Conflict {
@@ -80,7 +89,7 @@ export interface Conflict {
   kind: 'cross' | 'merge';
 }
 
-export type PedEdgeKind = 'sidewalk' | 'corner' | 'crosswalk' | 'driveway';
+export type PedEdgeKind = 'sidewalk' | 'corner' | 'crosswalk' | 'driveway' | 'path';
 export interface PedNode { id: number; x: number; z: number; kind: 'sidewalk' | 'wait' | 'end' }
 export interface PedEdge {
   id: number;
@@ -91,7 +100,13 @@ export interface PedEdge {
   length: number;
   intersection?: string;
   marked?: boolean;
+  /** A crossing with walk signals. */
+  signals?: boolean;
+  /** Made by the generator where the map drew no line. */
+  generated?: boolean;
 }
+/** Where a vehicle may move from one lane edge to its neighbour: between s0 and s1 metres along `from`. */
+export interface LaneChange { from: number; to: number; s0: number; s1: number }
 export interface PedConflict { ped: number; lane: number; x: number; z: number; sPed: number; sLane: number }
 
 export interface LaneGraph {
@@ -102,6 +117,8 @@ export interface LaneGraph {
   pedConflicts: PedConflict[];
   /** The school zone's limit (m/s), for edges flagged `schoolZone`. */
   schoolSpeed: number;
+  /** Street worlds: lane changes between neighbouring lanes. */
+  laneChanges?: LaneChange[];
 }
 
 // --- Geometry helpers ------------------------------------------------------------------------------------------------
@@ -124,7 +141,7 @@ export function polylineLength(points: P2[]): number {
 
 /** A smooth path from p0 heading t0 to p3 heading t3 (unit vectors): a cubic Bezier whose control points sit on the
     two tangent lines, at the share of the way to their meeting point that makes a quarter circle exact. */
-function curve(p0: P2, t0: P2, p3: P2, t3: P2, segments = 12): P2[] {
+export function curve(p0: P2, t0: P2, p3: P2, t3: P2, segments = 12): P2[] {
   const cross = t0[0] * t3[1] - t0[1] * t3[0];
   let c1: P2, c2: P2;
   const delta = sub(p3, p0);
