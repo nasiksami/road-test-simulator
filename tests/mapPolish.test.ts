@@ -226,24 +226,38 @@ describe('where the traffic is', () => {
   const map = streetTrafficMap(world);
   const local = map.local!, edges = map.graph.edges, nodes = map.graph.nodes;
 
-  it('the stubs that lead out of the map are closed: no car comes in on one, none is sent down one', () => {
+  it('only the stubs past the last junction are closed: every lane before it is open and takes new cars', () => {
     const closedLanes = edges.filter((e) => e.kind === 'lane' && local.closed[e.id]);
     expect(closedLanes.length).toBeGreaterThan(30);
     for (const e of edges) if (nodes[e.to]!.end === 'sink' || (e.kind === 'lane' && nodes[e.from]!.end === 'source')) expect(local.closed[e.id]).toBe(1);
     for (const p of local.spawns) expect(local.closed[p.edge]).toBe(0);
-    // An open lane always has an open way on.
-    for (const e of edges) {
-      if ((e.kind !== 'lane' && e.kind !== 'turn') || local.closed[e.id]) continue;
-      const outs = map.out[e.to]!;
-      expect(outs.length === 0 || outs.some((o) => !local.closed[o.id]), `edge ${e.id} on ${e.street ?? e.intersection}`).toBe(true);
+    // A closed lane runs out of the map or in from outside it, with no junction between: nothing but closed lanes
+    // beyond it (or before it).
+    const into: number[][] = nodes.map(() => []);
+    for (const e of edges) if (e.kind === 'lane' || e.kind === 'turn') into[e.to]!.push(e.id);
+    for (const e of closedLanes) {
+      const outs = map.out[e.to]!, ins = into[e.from]!;
+      const out = nodes[e.to]!.end === 'sink' || (outs.length > 0 && outs.every((o) => o.kind === 'lane' && local.closed[o.id]));
+      const in_ = nodes[e.from]!.end === 'source' || (ins.length > 0 && ins.every((i) => edges[i]!.kind === 'lane' && local.closed[i]));
+      expect(out || in_, `closed lane ${e.id} on ${e.street}`).toBe(true);
     }
-    // Most of the map stays open. (What is closed besides the stubs: the lane of an edge street, 25th Street for
-    // one, that can only go straight on and out; the traffic uses that street's other lane.)
     const metres = (list: typeof edges): number => list.reduce((n, e) => n + e.length, 0);
-    expect(metres(closedLanes) / metres(edges.filter((e) => e.kind === 'lane'))).toBeLessThan(0.2);
+    // (The dead-end pieces between the last junction and the wall: a tenth of the lane length, down from 15 %.)
+    expect(metres(closedLanes) / metres(edges.filter((e) => e.kind === 'lane'))).toBeLessThan(0.12);
+    // 25th Street East: both lanes each way are open for its whole length, and new cars come in on all four.
+    const st25 = edges.filter((e) => e.kind === 'lane' && e.street?.startsWith('25th-street-east') && !['25th-street-east-01', '25th-street-east-02'].includes(e.street));
+    expect(st25.length).toBeGreaterThan(25);
+    for (const e of st25) expect(local.closed[e.id], `${e.street} lane ${e.lane}`).toBe(0);
+    const way = (e: (typeof edges)[number]): string => `${e.points[e.points.length - 1]![0] > e.points[0]![0] ? 'east' : 'west'} ${e.lane}`;
+    const places = new Map<string, number>();
+    for (const p of local.spawns) { const e = edges[p.edge]!; if (st25.includes(e)) places.set(way(e), (places.get(way(e)) ?? 0) + 1); }
+    for (const k of ['east 0', 'east 1', 'west 0', 'west 1']) expect(places.get(k) ?? 0, k).toBeGreaterThan(5);
+    // A lane with no way on is a last block before a barrier; one with no room to move over is rarer still.
+    expect(edges.filter((e) => local.last[e.id]).length).toBeLessThan(30);
+    for (const e of edges) if (local.blind[e.id]) expect(local.last[e.id]).toBe(1);
   });
 
-  it('ten minutes of Busy traffic: no car is ever on a closed lane, and the arterials carry more per lane than the side streets', () => {
+  it('ten minutes of Busy traffic: no car drives out of the map, and the arterials carry more per lane than the side streets', () => {
     const tuning = defaultTuning();
     tuning.traffic.difficulty = 2;
     const at = world.start;
@@ -251,19 +265,50 @@ describe('where the traffic is', () => {
     startSim(s);
     const laneM = [0, 0, 0], carS = [0, 0, 0];
     for (const e of edges) if (e.kind === 'lane' && !local.closed[e.id] && Math.hypot(e.points[0]![0] - at.x, e.points[0]![1] - at.z) < tuning.traffic.retireDistance) laneM[local.group[e.id]!]! += e.length;
-    let onClosed = 0;
+    let past = 0;
     for (let i = 0; i < 600 * 60; i++) {
       step(s, { ...NO_INPUT, brake: 1 }, FIXED_DT);
       if (i % 60) continue;
       for (const c of s.ai) {
         const e = edges[c.route[c.leg]!]!;
-        if (local.closed[e.id]) onClosed++;
-        else if (e.kind === 'lane' && c.mode === 'drive') carS[local.group[e.id]!]!++;
+        // (A car that does reach a stub stops 2.5 m into it, short of the barrier.)
+        if (local.closed[e.id]) { if (e.kind === 'lane' && c.s > 4) past++; } else if (e.kind === 'lane' && c.mode === 'drive') carS[local.group[e.id]!]!++;
       }
     }
-    expect(onClosed).toBe(0);
+    expect(past).toBe(0);
+    expect(s.aiStats.arrived).toBe(0);
     const density = carS.map((n, g) => n / Math.max(1, laneM[g]!));
     expect(density[2]! + density[1]!).toBeGreaterThan(density[0]! * 2);
+  });
+
+  it('25th Street East carries cars in both lanes each way; beside a barrier none reaches it in sight', { timeout: 300000 }, () => {
+    const seen = new Map<string, number>();
+    let atBarrier = 0, arrived = 0, stuck = 0;
+    // Beside the street at its middle and near its west end; then 30 m from the barrier at the west end of 33rd St.
+    for (const [x, z, seed] of [[150, 470, 7], [420, 560, 7], [20, -650, 4]] as const) {
+      const tuning = defaultTuning();
+      tuning.traffic.difficulty = 2;
+      const s = createSim({ seed, world: phase0World, rules: saskatchewan, tuning, free: { x, z, heading: 0, traffic: map } });
+      startSim(s);
+      for (let i = 0; i < 480 * 60; i++) {
+        step(s, { ...NO_INPUT, brake: 1 }, FIXED_DT);
+        if (i % 60) continue;
+        for (const c of s.ai) {
+          const e = edges[c.route[c.leg]!]!;
+          if (e.kind !== 'lane') continue;
+          // (Further off than cars come in, one may reach a stub: it is taken away there.)
+          if (local.closed[e.id] && Math.hypot(c.x - x, c.z - z) < 215) atBarrier++;
+          if (!e.street?.startsWith('25th-street-east')) continue;
+          const k = `${e.points[e.points.length - 1]![0] > e.points[0]![0] ? 'east' : 'west'} ${e.lane}`;
+          seen.set(k, (seen.get(k) ?? 0) + 1);
+        }
+      }
+      arrived += s.aiStats.arrived; stuck += s.aiStats.stuck;
+    }
+    for (const k of ['east 0', 'east 1', 'west 0', 'west 1']) expect(seen.get(k) ?? 0, k).toBeGreaterThan(20);
+    expect(atBarrier).toBe(0);
+    expect(arrived).toBe(0);
+    expect(stuck).toBeLessThanOrEqual(1);
   });
 
   it('kinds of street', () => {

@@ -36,22 +36,8 @@ const groupOf = (cls) => (cls.startsWith('primary') || cls.startsWith('secondary
 const clsOf = new Map(world.streets.map((s) => [s.id, groupOf(s.cls)]));
 const edgeGroup = (e) => clsOf.get(e.street) ?? (e.intersection ? null : 'residential');
 
-// The stubs that lead out of the map: lanes that only leave it, or are reached only from outside it.
-const closed = new Uint8Array(graph.edges.length);
-{
-  const into = graph.nodes.map(() => []), outOf = graph.nodes.map(() => []);
-  for (const e of graph.edges) if (e.kind === 'lane' || e.kind === 'turn') { into[e.to].push(e); outOf[e.from].push(e); }
-  for (let changed = true; changed;) {
-    changed = false;
-    for (const e of graph.edges) {
-      if (closed[e.id] || (e.kind !== 'lane' && e.kind !== 'turn')) continue;
-      const outs = outOf[e.to], ins = into[e.from];
-      const doomed = graph.nodes[e.to].end === 'sink' || (outs.length > 0 && outs.every((o) => closed[o.id]));
-      const fed = e.kind === 'lane' && (graph.nodes[e.from].end === 'source' || (ins.length > 0 && ins.every((i) => closed[i.id] && i.kind === 'lane')));
-      if (doomed || fed) { closed[e.id] = 1; changed = true; }
-    }
-  }
-}
+// The stubs that lead out of the map past the last junction (closed by a barrier): the sim's own list.
+const closed = map.local.closed;
 
 // Lane length by class, as points every 10 m, in cells: how much of each class is within reach of the player.
 const CELL = 100, lanePts = new Map();

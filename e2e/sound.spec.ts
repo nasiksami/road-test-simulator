@@ -79,7 +79,7 @@ test('sound: starts on a click, follows the engine, music only off the road', as
   expect(driving).toBeGreaterThan(0.005);
   console.log(`sound: idle ${idleHz.toFixed(1)} Hz, driving ${a.engineHz.toFixed(1)} Hz, output ${driving.toFixed(4)}, frame cost ${a.frameMs.toFixed(3)} ms, voices ${a.voices}`);
 
-  // Mute (M): nothing reaches the speakers; M again brings it back.
+  // Mute (N): nothing reaches the speakers; N again brings it back.
   await page.keyboard.press('KeyN');
   await page.waitForTimeout(800);
   expect(await loudness(page)).toBeLessThan(0.0005);

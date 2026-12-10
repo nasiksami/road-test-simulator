@@ -1,4 +1,4 @@
-import type { LaneGraph } from '../world/laneGraph';
+import type { LaneEdge, LaneGraph } from '../world/laneGraph';
 import { buildStreetLaneGraph } from '../world/streetLaneGraph';
 import type { StreetWorld } from '../world/streetWorld';
 import { buildTrafficMap, pointOn, type TrafficMap } from './trafficMap';
@@ -11,7 +11,7 @@ import { buildTrafficMap, pointOn, type TrafficMap } from './trafficMap';
    building must stand between the player and every part of the new car. They are taken away again once far off and
    out of sight. This file holds what that needs: the places a car may come in, and the buildings that hide them. */
 
-export interface SpawnPoint { edge: number; s: number; x: number; z: number;
+export interface SpawnPoint { starved: boolean; edge: number; s: number; x: number; z: number;
   /** Kind of street: 0 residential, 1 collector, 2 arterial (`roadGroup`). */
   group: number;
   /** The way the lane runs here (unit vector). */
@@ -36,9 +36,18 @@ export interface LocalTraffic {
   cell: number;
   cells: Map<number, number[]>;
   sight: Sight;
-  /** Per lane-graph edge, 1 if traffic keeps off it: the stubs that lead out of the map (closed by a barrier), and
-      anything that leads only to one. */
+  /** Per lane-graph edge, 1 if traffic keeps off it: the stubs that lead out of the map past the last junction
+      (closed by a barrier), and the turning paths onto them. Lanes before that junction are open, all of them. */
   closed: Uint8Array;
+  /** Per lane-graph edge, 1 for a lane whose every way on at its end is closed (the right lane of the last block
+      of 25th St E, for one): a car in it moves over to a lane that turns off, or is taken away out of sight. */
+  last: Uint8Array;
+  /** Per lane-graph edge, 1 for such a lane with no room to move over (no lane beside it that has a way on, or too
+      short a dashed line): a car in it is heading for the barrier, and is taken away once out of sight. */
+  blind: Uint8Array;
+  /** Per lane-graph edge, x and z (two numbers each) of the barrier a lane with no way on leads to: where its stub
+      begins. */
+  barrier: Float32Array;
   /** Per lane-graph edge, the kind of street it is on; for a turning path, the street it leads onto. */
   group: Uint8Array;
 }
@@ -69,6 +78,12 @@ export function streetTrafficMap(world: StreetWorld, graph?: LaneGraph): Traffic
   return map;
 }
 
+/** A lane with no way on is one a car can get out of if its dashed line is at least this long (m): room for a
+    late, short move over (an ordinary lane change wants three times that). */
+export const BLIND_ROOM = 20;
+/** No car comes in on a lane with no way on and no way out of it that is shorter than this (m). */
+const BLIND_SPAWN = 40;
+
 function buildLocal(world: StreetWorld, map: TrafficMap): LocalTraffic {
   // --- The stubs that lead out of the map are closed: no car comes in on one or is sent down one.
   const edges = map.graph.edges, nodes = map.graph.nodes;
@@ -80,10 +95,52 @@ function buildLocal(world: StreetWorld, map: TrafficMap): LocalTraffic {
     for (const e of edges) {
       if (closed[e.id] || (e.kind !== 'lane' && e.kind !== 'turn')) continue;
       const outs = map.out[e.to]!, ins = into[e.from]!;
-      // Leads only out of the map; or (a lane) is reached only from outside it.
-      const doomed = nodes[e.to]!.end === 'sink' || (outs.length > 0 && outs.every((o) => closed[o.id]));
+      // A lane of a stub (it runs out of the map, or on into a lane that does), or a turning path onto one; or a
+      // lane reached only from outside the map. Never a lane before the last junction: those stay open.
+      const doomed = nodes[e.to]!.end === 'sink' || (outs.length > 0 && outs.every((o) => closed[o.id] && o.kind === 'lane'));
       const fed = e.kind === 'lane' && (nodes[e.from]!.end === 'source' || (ins.length > 0 && ins.every((i) => closed[i] && edges[i]!.kind === 'lane')));
       if (doomed || fed) { closed[e.id] = 1; changed = true; }
+    }
+  }
+  const last = new Uint8Array(edges.length), blind = new Uint8Array(edges.length);
+  // A lane has no way on if each way out of it is closed or leads into a lane that has none and cannot be got
+  // out of; it cannot be got out of if no dashed line of BLIND_ROOM leads to a lane that has a way on. (So the
+  // short pieces that run up to a stub count with it, and the long block before them does not.)
+  const lanes = edges.filter((e) => e.kind === 'lane' && !closed[e.id]);
+  const onto = (o: LaneEdge): LaneEdge | undefined => (o.kind === 'turn' ? map.out[o.to]![0] : o);
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const e of lanes) {
+      const outs = map.out[e.to]!;
+      if (!last[e.id] && outs.length > 0 && outs.every((o) => closed[o.id] === 1 || blind[onto(o)?.id ?? -1] === 1)) { last[e.id] = 1; changed = true; }
+      const escape = (map.changes.get(e.id) ?? []).some((c) => c.s1 - c.s0 >= BLIND_ROOM && !closed[c.to] && !last[c.to]);
+      const b = last[e.id] === 1 && !escape ? 1 : 0;
+      if (blind[e.id] !== b) { blind[e.id] = b; changed = true; }
+    }
+  }
+  // Where the barrier of each lane with no way on is: on along it and the like lanes after it, to the first stub.
+  const barrier = new Float32Array(edges.length * 2);
+  for (const e of lanes) {
+    if (!last[e.id]) continue;
+    let at: LaneEdge | undefined = e, stub: LaneEdge | undefined;
+    for (let n = 0; n < 30 && at && !stub; n++) {
+      const outs: LaneEdge[] = map.out[at.to]!;
+      stub = outs.map(onto).find((o) => o && closed[o.id] === 1) ?? undefined;
+      at = outs.map(onto).find((o) => o && last[o.id] === 1) ?? undefined;
+    }
+    const p = (stub ?? e).points[stub ? 0 : e.points.length - 1]!;
+    barrier[e.id * 2] = p[0]; barrier[e.id * 2 + 1] = p[1];
+  }
+  // A lane is starved if nothing inside the map leads into it: each way in is closed, or comes from a lane that is
+  // itself starved (the right lane of 25th St E eastbound, fed only by streets from outside the map). Its cars can
+  // only be ones put on it.
+  const starved = new Uint8Array(edges.length);
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const e of lanes) {
+      if (starved[e.id]) continue;
+      const fed = into[e.from]!.some((i) => !closed[i] && (edges[i]!.kind === 'lane' ? !starved[i] : into[edges[i]!.from]!.some((j) => !closed[j] && !starved[j])));
+      if (!fed) { starved[e.id] = 1; changed = true; }
     }
   }
   const clsOf = new Map(world.streets.map((s) => [s.id, s.cls]));
@@ -106,11 +163,12 @@ function buildLocal(world: StreetWorld, map: TrafficMap): LocalTraffic {
     return d;
   };
   for (const e of map.graph.edges) {
-    if (e.kind !== 'lane' || closed[e.id]) continue;
-    const last = e.length - Math.max(5, SPAWN_BEFORE_TURN - beyond(e.id));
-    for (let s = 12; s <= last; s += SPAWN_STEP) {
+    // No car comes in on a stub, nor on the last short pieces before one.
+    if (e.kind !== 'lane' || closed[e.id] || (blind[e.id] && e.length < BLIND_SPAWN)) continue;
+    const lastAt = e.length - Math.max(5, SPAWN_BEFORE_TURN - beyond(e.id));
+    for (let s = 12; s <= lastAt; s += SPAWN_STEP) {
       const p = pointOn(map, e.id, s);
-      spawns.push({ edge: e.id, s, x: p.x, z: p.z, group: group[e.id]!, hx: Math.sin(p.h), hz: -Math.cos(p.h) });
+      spawns.push({ edge: e.id, s, x: p.x, z: p.z, group: group[e.id]!, starved: starved[e.id] === 1, hx: Math.sin(p.h), hz: -Math.cos(p.h) });
     }
   }
   const cells = new Map<number, number[]>();
@@ -119,7 +177,7 @@ function buildLocal(world: StreetWorld, map: TrafficMap): LocalTraffic {
     const list = cells.get(key);
     if (list) list.push(i); else cells.set(key, [i]);
   });
-  return { spawns, cell: SPAWN_CELL, cells, sight: buildSight(world), closed, group };
+  return { spawns, cell: SPAWN_CELL, cells, sight: buildSight(world), closed, last, blind, barrier, group };
 }
 
 function buildSight(world: StreetWorld): Sight {

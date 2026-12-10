@@ -440,6 +440,7 @@ export const TUNING_SPEC = {
     // street; at a junction a driver is likelier to take the bigger road.
     spawnArterial: p(5, 1, 8, 0.25, '×', 'Real map: an arterial lane takes this many times a residential lane\'s share of new cars'),
     spawnCollector: p(2.5, 1, 8, 0.25, '×', 'Real map: a collector lane takes this many times a residential lane\'s share of new cars'),
+    spawnStarved: p(4, 1, 10, 0.5, '×', 'Real map: a lane that no street inside the map leads into (its traffic would come from outside) takes this many times the new cars'),
     spawnLeaving: p(0.25, 0, 1, 0.05, '×', 'Real map: a lane running away from the player takes this share of the new cars a lane toward them does'),
     routeArterial: p(3, 1, 6, 0.1, '×', 'Real map: at a junction, how much likelier a driver is to take an arterial than a residential street'),
     routeCollector: p(1.8, 1, 6, 0.1, '×', 'Real map: at a junction, how much likelier a driver is to take a collector than a residential street'),

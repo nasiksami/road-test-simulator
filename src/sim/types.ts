@@ -150,6 +150,8 @@ export interface AiCar {
   stillT: number;
   /** True once the player has been marked for not yielding to this car. */
   penalized: boolean;
+  /** Street worlds: it found no way on but out of the map, and is taken away once out of sight. */
+  leaving?: boolean;
 }
 
 /** Running totals of the traffic, for the tests and the F1 panel. */

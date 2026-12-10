@@ -75,7 +75,8 @@ function soak(seed: number, at: Pose, seconds: number, opt: { difficulty?: numbe
       r.carTicks++;
       if (![c.x, c.z, c.h, c.v, c.a, c.s].every(Number.isFinite)) note(r.nan, `car ${c.id}`);
       if (obbOverlap(aiObb(c), box)) note(r.hitsPlayer, `car ${c.id}`);
-      if (c.stillT > r.maxStill) { r.maxStill = c.stillT; r.maxStillCar = `car ${c.id} (${c.state}) at ${c.x.toFixed(0)},${c.z.toFixed(0)} t=${s.t.toFixed(0)}`; }
+      // (A car that reaches a barrier in the player's sight waits there until they look away: not a standstill.)
+      if (c.stillT > r.maxStill && !map.local!.closed[c.route[c.leg]!]) { r.maxStill = c.stillT; r.maxStillCar = `car ${c.id} (${c.state}) at ${c.x.toFixed(0)},${c.z.toFixed(0)} t=${s.t.toFixed(0)}`; }
       const e = edges[c.route[c.leg]!]!;
       // One-ways: a lane of a one-way street runs a to b, and the car points along its lane.
       if (e.kind === 'lane' && streets.get(e.street!)!.oneway && e.dir !== 1) note(r.wrongWay, `car ${c.id} against ${e.street}`);
@@ -336,7 +337,10 @@ describe('right of way on the real map (R8 stage (e))', { timeout: 120_000 }, ()
   });
 
   it('a signal, until the lights exist: a lone car makes a full stop, and two cars go in the order they stopped', () => {
-    const a = entriesOf(SIGNAL).find((e) => straightFrom(e) && rightOf(e) && straightFrom(rightOf(e)!))!, b = rightOf(a)!;
+    // (Not an arm that comes in from outside the map, nor one whose only way on is out of it: a car on either is
+    // taken away while the player is not looking.)
+    const inside = (e: EntryInfo): boolean => { const l = edges.find((x) => x.kind === 'lane' && x.to === e.node.id)!.id; return !map.local!.closed[l] && !map.local!.last[l]; };
+    const a = entriesOf(SIGNAL).find((e) => straightFrom(e) && rightOf(e) && straightFrom(rightOf(e)!) && inside(e) && inside(rightOf(e)!))!, b = rightOf(a)!;
     const s = staged();
     s.ai.push(approachCar(s, 900, a, straightFrom(a)!, 25, 9));
     let stood = 0;

@@ -4,7 +4,7 @@ import {
   aiAheadOfPlayer, aiMover, approachOf, edgeOf as edge, pastLine, playerBoxId, playerEntryAhead, playerInBox, playerMover, whoFirst,
   type Approach,
 } from './rightOfWay';
-import { cellKey, hiddenFrom, type SpawnPoint } from './streetTraffic';
+import { BLIND_ROOM, cellKey, hiddenFrom, type SpawnPoint } from './streetTraffic';
 import { pointOn, type PathPoint, type TrafficMap } from './trafficMap';
 import type { AiCar, AiMistake, AiState, LaneShift, SimState, Tick } from './types';
 
@@ -67,6 +67,19 @@ const POOL_MAX = 30;
 const ROUTE_AHEAD = 6;
 const CHANGE_SHARE = 0.7;
 const CHANGE_ROOM = 60;
+/** A turn into a lane that leads only to a barrier is taken this much less often than its like. */
+const BARRIER_SHARE = 0.35;
+/** The same while the player is within BARRIER_NEAR metres of that barrier: never, if there is another way. */
+const BARRIER_SHARE_NEAR = 0, BARRIER_NEAR = 240;
+/** A car that does reach a stub stops with its centre this far into it (m): its nose short of the barrier, which
+    stands 6 m or more past the intersection. */
+const BARRIER_STOP = 2.5;
+
+/** Is the player near the barrier that lane e (one with no way on) leads to? */
+function barrierNear(s: SimState, map: TrafficMap, e: LaneEdge): boolean {
+  const b = map.local!.barrier;
+  return Math.hypot(b[e.id * 2]! - s.car.x, b[e.id * 2 + 1]! - s.car.z) < BARRIER_NEAR;
+}
 /** Far cars are looked at for retiring once in this many ticks each (the sight test is not free). */
 const RETIRE_EVERY = 30;
 /** Two cars whose paths run together: this near to level (m) at the meeting point, the lower id goes first. */
@@ -192,7 +205,7 @@ function newCar(s: SimState, route: number[], leg: number, at: number, opt: NewC
     mistake,
     state: 'cruising', braking: false, signal: 0,
     changeAt: new Map(), shift: null, heldT: 0,
-    stopNode: -1, stopT: 0, arrivedT: 0, committed: -1, goT: 0, stillT: 0, penalized: false,
+    stopNode: -1, stopT: 0, arrivedT: 0, committed: -1, goT: 0, stillT: 0, penalized: false, leaving: false,
   };
   place(s.map, c);
   return c;
@@ -682,8 +695,13 @@ export function stepTraffic(s: SimState, tick: Tick): TrafficReport {
     const away = Math.hypot(c.x - s.car.x, c.z - s.car.z);
     // Street worlds: far from the player and hidden from them (or very far), a car is taken away; another comes in
     // nearer. Never one in the middle of an intersection.
-    if (map.local && away > t.retireDistance && c.committed < 0 && (Math.round(s.t / dt) + c.id) % RETIRE_EVERY === 0
-      && (away > t.retireFar || hiddenFrom(map.local, s.car.x, s.car.z, c.x, c.z, c.h, c.length / 2, t.sightTrust))) {
+    // A car with nowhere to go but out of the map (on a stub, or in a lane whose every way on is closed, having
+    // found no way to move over) goes the way cars come in: out of the player's sight, at the distance cars appear
+    // (or, in the open, from as far off as the furthest place a car comes in).
+    const here = c.route[c.leg]!;
+    const leaving = !!map.local && (map.local.closed[here] === 1 || (c.leaving === true && map.local.last[here] === 1));
+    if (map.local && away > (leaving ? t.spawnDistance * 0.8 : t.retireDistance) && c.committed < 0 && (leaving || (Math.round(s.t / dt) + c.id) % RETIRE_EVERY === 0)
+      && (away > (leaving ? t.spawnFar : t.retireFar) || hiddenFrom(map.local, s.car.x, s.car.z, c.x, c.z, c.h, c.length / 2, t.sightTrust))) {
       s.ai.splice(k, 1);
       s.aiStats.retired++;
       continue;
@@ -692,7 +710,10 @@ export function stepTraffic(s: SimState, tick: Tick): TrafficReport {
     if (c.stillT > t.stuckDespawn && outOfSight) {
       if (c.space >= 0) s.spacesTaken.delete(c.space);
       s.ai.splice(k, 1);
-      s.aiStats.stuck++;
+      // (One waiting at a barrier is not stuck: it has nowhere to go.)
+      let bound = leaving;
+      for (let j = c.leg + 1; map.local && !bound && j < c.route.length && j <= c.leg + 3; j++) bound = map.local.closed[c.route[j]!] === 1;
+      if (bound) s.aiStats.retired++; else s.aiStats.stuck++;
       continue;
     }
     place(map, c);
@@ -799,6 +820,20 @@ function decide(s: SimState, map: TrafficMap, t: TrafficTuning, dt: number, c: A
     for (let k = c.leg; k < c.route.length && toEnd < range; k++) toEnd += edge(map, c.route[k]!).length;
     // The centre stops at the end: an obstacle minGap beyond where the front bumper will be then.
     if (toEnd < range) consider(toEnd + t.minGap + 0.5, 0, 'stopping', false, toEnd + 0.5);
+  }
+
+  // A stub that leads out of the map: it stops short of the barrier there (and is taken away once out of sight).
+  if (map.local) {
+    let toStub = -c.s;
+    for (let k = c.leg; k < c.route.length && toStub < range; k++) {
+      const e = edge(map, c.route[k]!);
+      if (e.kind === 'lane' && map.local.closed[e.id]) {
+        const stop = toStub + Math.min(BARRIER_STOP, e.length / 2);
+        if (stop < range) consider(stop + t.minGap, 0, 'stopping', false, Math.max(0, stop));
+        break;
+      }
+      toStub += e.length;
+    }
   }
 
   // Past its line a car clears the intersection: it does not slow or yield for the player there, and brakes only at the
@@ -1054,18 +1089,28 @@ export function extendRoute(s: SimState, map: TrafficMap, c: AiCar, mayChange = 
     const outs = map.out[last.to]!;
     if (outs.length === 0) return;
     const turns = outs.filter((e) => e.kind === 'turn');
-    // Streets that lead out of the map are closed: no route goes down one while there is another way.
-    const shut = map.local?.closed, open = <T extends LaneEdge>(list: T[]): T[] => { const o = shut ? list.filter((e) => !shut[e.id]) : list; return o.length ? o : list; };
+    // The stubs that lead out of the map are closed: no route goes down one while there is another way.
+    const shut = map.local?.closed;
+    const open = <T extends LaneEdge>(list: T[]): T[] => (shut ? list.filter((e) => !shut[e.id]) : list);
+    // On a stub already (it could not turn off or move over): it runs on out of the map, and is taken away as soon
+    // as the player cannot see it.
+    if (shut?.[last.id]) { c.route.push(outs[Math.floor(rng() * outs.length)]!.id); continue; }
     if (last.kind !== 'lane' || turns.length === 0) {
-      const next = open(outs);
+      const next = open(outs).length ? open(outs) : outs;
       c.route.push(next.length === 1 ? next[0]!.id : next[Math.floor(rng() * next.length)]!.id);
       continue;
     }
     // A driver is likelier to take the bigger road: the weight of a turn is its own times that of the street it
     // leads onto.
     const t = s.tuning.traffic, pull = [1, t.routeCollector, t.routeArterial];
-    const weigh = (e: LaneEdge): number => TURN_WEIGHTS[e.turn ?? 'straight'] * (map.local ? pull[map.local.group[e.id]!]! : 1);
-    const options: { e: LaneEdge; w: number; plan: { at: number; lane: number } | null }[] = open(turns).map((e) => ({ e, w: weigh(e), plan: null }));
+    // And is less likely to turn into a lane that leads only to a barrier.
+    const blind = (e: LaneEdge): boolean => { const on = map.out[e.to]![0]; return !!on && map.local?.blind[on.id] === 1; };
+    // Not at all while the player is near that barrier: there a car could not be taken away unseen.
+    const toBarrier = (e: LaneEdge): number => (barrierNear(s, map, map.out[e.to]![0]!) ? BARRIER_SHARE_NEAR : BARRIER_SHARE);
+    const weigh = (e: LaneEdge): number => TURN_WEIGHTS[e.turn ?? 'straight'] * (map.local ? pull[map.local.group[e.id]!]! : 1) * (blind(e) ? toBarrier(e) : 1);
+    // From a lane with no way on, the only choices are the ones a move over gives (a late, short one will do).
+    const stuck = map.local?.last[last.id] === 1;
+    const options: { e: LaneEdge; w: number; plan: { at: number; lane: number } | null }[] = open(turns).filter((e) => !stuck || !blind(e)).map((e) => ({ e, w: weigh(e), plan: null }));
     if (map.changes.size > 0 && (mayChange || guard > 0)) {
       const have = new Set(options.map((o) => moveKey(map, o.e)));
       const run = map.runOf.get(last.id);
@@ -1073,14 +1118,21 @@ export function extendRoute(s: SimState, map: TrafficMap, c: AiCar, mayChange = 
         const beside = map.laneRuns.get(`${last.street}:${last.dir}:${lane}`);
         if (!beside) break;
         if (lane === last.lane) continue;
-        const plan = changePlan(map, c, lane);
+        const plan = changePlan(map, c, lane, stuck ? BLIND_ROOM : CHANGE_ROOM);
         if (!plan) continue;
         for (const e of map.out[edge(map, beside[run]!).to]!) {
-          if (e.kind !== 'turn' || have.has(moveKey(map, e)) || shut?.[e.id]) continue;
+          if (e.kind !== 'turn' || have.has(moveKey(map, e)) || shut?.[e.id] || (stuck && blind(e))) continue;
           have.add(moveKey(map, e));
           options.push({ e, w: weigh(e) * CHANGE_SHARE, plan });
         }
       }
+    }
+    // No way on from its own lane, and none by moving over: it takes the closed way, and is taken away out of sight.
+    if (options.length === 0) {
+      c.leaving = true;
+      const on = open(turns).length ? open(turns) : turns;
+      c.route.push(on[Math.floor(rng() * on.length)]!.id);
+      continue;
     }
     let pick = options[0]!;
     if (options.length > 1) {
@@ -1108,7 +1160,7 @@ export function extendRoute(s: SimState, map: TrafficMap, c: AiCar, mayChange = 
 
 /** Where along the last stretch of car c's route it could move to `lane`: the first leg whose dashed line is long
     enough, or null (none, or a change is already planned or in hand there). */
-function changePlan(map: TrafficMap, c: AiCar, lane: number): { at: number; lane: number } | null {
+function changePlan(map: TrafficMap, c: AiCar, lane: number, room = CHANGE_ROOM): { at: number; lane: number } | null {
   const end = c.route.length - 1, last = edge(map, c.route[end]!);
   let first = end;
   while (first - 1 >= c.leg) {
@@ -1124,7 +1176,7 @@ function changePlan(map: TrafficMap, c: AiCar, lane: number): { at: number; lane
     const link = map.changes.get(id)?.find((x) => edge(map, x.to).lane === (edge(map, id).lane ?? 0) + way);
     if (!link) continue;
     const from = i === c.leg ? Math.max(link.s0, c.s + 5) : link.s0;
-    if (link.s1 - from >= steps * CHANGE_ROOM) return { at: i, lane };
+    if (link.s1 - from >= steps * room) return { at: i, lane };
   }
   return null;
 }
@@ -1140,7 +1192,7 @@ function spawnSpot(s: SimState, map: TrafficMap, min: number, max: number, hidde
   // same few places would send a stream of cars through the same junction.
   const value = (p: SpawnPoint): number => {
     const d = Math.hypot(p.x - px, p.z - pz) || 1;
-    return worth[p.group]! * ((p.hx * (px - p.x) + p.hz * (pz - p.z)) / d > -0.3 ? 1 : t.spawnLeaving);
+    return worth[p.group]! * (p.starved ? t.spawnStarved : 1) * ((p.hx * (px - p.x) + p.hz * (pz - p.z)) / d > -0.3 ? 1 : t.spawnLeaving);
   };
   const places: number[][] = Array.from({ length: SPAWN_SECTORS }, () => []);
   const room = new Float64Array(SPAWN_SECTORS), have = new Float64Array(SPAWN_SECTORS);
@@ -1149,6 +1201,9 @@ function spawnSpot(s: SimState, map: TrafficMap, min: number, max: number, hidde
       for (const i of local.cells.get(cellKey(cx, cz)) ?? []) {
         const p = local.spawns[i]!, d = Math.hypot(p.x - px, p.z - pz);
         if (d < min || d > max) continue;
+        // Not on a lane that leads only to a barrier the player is near; nor, where there is room to move over,
+        // too near its end to do it.
+        if (local.last[p.edge] && (local.blind[p.edge] || edge(map, p.edge).length - p.s < BLIND_ROOM + 30) && barrierNear(s, map, edge(map, p.edge))) continue;
         const k = spawnSector(p.x - px, p.z - pz);
         places[k]!.push(i);
         room[k]! += value(p);

@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-10 (Map polish pack A1 built on branch `r8-osm`; R8 stage (f) not started. A time-lapse video
+Last updated: 2026-12-10 (A1 follow-ups 1 and 2 done on branch `r8-osm`, 3 to 5 wait for the user; R8 stage (f) not started. A time-lapse video
 was made too: `scripts/video*.mjs`, output in the git-ignored `videos/`.)
 
 ## Plan in force
@@ -23,7 +23,59 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 
 R2 was built in four stages with a stop after each; all four were accepted.
 
-## Map polish pack A1 (2026-12-10; stopped here for the user's drive, R8 (f) not started)
+## A1 follow-ups (2026-12-10; stopped here for the user's drive, R8 (f) not started)
+From the user's list of five. Items 3 (sign colour), 4 (the user's marks) and 5 (edge warning and wall) arrived
+empty and wait for the user's drive.
+
+**1. Lanes that lead out of the map are open again.** Only the dead-end pieces between the last junction and the
+wall stay closed (10 % of lane length, 15 % before). Every lane of 25th St E takes cars. In `src/sim/streetTraffic.ts`
+and `traffic.ts`:
+- A lane whose only way on is a barrier is marked `last`; with no room to move over (under 20 m of dashed line, or no
+  lane beside it that has a way on) it is `blind`. A car in a `last` lane moves over and turns off at the last
+  junction if it can; if not it is taken away once out of the player's sight, at the distance cars come in
+  (0.8 x `spawnDistance`), or in the open beyond `spawnFar` (220 m).
+- No car is put on, or turns into, a lane that leads only to a barrier the player is within 240 m of, when there is
+  another way.
+- A car that still reaches a stub in sight stops 2.5 m into it, short of the barrier, and waits until the player
+  looks away. None drives through a barrier or out of the map.
+- The lanes that were empty are fed only by streets outside the map (the bridge, the stubs to the south), so new
+  cars favour such "starved" lanes 4 to 1 (`traffic.spawnStarved`, in F1).
+
+25th St E, Busy, Medium, cars per lane-km (`scripts/traffic-street.mjs`: three standing places, 6 min each; pictures
+`docs/shots/r8-a1/traffic-25th-st-before/after.png`):
+
+| Lane | Before | After |
+| --- | --- | --- |
+| Eastbound left | 12.98 | 6.90 |
+| Eastbound right | 0 | 6.95 |
+| Westbound left | 0 | 2.94 |
+| Westbound right | 8.32 | 4.26 |
+
+Falls short: westbound is thinner than eastbound, and its left lane thins out toward the west end. On the long block
+beside the bridge the westbound right lane had no car while the player stood next to it: its cars can only come from
+the bridge, and there is nowhere out of sight there to bring one in. One run of three places is a small sample.
+
+**2. Sound e2e spec** re-run after the mute key moved to N: passes (6.3 min).
+
+**Performance** (`npm run perf`, Busy, visible Chrome, fresh temporary profile; `artifacts/perf/a1-followup-*.json`):
+
+| | exam centre | city park | 33rd and Warman | route drive | draw calls |
+| --- | --- | --- | --- | --- | --- |
+| Medium, RTX 3050 Ti (1920x912) | 85.1 fps, p95 20.8 ms | 85.2, 20.7 | 84.8, 20.8 | spoiled, see below | 137 to 147, max 165 |
+| Low, AMD Radeon (1536x730) | 92.2 fps, p95 14 ms | 92.1, 14 | 102.6, 14 | 90.9 fps, p95 14 ms, worst 48.7 ms, 103 frames over 25 ms | 53 to 57, max 76 |
+
+The RTX route drive is not usable: for part of it frames came exactly one second apart (the browser throttling a
+window that is covered or in the background), which gave 138 frames over 25 ms. The standing figures of that run are
+sound. It needs one more window to redo; not done without asking. The window was 1536x730 CSS pixels, not 1080p.
+
+**Checks.** `npm run check` passes (36 files, 584 tests). Two tests not written for this change were altered in
+`tests/streetTraffic.test.ts`: the signal test stages its cars on arms that stay inside the map, and the soak's
+longest standstill does not count a car waiting at a barrier. The other e2e specs were not run.
+
+**For the user to judge.** Whether 25th St feels used in both lanes; whether a car is ever seen vanishing or sitting
+at a barrier (mark it with M).
+
+## Map polish pack A1 (2026-12-10)
 From the user's drives. Six items. Pictures in `docs/shots/r8-a1/`.
 
 **1. Mark this spot (M).** While driving, M pauses and asks for a short note; Enter saves, Esc cancels. Each mark keeps
@@ -48,9 +100,8 @@ Saskatoon's signs: check it.** The signs are small from the driver's seat, as re
   the player counts a quarter (`spawnLeaving`).
 - At a junction a driver is likelier to take the bigger road (`routeArterial` 3, `routeCollector` 1.8).
 - Cars live nearer: `spawnFar` 260 to 220 m, `retireDistance` 300 to 250 m, `retireFar` 500 to 400 m.
-- The stubs that lead out of the map are closed to traffic, so no car drives through a barrier. A lane that can only
-  go straight on and out (one lane each way of 25th St E, for one) is closed its whole length: 15 % of lane length.
-  Traffic uses the street's other lane.
+- The stubs that lead out of the map are closed to traffic, so no car drives through a barrier. (At first every lane
+  that could only go straight on and out was closed too; changed in the follow-ups above.)
 
 Measured by `scripts/traffic-density.mjs` (three drives of the route at 40 km/h, Medium; pictures
 `traffic-density-*-before/after.png`):
