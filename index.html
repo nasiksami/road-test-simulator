@@ -23,6 +23,8 @@
       <button type="button" id="endBtn">End test</button>
     </div>
     <div id="toasts" aria-live="polite"></div>
+    <div id="streetBanner" hidden></div>
+    <div id="edgeWarn" role="alert" hidden>Leaving the test area, turn back</div>
     <div id="lookTag" hidden></div>
     <div id="viewTag" hidden></div>
     <div id="checks" aria-label="Recent checks">
@@ -57,6 +59,18 @@
       <button type="button" data-key="KeyW">Gas</button>
     </div>
   </div>
+
+  <form class="card side" id="markCard" aria-labelledby="markTitle" hidden>
+    <span class="eyebrow">Paused · mark this spot</span>
+    <h1 id="markTitle">What is wrong here?</h1>
+    <p class="lede" id="markWhere"></p>
+    <input type="text" id="markNote" maxlength="200" autocomplete="off" placeholder="A short note, e.g. curb sticks out into the lane" aria-label="Note">
+    <div class="cta">
+      <button type="submit" class="go" id="markSave">Save and drive on</button>
+      <button type="button" id="markCancel">Cancel</button>
+      <p class="fine"><kbd>Enter</kbd> saves, <kbd>Esc</kbd> cancels. The list is in the tuning panel (<kbd>F1</kbd>), ready to copy.</p>
+    </div>
+  </form>
 
   <section class="card side" id="pauseCard" aria-labelledby="pauseTitle" hidden>
     <span class="eyebrow">Paused</span>
@@ -95,7 +109,8 @@
       <div><span>Signal left, right</span><span><kbd>Z</kbd> <kbd>C</kbd></span></div>
       <div><span>Gear: Park, Drive, Reverse</span><span><kbd>X</kbd></span></div>
       <div><span>Headlights (low beam)</span><span><kbd>H</kbd></span></div>
-      <div><span>Horn (hold), mute</span><span><kbd>G</kbd> <kbd>M</kbd></span></div>
+      <div><span>Horn (hold), mute</span><span><kbd>G</kbd> <kbd>N</kbd></span></div>
+      <div><span>Mark this spot (with a note)</span><span><kbd>M</kbd></span></div>
       <div><span>Camera: next, or pick one</span><span><kbd>V</kbd> <kbd>1</kbd>–<kbd>6</kbd></span></div>
       <div><span>Top-down zoom</span><span>mouse wheel</span></div>
       <div><span>Pause</span><span><kbd>P</kbd></span></div>

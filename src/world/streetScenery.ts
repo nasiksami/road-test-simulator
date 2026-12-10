@@ -1,4 +1,6 @@
+import { streetBarriers } from './boundary';
 import type { StreetFurniture } from './furniture';
+import { streetNameSigns } from './streetNames';
 import type { ParkedCar } from './parking';
 import type { StreetSurface } from './streetSurface';
 import type { StreetWorld } from './streetWorld';
@@ -19,9 +21,27 @@ export const STREET_SCENERY = {
   cornerClear: 9,
   openingClear: 2.5,
   startClear: 14,
-  /** Street lights: spacing along one side; the two sides are staggered. Not on ramps and links. */
-  lightSpacing: 55,
+  /** Street lights, by kind of street (map polish pack A1). `spacing`: metres between lights on one side.
+      `sides` 2: both sides, staggered by half the spacing; 1: the right side of the street's own direction only
+      (always so on a one-way street: the other side is the median). `height`: the pole (m).
+      Downtown is wherever large buildings cover `downtownCover` of the ground within a `downtownCell` square.
+      These are typical figures for a prairie city, not a survey: residential streets lit from one side every
+      50 m or so, collectors from both, arterials closer and taller, downtown closest. */
+  lights: {
+    residential: { spacing: 50, sides: 1, height: 7.6 },
+    collector: { spacing: 64, sides: 2, height: 9 },
+    arterial: { spacing: 46, sides: 2, height: 10.8 },
+    downtown: { spacing: 34, sides: 2, height: 9 },
+    link: { spacing: 50, sides: 1, height: 9 },
+  } as Record<string, { spacing: number; sides: 1 | 2; height: number }>,
+  downtownCell: 80,
+  downtownCover: 0.22,
   lightSetback: 0.9,
+  /** A lamp the map has is a street light if it stands within this of a curb; rule-placed lights keep this share
+      of their spacing away from it. Other mapped lamps (park paths) are short path lamps. */
+  mapLampCurb: 7,
+  mapLampClear: 0.6,
+  pathLampHeight: 4.5,
   hydrantSpacing: 160,
   hydrantSetback: 1.3,
   /** Poles down a back lane: spacing, and how far from its middle. */
@@ -98,26 +118,91 @@ export function streetParkedCars(world: StreetWorld, surface: StreetSurface, pla
   return cars;
 }
 
+/** Is a point downtown? Where blocks (not houses) cover enough of the ground round it. */
+function downtownTest(world: StreetWorld): (p: P2) => boolean {
+  const C = STREET_SCENERY.downtownCell, cover = new Map<string, number>();
+  for (const b of world.buildings) {
+    if (b.kind !== 'block' || b.backdrop) continue;
+    const cx = b.poly.reduce((s, p) => s + p[0], 0) / b.poly.length, cz = b.poly.reduce((s, p) => s + p[1], 0) / b.poly.length;
+    const k = `${Math.floor(cx / C)},${Math.floor(cz / C)}`;
+    cover.set(k, (cover.get(k) ?? 0) + b.area);
+  }
+  // The cell and its eight neighbours together, so one car park does not make a hole in downtown.
+  return (p) => {
+    let area = 0;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) area += cover.get(`${Math.floor(p[0] / C) + i},${Math.floor(p[1] / C) + j}`) ?? 0;
+    return area / (9 * C * C) >= STREET_SCENERY.downtownCover;
+  };
+}
+
 /** Street lights along the streets (staggered side to side), hydrants now and then, and poles down the back lanes.
     No mailboxes, carts or fences yet: those belong to lots, which the real map does not have. */
 export function streetFurnitureOf(world: StreetWorld, surface: StreetSurface, plan: FurniturePlan): StreetFurniture {
   const S = STREET_SCENERY;
-  const out: StreetFurniture = { lights: [], hydrants: [], mailboxes: [], carts: [], fences: [], poles: [] };
+  const out: StreetFurniture = { barriers: streetBarriers(world, surface), nameSigns: streetNameSigns(world, surface), lights: [], hydrants: [], mailboxes: [], carts: [], fences: [], poles: [] };
   const classOf = new Map(world.streets.map((s) => [s.id, s]));
   const clear = (p: P2, pad: number): boolean => !surface.inRoad(p, pad) && !surface.drivable(p) && !nearOpening(surface, p, 1.5);
+  const downtown = downtownTest(world);
+  // The lamps the map has: beside a curb they are street lights, facing the road; elsewhere short path lamps.
+  const mapped: P2[] = [];
+  for (const at of world.lamps ?? []) {
+    let p: P2 = [at[0], at[1]];
+    if (surface.inRoad(p, 0.3) || surface.drivable(p)) {
+      // Mapped a little onto the asphalt: the nearest place behind the curb within 2.5 m, or it is left out.
+      let moved: P2 | null = null;
+      for (let t = 0.5; t <= 2.5 && !moved; t += 0.5) {
+        for (let a = 0; a < 16 && !moved; a++) {
+          const q: P2 = [p[0] + Math.sin((a * Math.PI) / 8) * t, p[1] - Math.cos((a * Math.PI) / 8) * t];
+          if (!surface.inRoad(q, 0.5) && !surface.drivable(q)) moved = q;
+        }
+      }
+      if (!moved) continue;
+      p = moved;
+    }
+    const x = p[0], z = p[1];
+    const beside = surface.curbDistance(p) <= S.mapLampCurb;
+    let facing = 0;
+    if (beside) {
+      // Toward the nearest asphalt: the way the distance to the curb falls fastest.
+      let best = Infinity;
+      for (let a = 0; a < 16; a++) {
+        const d: P2 = [Math.sin((a * Math.PI) / 8), -Math.cos((a * Math.PI) / 8)];
+        for (let t = 0.5; t <= S.mapLampCurb + 1; t += 0.5) if (surface.inRoad([p[0] + d[0] * t, p[1] + d[1] * t])) { if (t < best) { best = t; facing = bearing(d); } break; }
+      }
+      if (best === Infinity) continue;
+      mapped.push(p);
+    }
+    out.lights.push({ x, z, facing, height: beside ? S.lights.collector!.height : S.pathLampHeight, arm: plan.lights.arm });
+  }
+  const nearMapped = (q: P2, within: number): boolean => mapped.some((m) => Math.hypot(m[0] - q[0], m[1] - q[1]) < within);
+  const nearSign = (q: P2): boolean => out.nameSigns.some((n) => Math.hypot(n.x - q[0], n.z - q[1]) < 1.2);
   for (const strip of surface.roads) {
     const street = classOf.get(strip.street);
-    if (!street || street.cls.endsWith('_link')) continue;
+    if (!street) continue;
     const r = rngOf(hashText(strip.street) ^ plan.seed);
     const edges = { 1: edgeOf(strip, 1), [-1]: edgeOf(strip, -1) } as Record<1 | -1, Edge>;
     const L = Math.min(edges[1].len[edges[1].len.length - 1]!, edges[-1].len[edges[-1].len.length - 1]!);
-    let side: 1 | -1 = r() < 0.5 ? 1 : -1;
-    for (let m = 8 + r() * 10; m < L - 6; m += S.lightSpacing / 2) {
-      const { p, out: o } = at(edges[side], m);
-      const q: P2 = [p[0] + o[0] * S.lightSetback, p[1] + o[1] * S.lightSetback];
-      // The arm reaches back over the road.
-      if (clear(q, 0.3)) out.lights.push({ x: q[0], z: q[1], facing: bearing([-o[0], -o[1]]), height: plan.lights.height, arm: plan.lights.arm });
-      side = side > 0 ? -1 : 1;
+    const mid = strip.stations[Math.floor(strip.stations.length / 2)]!.p;
+    const kind = street.cls.endsWith('_link') ? 'link' : downtown(mid) ? 'downtown'
+      : street.cls === 'primary' || street.cls === 'secondary' ? 'arterial' : street.cls === 'tertiary' ? 'collector' : 'residential';
+    const rule = S.lights[kind]!;
+    const sides = strip.oneway ? 1 : rule.sides;
+    // Even gaps from end to end: the first light a little way in from the intersection, the last the same.
+    const first = Math.min(10, L / 2), run = L - 2 * first;
+    const step = sides === 2 ? rule.spacing / 2 : rule.spacing;
+    const gaps = Math.max(1, Math.round(run / step)), gap = run / gaps;
+    let side: 1 | -1 = sides === 2 && r() < 0.5 ? -1 : 1;
+    for (let k = 0; k <= gaps; k++) {
+      const m = first + gap * k;
+      for (const slide of [0, 3, -3, 6, -6]) {
+        const { p, out: o } = at(edges[side], Math.max(1, Math.min(L - 1, m + slide)));
+        const q: P2 = [p[0] + o[0] * S.lightSetback, p[1] + o[1] * S.lightSetback];
+        if (!clear(q, 0.3) || nearSign(q)) continue;
+        // The arm reaches back over the road.
+        if (!nearMapped(q, rule.spacing * S.mapLampClear)) out.lights.push({ x: q[0], z: q[1], facing: bearing([-o[0], -o[1]]), height: rule.height, arm: plan.lights.arm });
+        break;
+      }
+      if (sides === 2) side = side > 0 ? -1 : 1;
     }
     for (let m = 14 + r() * 40; m < L - 10; m += S.hydrantSpacing) {
       const { p, out: o } = at(edges[1], m);

@@ -30,6 +30,8 @@ export interface MinimapSource {
   route: readonly P2[] | null;
   /** Junctions as [x, z, radius]. If given, only turns of the route made at one are picked out as the next turn. */
   junctions?: readonly (readonly [number, number, number])[];
+  /** Names of the larger streets and where to write each (several places along a long street). */
+  labels?: readonly { name: string; x: number; z: number }[];
 }
 
 interface Cell { roads: Path2D; buildings: Path2D | null }
@@ -47,6 +49,8 @@ export class Minimap {
   private range = 0;
   private frames = 0;
   private size = 0;
+  /** The street the car is on, or was last on (kept through an intersection). */
+  private street = '';
   /** Time the last redraw took (ms), for the performance log. */
   lastMs = 0;
 
@@ -90,7 +94,8 @@ export class Minimap {
   }
 
   /** Call every frame. `near` and `far` are the metres seen standing still and at speed. */
-  draw(sim: SimState, shown: boolean, near: number, far: number): void {
+  draw(sim: SimState, shown: boolean, near: number, far: number, street: string | null = null): void {
+    if (street) this.street = street;
     if (this.canvas.hidden !== !shown) this.canvas.hidden = !shown;
     if (!shown || this.frames++ % 2) return;
     const t0 = performance.now();
@@ -184,6 +189,38 @@ export class Minimap {
     g.font = `700 ${Math.round(10 * u)}px system-ui, sans-serif`;
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText('N', nx, ny + 0.5 * u);
+    // Names of the larger streets, upright whichever way the map is turned: for each name the place nearest the
+    // car that is on the map, clear of the arrow, the rim and the name of the street the car is on.
+    if (this.src.labels) {
+      const cos = Math.cos(-car.h), sin = Math.sin(-car.h);
+      const nearest = new Map<string, { sx: number; sy: number; d: number }>();
+      for (const l of this.src.labels) {
+        if (l.name === this.street) continue;
+        const dx = (l.x - car.x) * scale, dy = (l.z - car.z) * scale;
+        const sx = dx * cos - dy * sin, sy = dx * sin + dy * cos, d = Math.hypot(sx, sy);
+        if (d > R - 30 * u || d < 22 * u || sy > R - 46 * u) continue;
+        const had = nearest.get(l.name);
+        if (!had || d < had.d) nearest.set(l.name, { sx, sy, d });
+      }
+      g.font = `700 ${Math.round(9.5 * u)}px system-ui, sans-serif`;
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.lineJoin = 'round';
+      g.lineWidth = 3 * u;
+      g.strokeStyle = 'rgba(12, 15, 19, 0.9)';
+      g.fillStyle = '#e9edf2';
+      for (const [name, p] of nearest) { g.strokeText(name, R + p.sx, R + p.sy); g.fillText(name, R + p.sx, R + p.sy); }
+    }
+    // The street the car is on, across the bottom.
+    if (this.street) {
+      g.font = `800 ${Math.round(11 * u)}px system-ui, sans-serif`;
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      const w = Math.min(R * 1.25, g.measureText(this.street).width + 16 * u), h = 17 * u, y = px - 30 * u;
+      g.fillStyle = '#1d4f9e';
+      g.beginPath(); g.roundRect(R - w / 2, y - h / 2, w, h, 4 * u); g.fill();
+      g.strokeStyle = 'rgba(255, 255, 255, 0.9)'; g.lineWidth = 1.2 * u; g.stroke();
+      g.fillStyle = '#ffffff';
+      g.fillText(this.street, R, y + 0.5 * u, w - 8 * u);
+    }
     // The player last, so nothing is ever drawn over it: an arrow in the middle, pointing up, edged in white.
     g.fillStyle = COLOURS.player;
     g.strokeStyle = '#ffffff';

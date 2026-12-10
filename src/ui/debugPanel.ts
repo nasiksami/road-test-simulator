@@ -44,6 +44,10 @@ export class DebugPanel {
   private results: string | null = null;
   private readonly copyResults = el('button', '', 'Copy results');
   private readonly refreshers: (() => void)[] = [];
+  private readonly marks = el('pre', 'debugTelemetry debugMarks');
+  private readonly marksTitle = el('summary', '', 'Marked spots (0)');
+  /** Set by the app: forget every marked spot. */
+  onClearMarks: () => void = () => {};
   private frames: { at: number; ms: number }[] = [];
   private lastFpsUpdate = 0;
 
@@ -132,6 +136,21 @@ export class DebugPanel {
     head.appendChild(this.bench);
     this.root.appendChild(head);
 
+    // Marked spots (M while driving): the list as text, to copy out.
+    const marked = el('details', 'debugSection');
+    marked.open = true;
+    marked.appendChild(this.marksTitle);
+    const markButtons = el('div', 'debugButtons');
+    const copyMarks = el('button', '', 'Copy marks');
+    copyMarks.type = 'button';
+    copyMarks.addEventListener('click', () => void this.copyText(this.marks.textContent ?? ''));
+    const clearMarks = el('button', '', 'Clear marks');
+    clearMarks.type = 'button';
+    clearMarks.addEventListener('click', () => { if (window.confirm('Forget every marked spot?')) this.onClearMarks(); });
+    markButtons.append(copyMarks, clearMarks);
+    marked.append(markButtons, this.marks);
+    this.root.appendChild(marked);
+
     const specs = TUNING_SPEC as Record<string, Record<string, ParamSpec>>;
     const values = this.tuning as unknown as Record<string, Record<string, number>>;
     for (const { key, title } of TUNING_SECTIONS) {
@@ -196,6 +215,12 @@ export class DebugPanel {
   setResults(text: string): void {
     this.results = text;
     this.copyResults.disabled = false;
+  }
+
+  /** Show the marked spots: one line each. */
+  setMarks(text: string, count: number): void {
+    this.marksTitle.textContent = `Marked spots (${count})`;
+    this.marks.textContent = count ? text : 'None yet. While driving, press M, type a short note and press Enter.';
   }
 
   /** Show benchmark progress or results under the buttons. */

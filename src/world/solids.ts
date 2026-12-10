@@ -6,6 +6,7 @@ import { boxSolid, circleSolid, indexSolids, polygonSolid, type Solid, type Soli
 import { FURNITURE_RADIUS, townFurniture, type StreetFurniture } from './furniture';
 import sceneryModels from './sceneryModels.json';
 import { streetFurnitureOf, streetParkedCars } from './streetScenery';
+import { BARRIER } from './boundary';
 import type { StreetSurface } from './streetSurface';
 import type { StreetWorld } from './streetWorld';
 import type { Grid } from './types';
@@ -55,6 +56,9 @@ function treeSolids(trees: TreePlacement[]): Solid[] {
 function furnitureSolids(f: StreetFurniture): Solid[] {
   const out: Solid[] = [];
   for (const l of f.lights) out.push(circleSolid('pole', l.x, l.z, FURNITURE_RADIUS.light));
+  for (const n of f.nameSigns) out.push(circleSolid('sign', n.x, n.z, SIGN_POST));
+  // A barrier's face looks back down its street: its footprint is that deep along the street, and `width` across.
+  for (const b of f.barriers) out.push(boxSolid('barrier', b.x, b.z, b.facing, BARRIER.depth, b.width));
   for (const h of f.hydrants) out.push(circleSolid('pole', h.x, h.z, FURNITURE_RADIUS.hydrant));
   for (const m of f.mailboxes) out.push(circleSolid('pole', m.x, m.z, FURNITURE_RADIUS.mailbox));
   for (const p of f.poles) out.push(circleSolid('pole', p.x, p.z, FURNITURE_RADIUS.pole));

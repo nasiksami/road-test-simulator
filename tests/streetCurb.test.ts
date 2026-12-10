@@ -59,6 +59,8 @@ describe('curb cuts', () => {
       const p: P2 = [(a[0] + b[0]) / 2 - ((b[1] - a[1]) / d) * 1, (a[1] + b[1]) / 2 + ((b[0] - a[0]) / d) * 1];
       if (surface.openings.some((o) => Math.hypot(o.a[0] - p[0], o.a[1] - p[1]) < 12)) continue;
       if (surface.inRoad(p)) continue;   // a median a metre wide: the other carriageway
+      // The end of a back lane that stops at a street's curb without an opening (one at 323, 374, as the map has it).
+      if (surface.drives.some((d) => [d.line[0]!, d.line[d.line.length - 1]!].some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 6))) continue;
       expect(surface.drivable(p), `${p[0].toFixed(0)}, ${p[1].toFixed(0)}`).toBe(false);
       checked++;
     }

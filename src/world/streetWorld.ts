@@ -316,5 +316,9 @@ export interface StreetWorld {
   /** Bank lines of the river and roads outside the driveable area: scenery only. */
   water: Pt[][];
   backdropRoads: { name: string; cls: string; line: Pt[] }[];
+  /** The wall round the area, clockwise: the player's car cannot pass it (map polish pack A1). */
+  boundary?: Pt[];
+  /** Street lamps the map has (`highway=street_lamp`). Elsewhere lamps are placed by rule. */
+  lamps?: Pt[];
   route?: Route;
 }

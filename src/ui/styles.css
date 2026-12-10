@@ -59,6 +59,12 @@ button:focus-visible, #view:focus-visible { outline: 3px solid var(--paint); out
 #checks span.done { background: #2f9e5b; color: #fff; border-color: #2f9e5b; }
 #checks span.now { background: var(--paint); color: #1b1b1b; border-color: var(--paint); }
 #viewTag { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--line); font-weight: 800; padding: 5px 14px; border-radius: 999px; font-size: 0.85rem; }
+#streetBanner { position: absolute; top: 58px; left: 50%; transform: translateX(-50%); background: #1d4f9e; color: #fff; border: 2px solid #fff; outline: 2px solid #1d4f9e; font-weight: 800; letter-spacing: 0.02em; padding: 4px 16px; border-radius: 5px; font-size: 1.05rem; white-space: nowrap; box-shadow: 0 3px 12px rgba(0, 0, 0, 0.4); }
+#hud.compact #streetBanner { font-size: 0.9rem; padding: 3px 12px; }
+#edgeWarn { position: absolute; top: 104px; left: 50%; transform: translateX(-50%); background: #c8102e; color: #fff; font-weight: 800; padding: 8px 18px; border-radius: 8px; font-size: 1.05rem; white-space: nowrap; box-shadow: 0 3px 14px rgba(0, 0, 0, 0.45); }
+#markNote { width: 100%; margin: 0 0 14px; padding: 9px 11px; font: inherit; color: var(--ink); background: #101317; border: 1px solid var(--line); border-radius: 8px; }
+#markCancel { background: transparent; border: 1px solid var(--line); border-radius: 8px; padding: 9px 16px; }
+.debugMarks { white-space: pre-wrap; word-break: break-word; max-height: 220px; overflow-y: auto; }
 #lookTag { position: absolute; bottom: 104px; left: 50%; transform: translateX(-50%); background: var(--paint); color: #1b1b1b; font-weight: 800; padding: 4px 12px; border-radius: 999px; font-size: 0.85rem; }
 
 /* ---- touch controls */

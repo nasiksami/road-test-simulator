@@ -3,6 +3,7 @@ import worldJson from '../src/world/saskatoon.json';
 import { saskatchewan } from '../src/rules/packs/saskatchewan';
 import { createSim, startSim, step, FIXED_DT, NO_INPUT, type SimState } from '../src/sim';
 import { boxSolid, circleSolid, indexSolids, polygonSolid, solidAt, touches, type Solid, type SolidIndex, type SolidKind } from '../src/sim/solids';
+import { streetTrafficMap } from '../src/sim/streetTraffic';
 import { phase0World } from '../src/world';
 import sceneryModels from '../src/world/sceneryModels.json';
 import { streetSolids, townSolids } from '../src/world/solids';
@@ -67,12 +68,22 @@ describe('the solid things of each map', () => {
 
   it('nothing solid stands in a traffic lane of the real map, nor where the car starts', () => {
     const graph = buildStreetLaneGraph(street);
+    // The barriers that close the streets leading out of the map stand across their lanes: lanes the traffic
+    // keeps off (map polish pack A1). Nothing else is in any lane, and no barrier is in a lane that is open.
+    const closed = streetTrafficMap(street).local!.closed;
     const inLane: string[] = [];
+    let shut = 0;
     for (const e of graph.edges) {
       if (e.kind !== 'lane') continue;
-      for (const p of e.points) { const hit = solidAt(real, { x: p[0], z: p[1], h: 0, hl: 0.6, hw: 0.6 }); if (hit) { inLane.push(`${hit.kind} at ${p[0].toFixed(0)},${p[1].toFixed(0)} on ${e.street}`); break; } }
+      for (const p of e.points) {
+        const hit = solidAt(real, { x: p[0], z: p[1], h: 0, hl: 0.6, hw: 0.6 });
+        if (!hit) continue;
+        if (hit.kind === 'barrier' && closed[e.id]) shut++; else inLane.push(`${hit.kind} at ${p[0].toFixed(0)},${p[1].toFixed(0)} on ${e.street}`);
+        break;
+      }
     }
     expect(inLane).toEqual([]);
+    expect(shut).toBeGreaterThan(0);
     expect(solidAt(real, box(street.start.x, street.start.z, street.start.heading))).toBeNull();
     expect(solidAt(town, box(phase0World.start.x, phase0World.start.z, phase0World.start.heading))).toBeNull();
   });
@@ -120,8 +131,12 @@ describe('driving into things', () => {
     expect(s.events.length).toBe(1);
     // It can back away, and hitting it again is a second collision.
     s.car.gear = -1;
-    for (let i = 0; i < 180; i++) step(s, { ...NO_INPUT, throttle: 0.6 }, FIXED_DT);
+    // (Back a few metres and stop: the run at it was only checked clear for 14 m.)
+    for (let i = 0; i < 600 && Math.hypot(s.car.x - at.x, s.car.z - at.z) < 3; i++) step(s, { ...NO_INPUT, throttle: 0.6 }, FIXED_DT);
+    for (let i = 0; i < 180 && s.car.v !== 0; i++) step(s, { ...NO_INPUT, brake: 1 }, FIXED_DT);
     expect(Math.hypot(s.car.x - at.x, s.car.z - at.z)).toBeGreaterThan(2);
+    expect(Math.hypot(s.car.x - at.x, s.car.z - at.z)).toBeLessThan(12);
+    expect(s.events.length).toBe(1);
     s.car.gear = 1;
     for (let i = 0; i < 300; i++) step(s, { ...NO_INPUT, throttle: 1 }, FIXED_DT);
     expect(s.events.map((e) => e.ruleId)).toEqual([rule, rule]);

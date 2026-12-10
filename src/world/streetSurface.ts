@@ -184,6 +184,38 @@ const segDist = (p: P2, a: P2, b: P2): { d: number; t: number } => {
   return { d: len(sub(p, add(a, mul(ab, t)))), t };
 };
 
+/** Where two streets leave a junction side by side, the ground between them comes to a point at the junction. The
+    point is cut back to a blunt nose this wide (map polish pack A1): the legs are paved from the point out to
+    there, never less than `minLeg` (which also takes the point off a square corner) nor more than `maxLeg`. */
+export const NOSE = { width: 1.2, minLeg: 2, maxLeg: 16 } as const;
+/** On the inside of a bend tighter than the road is wide, the edge is drawn as a curve from this far before the
+    bend's corner to this far after it (m). */
+const INSIDE_CURVE = 3;
+
+/** An edge of a street beside its centre line, with the loops taken out: where the edge runs backward (the
+    inside of a bend tighter than the half width) those points are laid on a curve round the corner instead. */
+function unfold(edge: P2[], centre: P2[]): P2[] {
+  const out = edge.map((p): P2 => [p[0], p[1]]);
+  const backward = (i: number): boolean => { const c = sub(centre[i]!, centre[i - 1]!), l = len(c); return l > 0.05 && dot(c, sub(edge[i]!, edge[i - 1]!)) / l < -0.02; };
+  for (let i = 1; i < edge.length; i++) {
+    if (!backward(i)) continue;
+    let k = i;
+    while (k + 1 < edge.length && backward(k + 1)) k++;
+    // The folded points are i - 1 to k. The corner is about their middle; the curve starts and ends INSIDE_CURVE from it.
+    const corner = mid(edge[i - 1]!, edge[k]!);
+    let w0 = i - 1, w1 = k;
+    while (w0 > 0 && len(sub(edge[w0]!, corner)) < INSIDE_CURVE) w0--;
+    while (w1 < edge.length - 1 && len(sub(edge[w1]!, corner)) < INSIDE_CURVE) w1++;
+    const a = edge[w0]!, b = edge[w1]!;
+    for (let n = w0 + 1; n < w1; n++) {
+      const t = (n - w0) / (w1 - w0), u = 1 - t;
+      out[n] = [u * u * a[0] + 2 * u * t * corner[0] + t * t * b[0], u * u * a[1] + 2 * u * t * corner[1] + t * t * b[1]];
+    }
+    i = k;
+  }
+  return out;
+}
+
 /** How far a curb's shoulder is looked for, and so how far from a curb `curbDistance` is exact (m). */
 const REACH = 12;
 
@@ -220,7 +252,7 @@ export function buildStreetSurface(world: StreetWorld, graph: LaneGraph & { info
     });
     const centre = all.map((m) => pointAt(L.line, m).p);
     const hw = all.map((m) => widthAt(m) / 2);
-    const rightEdge = offsetLine(centre, hw), leftEdge = offsetLine(centre, hw.map((w) => -w));
+    const rightEdge = unfold(offsetLine(centre, hw), centre), leftEdge = unfold(offsetLine(centre, hw.map((w) => -w)), centre);
     const count = laneCounts(world, s);
     const strip: RoadStrip = {
       street: s.id, oneway: s.oneway,
@@ -237,6 +269,48 @@ export function buildStreetSurface(world: StreetWorld, graph: LaneGraph & { info
   const curbs: P2[][] = [];
   const junctions: JunctionSurface[] = [];
   interface Mouth { arm: JunctionArm; l: P2; r: P2; d: P2; c: P2 }
+  /** Curbs of streets that start late: `street:end:side` to the metres of edge paved over by a nose. */
+  const trimmed = new Map<string, number>();
+  /** The edge of a mouth's street on one side (looking out from the junction), from the junction outward. */
+  const edgeOut = (m: Mouth, side: 'l' | 'r'): { pts: P2[]; key: string } => {
+    const st = stripOf.get(m.arm.street)!.stations, a = m.arm.end === 'a';
+    const own = a ? side : side === 'l' ? 'r' : 'l';
+    return { pts: (a ? st : [...st].reverse()).map((x) => x[own]), key: `${m.arm.street}:${m.arm.end}:${own}` };
+  };
+  const edgeLength = (pts: P2[]): number => pts.slice(1).reduce((n, p, i) => n + len(sub(p, pts[i]!)), 0);
+  /** A line without its first `from` and last `to` metres. */
+  const cutLine = (pts: P2[], from: number, to: number): P2[] => {
+    const total = edgeLength(pts);
+    if (from <= 0 && to <= 0) return pts;
+    const out: P2[] = [alongLine(pts, from)];
+    let at = 0;
+    for (let i = 1; i < pts.length; i++) { at += len(sub(pts[i]!, pts[i - 1]!)); if (at > from + 0.01 && at < total - to - 0.01) out.push(pts[i]!); }
+    out.push(alongLine(pts, total - to));
+    return out;
+  };
+  /** Blunt the point where lines a and b leave `tip` close together: pave the legs, put a curb across the nose, and
+      note which street curbs start late (a line with a key is a street's edge). Returns the leg (m), 0 if left alone. */
+  const blunt = (tip: P2, a: P2[], keyA: string | null, b: P2[], keyB: string | null, patches: P2[][]): number => {
+    if (a.length < 2 || b.length < 2 || (keyA && trimmed.has(keyA)) || (keyB && trimmed.has(keyB))) return 0;
+    const da = unit(sub(alongLine(a, 3), a[0]!)), db = unit(sub(alongLine(b, 3), b[0]!));
+    const angle = Math.acos(Math.max(-1, Math.min(1, dot(da, db))));
+    // (Edges that part by more than 135 degrees are one curb carrying on: no corner there.)
+    if (angle > (135 * Math.PI) / 180) return 0;
+    const leg = Math.min(NOSE.maxLeg, Math.max(NOSE.minLeg, NOSE.width / 2 / Math.max(0.02, Math.sin(angle / 2))), edgeLength(a) / 3, edgeLength(b) / 3);
+    if (leg < 1) return 0;
+    const pa = alongLine(a, leg), pb = alongLine(b, leg);
+    patches.push(hull([tip, pa, pb]));
+    if (keyA) trimmed.set(keyA, leg);
+    if (keyB) trimmed.set(keyB, leg);
+    // The nose's curb, with the road (the paved point) on its left.
+    const paved = add(mid(pa, pb), mul(right(unit(sub(pb, pa))), -0.2));
+    curbs.push(pointInPolygon(paved, [tip, pa, pb]) ? [pa, pb] : [pb, pa]);
+    return leg;
+  };
+  const alongLine = (pts: P2[], d: number): P2 => {
+    for (let i = 1; i < pts.length; i++) { const l = len(sub(pts[i]!, pts[i - 1]!)); if (d <= l || i === pts.length - 1) return add(pts[i - 1]!, mul(unit(sub(pts[i]!, pts[i - 1]!)), Math.min(d, l))); d -= l; }
+    return pts[0]!;
+  };
   for (const j of world.junctions) {
     const mouths: Mouth[] = [];
     for (const arm of j.arms) {
@@ -282,7 +356,19 @@ export function buildStreetSurface(world: StreetWorld, graph: LaneGraph & { info
       // Between two mouths that point the same way is a median end: a straight edge, never a nose curving into the junction.
       const pts = sameRoad(m, next) || Math.abs(turnAngle(heading(m.d), heading(next.d))) < 40 || len(sub(m.r, next.l)) < 0.3 ? [m.r, next.l] : join(m.r, mul(m.d, -1), next.l, next.d);
       outline.push(...pts.slice(1, -1));
-      if (len(sub(m.r, next.l)) > 0.3) corners.push(pts);
+      if (m === next) return;
+      // Where two edges leave one point of the outline close together (a needle of ground between two streets,
+      // or between a street and the straight side of a median), or at a square corner: blunt it (see NOSE).
+      const ea = edgeOut(m, 'r'), eb = edgeOut(next, 'l');
+      if (len(sub(m.r, next.l)) > 0.3) {
+        let curb = pts;
+        const la = blunt(m.r, curb, null, ea.pts, ea.key, patches);
+        if (la > 0) curb = cutLine(curb, la, 0);
+        const back = [...curb].reverse();
+        const lb = blunt(next.l, back, null, eb.pts, eb.key, patches);
+        if (lb > 0) curb = cutLine(curb, 0, lb);
+        corners.push(curb);
+      } else blunt(m.r, ea.pts, ea.key, eb.pts, eb.key, patches);
     });
     let shape = outline;
     if (selfIntersects(outline)) {
@@ -307,7 +393,9 @@ export function buildStreetSurface(world: StreetWorld, graph: LaneGraph & { info
   // --- Curbs along the streets, and across each dead end.
   for (const strip of roads) {
     const st = strip.stations, s = streets.get(strip.street)!;
-    curbs.push(st.map((x) => x.r), st.map((x) => x.l).reverse());
+    // A curb starts where a nose at its end stops (see NOSE).
+    const trim = (side: 'l' | 'r'): P2[] => cutLine(st.map((x) => x[side]), trimmed.get(`${strip.street}:a:${side}`) ?? 0, trimmed.get(`${strip.street}:b:${side}`) ?? 0);
+    curbs.push(trim('r'), trim('l').reverse());
     if ('end' in s.b && s.b.end === 'deadEnd') curbs.push([st[st.length - 1]!.r, st[st.length - 1]!.l]);
     if ('end' in s.a && s.a.end === 'deadEnd') curbs.push([st[0]!.l, st[0]!.r]);
   }

@@ -2,6 +2,8 @@ import { halfWidthOf } from './curbs';
 import { ownsRoad, ownsSide } from './grid';
 import { blocksSignLine, distToSegment, sightLines, type P2, type SightLine } from './sight';
 import type { Grid, GridIntersection, Lot, Rect, World } from './types';
+import type { Barrier } from './boundary';
+import type { NameSign } from './streetNames';
 
 /* Where the street furniture stands (R5 stage (d)): street lights, fire hydrants, community mailboxes, garbage and
    recycling carts, back-yard fences and the power poles along the back lanes. Pure and deterministic, worked out from
@@ -26,6 +28,9 @@ export interface Fence { x0: number; z0: number; x1: number; z1: number; height:
 export interface Pole extends Placed { height: number; lane: number }
 
 export interface StreetFurniture {
+  /** Road-closed barriers where a street leaves the map, and the name signs at intersections (the real map only). */
+  barriers: Barrier[];
+  nameSigns: NameSign[];
   lights: StreetLight[];
   hydrants: Placed[];
   mailboxes: Placed[];
@@ -84,7 +89,7 @@ export function streetFurniture(world: World): StreetFurniture {
   const Hof = (rd: Road): number => halfWidthOf(world, rd);
   const cornerEndOf = (rd: Road): number => halfWidthOf(world, rd === 'ns' ? 'ew' : 'ns') + road.cornerRadius;
   const lines = sightLines(world);
-  const out: StreetFurniture = { lights: [], hydrants: [], mailboxes: [], carts: [], fences: [], poles: [] };
+  const out: StreetFurniture = { barriers: [], nameSigns: [], lights: [], hydrants: [], mailboxes: [], carts: [], fences: [], poles: [] };
   const taken: Array<{ x: number; z: number; r: number }> = [];
   const cornerEnd = cornerEndOf('ns');
 
@@ -268,7 +273,7 @@ export function townSignLines(grid: Grid): Array<{ g: GridIntersection; lines: S
     neighbourhoods meet, a later (more northern) piece that crowds one already kept, or stands in another
     intersection's view of its signs, is dropped. */
 export function townFurniture(grid: Grid): StreetFurniture {
-  const out: StreetFurniture = { lights: [], hydrants: [], mailboxes: [], carts: [], fences: [], poles: [] };
+  const out: StreetFurniture = { barriers: [], nameSigns: [], lights: [], hydrants: [], mailboxes: [], carts: [], fences: [], poles: [] };
   const signLines = townSignLines(grid);
   const kept: Array<{ x: number; z: number; r: number; kind: string; gi: number }> = [];
   const plan = grid.furniturePlan;

@@ -49,7 +49,7 @@ const shop = way({ building: 'retail', 'building:levels': '2' }, [[40, 20], [70,
 const osm: OsmFile = { osm3s: { timestamp_osm_base: '2000-01-01T00:00:00Z' }, elements: els };
 const overrides = (junctions: Overrides['junctions'] = {}): Overrides => ({
   name: 'test town', origin: { lat: 0, lon: 0 },
-  area: { north: { z: -110 }, south: { z: 110 }, west: { x: -180 }, east: { x: 180 }, backdropWest: -400, backdropMargin: 50 },
+  area: { north: { z: -110 }, south: { z: 110 }, west: { x: -180 }, east: { x: 180 }, backdropWest: -400, backdropMargin: 50, boundaryMargin: 12 },
   defaults: { speedKmh: 50, width: { residential: 9, tertiary: 12, secondary: 12 }, laneWidthMin: 3.3, onewayLaneWidth: 3.7, parkingClasses: ['residential'], lanesEachWay: { residential: 1, tertiary: 1, secondary: 2 }, storeysByArea: [[300, 1], [1e9, 3]], storeyHeight: 3.5 },
   merge: { junctionRadius: 32, controlRadius: 45, connectorMax: 45 },
   start: { on: 'Main Street', near: [50, 4], curbGap: 1.2 },

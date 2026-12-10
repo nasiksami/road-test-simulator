@@ -5,7 +5,7 @@ import { HeadControl, KeyboardEasing, MouseSteer, pedalFromAxis, shapeStick, str
 /* Reads the keyboard, touch buttons, mouse and gamepad (or wheel) and produces one Input per sim tick.
    Shaping lives in inputMapping.ts; this file only talks to the browser. */
 
-export type Action = 'signalLeft' | 'signalRight' | 'toggleLowBeam' | 'toggleGear' | 'toggleCamera' | 'restart' | 'toggleDebug' | 'mute'
+export type Action = 'signalLeft' | 'signalRight' | 'toggleLowBeam' | 'toggleGear' | 'toggleCamera' | 'restart' | 'toggleDebug' | 'mute' | 'mark'
   | 'view1' | 'view2' | 'view3' | 'view4' | 'view5' | 'view6' | 'pause';
 
 const HELD = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyB', 'KeyG', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
@@ -14,7 +14,8 @@ const ACTIONS: Record<string, Action> = {
   KeyC: 'signalRight',
   KeyX: 'toggleGear',
   KeyH: 'toggleLowBeam',
-  KeyM: 'mute',
+  KeyN: 'mute',
+  KeyM: 'mark',
   KeyV: 'toggleCamera',
   Digit1: 'view1',
   Digit2: 'view2',

@@ -6,6 +6,7 @@ import type { ParkedCar } from '../world/parking';
 import type { Rng } from './rng';
 import type { TrafficMap } from './trafficMap';
 import type { SolidIndex } from './solids';
+import type { Boundary } from './boundary';
 
 /** Player controls for one tick. Analogue values are clamped by the vehicle model. */
 export interface Input {
@@ -294,6 +295,10 @@ export interface SimState {
   aiPlayerEntry: number | null;
   /** The player's car is touching a traffic car (a free drive goes on after a collision: it is marked once). */
   aiTouching: boolean;
+  /** The edge of the test area (src/sim/boundary.ts), or null where the world has none. */
+  boundary: Boundary | null;
+  /** Metres from the car to that edge; `Infinity` when it is far off or there is none. */
+  edgeDistance: number;
   /** The fixed solid things the car stops at (src/sim/solids.ts), or null for none. */
   solids: SolidIndex | null;
   /** Seconds left of the current contact with something solid: a new collision is marked only after it runs out. */

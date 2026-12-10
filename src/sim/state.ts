@@ -7,6 +7,7 @@ import type { Grid } from '../world/types';
 import { townParkedCars } from '../world/parking';
 import { makeRng } from './rng';
 import type { SolidIndex } from './solids';
+import type { Boundary } from './boundary';
 import { townSolids } from '../world/solids';
 import { fillTraffic, trafficTarget } from './traffic';
 import { trafficMapFor, type TrafficMap } from './trafficMap';
@@ -28,7 +29,9 @@ export interface SimOptions {
         player is marked for right of way and for hitting a car. */
     traffic?: TrafficMap;
     /** The street world's fixed solid things (buildings, poles, trees, parked cars): the car stops at them. */
-    solids?: SolidIndex };
+    solids?: SolidIndex;
+    /** The edge of the test area: the car cannot pass it. */
+    boundary?: Boundary };
 }
 
 /** The traffic's random stream is the seed's own, mixed so it never runs in step with the main stream. */
@@ -101,6 +104,8 @@ export function createSim({ seed, world, rules, tuning = defaultTuning(), traffi
     aiPlayerEntry: null,
     aiTouching: false,
     solids: free ? free.solids ?? null : townSolids(world),
+    boundary: free?.boundary ?? null,
+    edgeDistance: Infinity,
     contactT: 0,
     scrapeV: 0,
     hitN: 0,

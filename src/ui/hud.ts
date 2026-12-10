@@ -20,6 +20,7 @@ const HINT_TEXT: Record<HintId, string> = {
 const OVER_LIMIT_KMH = 3;     // the speed readout turns red above limit + this
 const TOAST_MS = 4200;
 const VIEW_TAG_MS = 1500;
+const STREET_BANNER_MS = 3500;
 const MIRROR_TEXT: Record<MirrorId, string> = { rear: 'Checking rear-view mirror', left: 'Checking left mirror', right: 'Checking right mirror' };
 
 export class Hud {
@@ -37,6 +38,10 @@ export class Hud {
   private readonly toasts = byId('toasts');
   private readonly checks = [...byId('checks').querySelectorAll<HTMLElement>('[data-check]')];
   private readonly viewTag = byId('viewTag');
+  private readonly banner = byId('streetBanner');
+  private readonly edgeWarn = byId('edgeWarn');
+  private streetName = '';
+  private bannerTimer = 0;
   private viewTimer = 0;
   private seenEvents = 0;
 
@@ -44,6 +49,9 @@ export class Hud {
     byId('passNote').textContent = `pass at ${passMax} or fewer`;
     this.toasts.textContent = '';
     this.seenEvents = 0;
+    this.streetName = '';
+    this.banner.hidden = true;
+    this.edgeWarn.hidden = true;
     this.root.hidden = false;
   }
 
@@ -63,6 +71,22 @@ export class Hud {
     this.viewTag.hidden = false;
     window.clearTimeout(this.viewTimer);
     this.viewTimer = window.setTimeout(() => { this.viewTag.hidden = true; }, VIEW_TAG_MS);
+  }
+
+  /** Tell the HUD which street the car is on (its short name; null or '' when it is on none or the street has no
+      name). Turning onto another street shows its name for a few seconds. `hold`: leave it up (screenshots). */
+  street(name: string | null, hold = false): void {
+    if (!name || name === this.streetName) return;
+    this.streetName = name;
+    this.banner.textContent = name;
+    this.banner.hidden = false;
+    window.clearTimeout(this.bannerTimer);
+    if (!hold) this.bannerTimer = window.setTimeout(() => { this.banner.hidden = true; }, STREET_BANNER_MS);
+  }
+
+  /** The "turn back" warning near the edge of the map. */
+  edge(near: boolean): void {
+    if (this.edgeWarn.hidden === near) this.edgeWarn.hidden = !near;
   }
 
   hide(): void {

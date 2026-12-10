@@ -11,7 +11,17 @@ import { buildTrafficMap, pointOn, type TrafficMap } from './trafficMap';
    building must stand between the player and every part of the new car. They are taken away again once far off and
    out of sight. This file holds what that needs: the places a car may come in, and the buildings that hide them. */
 
-export interface SpawnPoint { edge: number; s: number; x: number; z: number }
+export interface SpawnPoint { edge: number; s: number; x: number; z: number;
+  /** Kind of street: 0 residential, 1 collector, 2 arterial (`roadGroup`). */
+  group: number;
+  /** The way the lane runs here (unit vector). */
+  hx: number; hz: number }
+
+/** Streets in three kinds, for sharing the traffic out: 2 arterial (primary, secondary), 1 collector (tertiary),
+    0 residential and everything else. */
+export function roadGroup(cls: string | undefined): number {
+  return !cls ? 0 : cls.startsWith('primary') || cls.startsWith('secondary') ? 2 : cls.startsWith('tertiary') ? 1 : 0;
+}
 
 /** Buildings as things that block a line of sight. */
 export interface Sight {
@@ -26,6 +36,11 @@ export interface LocalTraffic {
   cell: number;
   cells: Map<number, number[]>;
   sight: Sight;
+  /** Per lane-graph edge, 1 if traffic keeps off it: the stubs that lead out of the map (closed by a barrier), and
+      anything that leads only to one. */
+  closed: Uint8Array;
+  /** Per lane-graph edge, the kind of street it is on; for a turning path, the street it leads onto. */
+  group: Uint8Array;
 }
 
 /** A new car keeps at least this far (m) from the next turning path, so it is settled before it signals. */
@@ -55,6 +70,28 @@ export function streetTrafficMap(world: StreetWorld, graph?: LaneGraph): Traffic
 }
 
 function buildLocal(world: StreetWorld, map: TrafficMap): LocalTraffic {
+  // --- The stubs that lead out of the map are closed: no car comes in on one or is sent down one.
+  const edges = map.graph.edges, nodes = map.graph.nodes;
+  const closed = new Uint8Array(edges.length), group = new Uint8Array(edges.length);
+  const into: number[][] = nodes.map(() => []);
+  for (const e of edges) if (e.kind === 'lane' || e.kind === 'turn') into[e.to]!.push(e.id);
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const e of edges) {
+      if (closed[e.id] || (e.kind !== 'lane' && e.kind !== 'turn')) continue;
+      const outs = map.out[e.to]!, ins = into[e.from]!;
+      // Leads only out of the map; or (a lane) is reached only from outside it.
+      const doomed = nodes[e.to]!.end === 'sink' || (outs.length > 0 && outs.every((o) => closed[o.id]));
+      const fed = e.kind === 'lane' && (nodes[e.from]!.end === 'source' || (ins.length > 0 && ins.every((i) => closed[i] && edges[i]!.kind === 'lane')));
+      if (doomed || fed) { closed[e.id] = 1; changed = true; }
+    }
+  }
+  const clsOf = new Map(world.streets.map((s) => [s.id, s.cls]));
+  for (const e of edges) {
+    const onto = e.kind === 'turn' ? map.out[e.to]![0] : e;
+    group[e.id] = roadGroup(clsOf.get(onto?.street ?? ''));
+  }
+
   // --- Where a car may come in: every SPAWN_STEP metres of plain lane, well short of the next turning path.
   const spawns: SpawnPoint[] = [];
   const toTurn = new Map<number, number>();
@@ -69,11 +106,11 @@ function buildLocal(world: StreetWorld, map: TrafficMap): LocalTraffic {
     return d;
   };
   for (const e of map.graph.edges) {
-    if (e.kind !== 'lane') continue;
+    if (e.kind !== 'lane' || closed[e.id]) continue;
     const last = e.length - Math.max(5, SPAWN_BEFORE_TURN - beyond(e.id));
     for (let s = 12; s <= last; s += SPAWN_STEP) {
       const p = pointOn(map, e.id, s);
-      spawns.push({ edge: e.id, s, x: p.x, z: p.z });
+      spawns.push({ edge: e.id, s, x: p.x, z: p.z, group: group[e.id]!, hx: Math.sin(p.h), hz: -Math.cos(p.h) });
     }
   }
   const cells = new Map<number, number[]>();
@@ -82,7 +119,7 @@ function buildLocal(world: StreetWorld, map: TrafficMap): LocalTraffic {
     const list = cells.get(key);
     if (list) list.push(i); else cells.set(key, [i]);
   });
-  return { spawns, cell: SPAWN_CELL, cells, sight: buildSight(world) };
+  return { spawns, cell: SPAWN_CELL, cells, sight: buildSight(world), closed, group };
 }
 
 function buildSight(world: StreetWorld): Sight {

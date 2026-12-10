@@ -1,7 +1,7 @@
 # Status
 
-Last updated: 2026-12-08 (R4 Sound built on branch `r8-osm`, after the fix pack and its follow-ups. Stopped for the
-user to listen; R8 stage (f) not started. The school zone and the route are unchanged, pending the user's ground check.)
+Last updated: 2026-12-10 (Map polish pack A1 built on branch `r8-osm`; R8 stage (f) not started. A time-lapse video
+was made too: `scripts/video*.mjs`, output in the git-ignored `videos/`.)
 
 ## Plan in force
 Spec v2 (`docs/SPEC.md`, 2026-12-02): stay on Three.js + TypeScript and push visual quality as far as free assets allow.
@@ -22,6 +22,80 @@ The old M1 stages B to D (cockpit, mirrors, audio) are replaced by R1 to R4. Eve
 | Later | Rules and score sheet v2 with replay, parking | Not started |
 
 R2 was built in four stages with a stop after each; all four were accepted.
+
+## Map polish pack A1 (2026-12-10; stopped here for the user's drive, R8 (f) not started)
+From the user's drives. Six items. Pictures in `docs/shots/r8-a1/`.
+
+**1. Mark this spot (M).** While driving, M pauses and asks for a short note; Enter saves, Esc cancels. Each mark keeps
+x, z, heading, speed, camera, street, seed, time and the note. The list is in F1 ("Marked spots": Copy marks, Clear
+marks), kept in the browser, and in `npm run dev` also written to `artifacts/marks.json`. Each line carries a
+`?shot=101&player=x,z,h` link that puts the car back there. **Mute moved from M to N.**
+
+**2. The edge of the map.** The world has a `boundary` (the area limits pushed out 12 m, `boundaryMargin` in the
+overrides). Within 30 m of it (`driver.edgeWarnM`) the HUD says "Leaving the test area, turn back"; at it the car
+stops as against a wall, silently and with no mark on the sheet. 28 barriers (orange and white boards, a ROAD CLOSED
+plate) stand across the streets that lead out, 2.5 m inside the wall; they are solid and not scored either. Driving
+the test route never comes within 30 m of the wall. The stub of road beyond each barrier is still drawn.
+
+**3. Street names.** A banner at the top of the HUD for 3.5 s when the street under the car changes; the minimap
+shows the current street in a blue pill and labels the larger streets; 118 name signs on posts at intersections
+(white on blue, two blades, short forms like "2nd Ave N"), from the OpenStreetMap names. **The blue is my guess at
+Saskatoon's signs: check it.** The signs are small from the driver's seat, as real ones are.
+
+**4. Where the traffic is.** Three changes in `src/sim/traffic.ts` and `streetTraffic.ts`, budgets unchanged:
+- New cars are shared out by direction round the player (eight sectors, the emptiest first) and by kind of street
+  (`traffic.spawnArterial` 5, `spawnCollector` 2.5 times a residential lane's share), and a lane running away from
+  the player counts a quarter (`spawnLeaving`).
+- At a junction a driver is likelier to take the bigger road (`routeArterial` 3, `routeCollector` 1.8).
+- Cars live nearer: `spawnFar` 260 to 220 m, `retireDistance` 300 to 250 m, `retireFar` 500 to 400 m.
+- The stubs that lead out of the map are closed to traffic, so no car drives through a barrier. A lane that can only
+  go straight on and out (one lane each way of 25th St E, for one) is closed its whole length: 15 % of lane length.
+  Traffic uses the street's other lane.
+
+Measured by `scripts/traffic-density.mjs` (three drives of the route at 40 km/h, Medium; pictures
+`traffic-density-*-before/after.png`):
+
+| | Cars within 150 m | No car within 150 m | Cars per lane-km: arterial / collector / residential |
+| --- | --- | --- | --- |
+| Easy before | 2.1 | 18.7 % | 1.01 / 1.31 / 1.46 |
+| Easy after | 3.5 | 5.9 % | 1.54 / 2.27 / 1.54 |
+| Normal before | 3.3 | 11.5 % | 1.35 / 1.32 / 2.26 |
+| Normal after | 4.4 | 9.6 % | 2.44 / 3.10 / 2.04 |
+| Busy before | 3.8 | 11.2 % | 1.40 / 1.63 / 2.51 |
+| Busy after | 5.0 | 8.9 % | 3.46 / 3.04 / 2.28 |
+
+What falls short: the spread by direction is hardly more even (Busy sector shares 7.6 to 20.1 %, were 9.8 to 17 %);
+the south is still the busiest side. A left-turner at an uncontrolled junction can still wait about 40 s behind a
+stream of cars (it was 80 s and counted as stuck before the spawn change). Cars are still put in and taken away
+often (about one every 3 s on Busy with the player standing still).
+
+**5. Curves.** `scripts/curve-audit.mjs` looks over the surface plan for folds and kinks in street edges, junction
+outlines that cross, spike or have square corners, gaps at street ends, and curb kinks; `scripts/curve-picture.mjs`
+draws the places. It found 44 things at ten places (`curves-plan-before.png`); 3 remain (`curves-plan-after.png`):
+- Fixed: the inside edge of two tight bends folded back on itself (Warburton St at 866, -633; King Cres at 806, -19
+  and its far end). The inside is now a curve of about 3 m.
+- Fixed: ten points where two streets, or a street and a median's side, met at a needle or a square corner (25th at
+  4th Ave, 2nd Ave at 33rd, 33rd / 3rd / Warman, 25th / Spadina / the bridge, Spadina Cres, Queen at Spadina, 3rd at
+  Lauriston). Each is cut back to a blunt nose 1.2 m wide with a curb across it (`NOSE` in `streetSurface.ts`).
+- Not real: five "gaps" at slip roads were already paved by a patch.
+- Left: the width of Warburton St changes 1.3 m over 1.8 m at its bend; one small spike in the outline of the 25th /
+  Spadina / bridge junction (578.9, 685). The noses are flat-fronted, not rounded.
+I only photographed four of the ten in the game (`curve-*-after.png`), from above; none from the driver's seat.
+
+**6. Lamp posts and poles.** Lights by rule along every street (`STREET_SCENERY.lights`): residential every 50 m on
+one side (7.6 m poles), collectors 64 m both sides staggered (9 m), arterials 46 m both sides (10.8 m), downtown 34 m
+both sides (9 m); one-way carriageways on the right only. The 43 mapped `street_lamp` nodes in the core are used
+where they are (those not beside a curb as 4.5 m path lamps), and rule lights keep clear of them. 633 lights (602
+before), 239 back-lane power poles (unchanged), all solid. Signal poles are left for (f). Lights and poles are in the
+existing batched mesh; name signs and barriers are one new merged mesh (one draw call a pass). Draw calls not yet
+measured on the reference machine.
+
+**Checks.** `npm run check` passes (583 unit tests, including the new `tests/mapPolish.test.ts`). Of the e2e
+specs only `polish.spec.ts` was run (17 scenes); `sound.spec.ts` was changed to the N key and not re-run.
+
+**For the user to judge.** The warning distance and the feel of stopping at the wall; whether the barriers read as
+"road closed" from the seat; the sign colour and size; whether the traffic now feels spread; the ten curve places,
+and more with the M key.
 
 ## R4 Sound (2026-12-08; stopped here for the user's ears, R8 (f) not started)
 Built on `r8-osm` at the user's instruction, after the fix pack's follow-ups (below). **I cannot hear any of it.**
@@ -51,13 +125,13 @@ starts on the first click or key press. If the browser refuses audio the game ca
 
 - **Inside and outside:** in the driver's seat everything outside is dulled (a 3.2 kHz filter); on the other cameras
   it is open.
-- **Volume:** sliders for Master, Engine, Effects and Music in the menu, the same four plus Mute in F1 (Sound). **M**
-  mutes. Saved with the other settings.
+- **Volume:** sliders for Master, Engine, Effects and Music in the menu, the same four plus Mute in F1 (Sound). **N**
+  mutes (it was M until map polish pack A1 gave M to "mark this spot"). Saved with the other settings.
 - **Cost:** `frame()` took 0.13 ms on average in the headless test (software rendering on the same CPU, so if
   anything pessimistic). Not measured on the reference GPUs: no perf window was opened for this.
 - **Browser test** (`e2e/sound.spec.ts`): locked before the first click; music in the menu; silent with the music
   slider at 0; idle note 26.9 Hz; 114.8 Hz after 4 s of acceleration; the tick count equals the lamp's switch count;
-  M silences the output and brings it back; pause is silent; the score screen has music.
+  N silences the output and brings it back; pause is silent; the score screen has music.
 
 **Decisions I made that you may want otherwise**
 - **Music is synthesized too**, written for this game (`src/audio/musicScore.ts`), instead of a CC0 or CC BY
@@ -65,7 +139,7 @@ starts on the first click or key press. If the browser refuses audio the game ca
   propose specific CC0 ones.
 - **No recordings at all.** Your brief allowed them "where they sound better". I cannot hear which do. The likeliest
   to be worth replacing with CC0 recordings: the horn, the collision, and the ambience (synthetic birds especially).
-- **Horn on G**, mute on **M**. No horn on the gamepad or the touch pad yet.
+- **Horn on G**, mute on **N**. No horn on the gamepad or the touch pad yet.
 - Ambience sits on the Effects slider.
 
 **Known shortfalls**

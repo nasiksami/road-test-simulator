@@ -52,7 +52,9 @@ export interface RouteVia {
 export interface Overrides {
   name: string;
   origin: { lat: number; lon: number };
-  area: { north: Limit; south: Limit; west: Limit; east: Limit; backdropWest: number; backdropMargin: number };
+  area: { north: Limit; south: Limit; west: Limit; east: Limit; backdropWest: number; backdropMargin: number;
+    /** The wall the player's car cannot pass: this far (m) outside every edge of the area. */
+    boundaryMargin: number };
   defaults: {
     speedKmh: number;
     /** Curb-to-curb width by class when the map has none, and the least width per lane. */
@@ -766,6 +768,26 @@ export function convert(osm: OsmFile, ov: Overrides, sourceFile: string): { worl
     for (const z of [...zs].reverse()) outline.push([r2(west(z)), r2(clampZ(west(z), z))]);
   }
 
+  // --- The boundary: the same edges pushed out by `boundaryMargin`. The player's car is stopped there.
+  const boundary: Pt[] = [];
+  {
+    const M = ov.area.boundaryMargin;
+    const zLo = Math.min(...outline.map((p) => p[1])) - M, zHi = Math.max(...outline.map((p) => p[1])) + M;
+    const xLo = Math.min(...outline.map((p) => p[0])) - M, xHi = Math.max(...outline.map((p) => p[0])) + M;
+    const N = (x: number): number => north(x) - M, S = (x: number): number => south(x) + M, Wl = (z: number): number => west(z) - M, El = (z: number): number => east(z) + M;
+    const clampZ = (x: number, z: number): number => Math.max(N(x), Math.min(S(x), z));
+    const xs: number[] = [], zs: number[] = [];
+    for (let x = xLo; x <= xHi; x += 25) xs.push(x);
+    for (let z = zLo; z <= zHi; z += 25) zs.push(z);
+    for (const x of xs) if (x >= Wl(N(x)) && x <= El(N(x))) boundary.push([r2(x), r2(N(x))]);
+    for (const z of zs) boundary.push([r2(El(z)), r2(clampZ(El(z), z))]);
+    for (const x of [...xs].reverse()) if (x >= Wl(S(x)) && x <= El(S(x))) boundary.push([r2(x), r2(S(x))]);
+    for (const z of [...zs].reverse()) boundary.push([r2(Wl(z)), r2(clampZ(Wl(z), z))]);
+  }
+  // --- Street lamps the map has (`highway=street_lamp`), inside the area.
+  const lamps: Pt[] = [];
+  for (const n of [...nodes.values()].sort((a, b) => a.id - b.id)) if (n.tags?.highway === 'street_lamp' && inCore([n.x, n.z], ov.area.boundaryMargin)) lamps.push([r2(n.x), r2(n.z)]);
+
   // --- Where the test starts: one value in the overrides (`start.near`), snapped to the curb of the named street.
   type Snap = { street: Street; m: number; d: number };
   /** Streets of that name near the point, nearest first: both sides of a divided road are candidates. */
@@ -950,7 +972,7 @@ export function convert(osm: OsmFile, ov: Overrides, sourceFile: string): { worl
   const world: StreetWorld = {
     version: 2, name: ov.name,
     source: { osmBase: report.osmBase, file: sourceFile, licence: 'ODbL-1.0', attribution: '© OpenStreetMap contributors', attributionUrl: 'https://www.openstreetmap.org/copyright' },
-    origin: ov.origin, outline, start, lanePlan: ov.lanePlan, surfacePlan: ov.surfacePlan, zones, streets, junctions, backLanes, walks, crossings, buildings, areas, trees, water, backdropRoads,
+    origin: ov.origin, outline, start, lanePlan: ov.lanePlan, surfacePlan: ov.surfacePlan, zones, streets, junctions, backLanes, walks, crossings, buildings, areas, trees, water, backdropRoads, boundary, lamps,
   };
   if (route) world.route = route;
   return { world, report };
@@ -960,6 +982,6 @@ export function convert(osm: OsmFile, ov: Overrides, sourceFile: string): { worl
 export function serialise(world: StreetWorld): string {
   const rows = (list: unknown[]): string => (list.length ? `[\n${list.map((v) => `    ${JSON.stringify(v)}`).join(',\n')}\n  ]` : '[]');
   const parts: string[] = [];
-  for (const [k, v] of Object.entries(world)) parts.push(`  ${JSON.stringify(k)}: ${Array.isArray(v) && k !== 'outline' ? rows(v) : JSON.stringify(v)}`);
+  for (const [k, v] of Object.entries(world)) parts.push(`  ${JSON.stringify(k)}: ${Array.isArray(v) && k !== 'outline' && k !== 'boundary' ? rows(v) : JSON.stringify(v)}`);
   return `{\n${parts.join(',\n')}\n}\n`;
 }

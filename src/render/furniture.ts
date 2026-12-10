@@ -187,7 +187,8 @@ export class Furniture {
       mesh.setColorAt(id, colour);
       this.spots.push({ id, x, z, geom, on: false });
     };
-    for (const p of f.lights) add(ids.light, p.x, ground, p.z, turn(p.facing));
+    // One light model, scaled to each light's height (taller on arterials, short on park paths).
+    for (const p of f.lights) { const k = p.height / lp.lights.height; add(ids.light, p.x, ground, p.z, turn(p.facing), k === 1 ? one : new THREE.Vector3(k, k, k)); }
     for (const p of f.hydrants) add(ids.hydrant, p.x, ground, p.z, turn(p.facing));
     for (const p of f.mailboxes) add(ids.mailbox, p.x, ground, p.z, turn(p.facing));
     for (const p of f.carts) add(ids.cart, p.x, ground, p.z, turn(p.facing), one, CART_COLOURS[p.kind]);

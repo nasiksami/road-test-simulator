@@ -145,6 +145,7 @@ export const TUNING_SPEC = {
     mirrorRightYawDeg: p(61, -90, 90, 0.5, '°', 'Right door mirror: head turn to see it'),
     mirrorRightPitchDeg: p(-4, -40, 30, 0.5, '°', 'Right door mirror: head tip to see it'),
     checkShownS: p(3, 0.5, 10, 0.5, 's', 'HUD: a check stays lit for'),
+    edgeWarnM: p(30, 10, 90, 5, 'm', 'Real map: "turn back" warning this far from the edge of the test area'),
   },
   camera: {
     // --- cameras (R3). Looks only: no camera value changes the sim or the score.
@@ -431,10 +432,17 @@ export const TUNING_SPEC = {
     spawnDistance: p(120, 40, 300, 5, 'm', 'New cars appear at least this far from the player'),
     stuckDespawn: p(90, 30, 600, 5, 's', 'A car stopped this long, out of sight, is taken away'),
     // R8 stage (e): the real map. Cars live around the player, and change lanes.
-    spawnFar: p(260, 120, 600, 10, 'm', 'Real map: new cars appear no further than this from the player (and only out of sight)'),
+    spawnFar: p(220, 120, 600, 10, 'm', 'Real map: new cars appear no further than this from the player (and only out of sight)'),
     sightTrust: p(250, 100, 600, 10, 'm', 'Real map: only a building this near the player counts as hiding a car'),
-    retireDistance: p(300, 150, 800, 10, 'm', 'Real map: a car this far off is taken away once out of sight'),
-    retireFar: p(500, 200, 1500, 10, 'm', 'Real map: a car this far off is taken away, seen or not'),
+    retireDistance: p(250, 150, 800, 10, 'm', 'Real map: a car this far off is taken away once out of sight'),
+    retireFar: p(400, 200, 1500, 10, 'm', 'Real map: a car this far off is taken away, seen or not'),
+    // Map polish pack A1: where the cars are. New cars are shared out round the player by direction, and by kind of
+    // street; at a junction a driver is likelier to take the bigger road.
+    spawnArterial: p(5, 1, 8, 0.25, '×', 'Real map: an arterial lane takes this many times a residential lane\'s share of new cars'),
+    spawnCollector: p(2.5, 1, 8, 0.25, '×', 'Real map: a collector lane takes this many times a residential lane\'s share of new cars'),
+    spawnLeaving: p(0.25, 0, 1, 0.05, '×', 'Real map: a lane running away from the player takes this share of the new cars a lane toward them does'),
+    routeArterial: p(3, 1, 6, 0.1, '×', 'Real map: at a junction, how much likelier a driver is to take an arterial than a residential street'),
+    routeCollector: p(1.8, 1, 6, 0.1, '×', 'Real map: at a junction, how much likelier a driver is to take a collector than a residential street'),
     laneChangeSignal: p(2.0, 0.5, 6, 0.1, 's', 'Lane change: signal on this long before moving over'),
     laneChangeTime: p(3.5, 2, 8, 0.1, 's', 'Lane change: time to move across'),
     laneChangeMin: p(14, 8, 40, 1, 'm', 'Lane change: shortest distance to move across (slow traffic)'),

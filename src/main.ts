@@ -6,6 +6,9 @@ import { buildStreetSurface } from './world/streetSurface';
 import { streetParkedCars } from './world/streetScenery';
 import { streetSolids, townSolids } from './world/solids';
 import { Minimap } from './ui/minimap';
+import { makeBoundary } from './sim/boundary';
+import { streetNameIndex, streetNameLabels } from './world/streetNames';
+import { formatMarks, loadMarks, makeMark, saveMarks } from './ui/marks';
 import { CUSTOM, HIGH, applyPreset, gpuClass, gpuLabel, matchingPreset, parsePreset, type PresetIndex } from './config/quality';
 import { BOOKMARK_SEED, findBookmark, type Bookmark } from './render/bookmarks';
 import type { Tuning } from './config/tuning';
@@ -34,7 +37,7 @@ import type { StreetWorld } from './world/streetWorld';
 declare global {
   interface Window {
     /** Read-only handle for the Playwright scripted drive. Not an API. */
-    __rts?: { readonly sim: SimState; readonly audio: AudioDebug; readonly draw: { calls: number; triangles: number; shadowTriangles: number; mirrors: Record<string, number> }; readonly quality: Readonly<Record<string, number>>; readonly street: { tiles: number; meshes: number; triangles: number } | null; readonly relayClicks: number; readonly tuning: Readonly<Tuning>; showCar(visible: boolean): void; mouseLook(dx: number, dy: number): void; recentre(): void; advance(seconds: number): number; manual(on: boolean): void; perf?: { place(x: number, z: number, h: number): void; drive(kmh: number): void; readonly driving: boolean; readonly travelled: number; start(): void; stop(): PerfRecording; resolution(): unknown; gpu: string } };
+    __rts?: { readonly sim: SimState; readonly audio: AudioDebug; readonly draw: { calls: number; triangles: number; shadowTriangles: number; mirrors: Record<string, number> }; readonly quality: Readonly<Record<string, number>>; readonly street: { tiles: number; meshes: number; triangles: number } | null; readonly relayClicks: number; readonly tuning: Readonly<Tuning>; showCar(visible: boolean): void; mouseLook(dx: number, dy: number): void; recentre(): void; advance(seconds: number): number; manual(on: boolean): void; perf?: { place(x: number, z: number, h: number): void; drive(kmh: number): void; readonly driving: boolean; readonly travelled: number; start(): void; stop(): PerfRecording; resolution(): unknown; gpu: string }; film?: { drive(kmh: number, fromMetres: number): void; frame(ticks: number, mode: string | null, draw: boolean): { x: number; z: number; v: number; t: number; phase: string; events: number } } };
   }
 }
 
@@ -140,7 +143,10 @@ async function boot(): Promise<void> {
   const ground = street && streetSurface ? { drivable: (p: [number, number]): boolean => streetSurface.drivable(p), curbHeight: street.surfacePlan.curbHeight } : undefined;
   // Buildings, trees, poles and the cars parked at the curbs are solid (`&solids=0` lets the car through, for comparing).
   const streetSolid = street && streetSurface && new URLSearchParams(window.location.search).get('solids') !== '0' ? streetSolids(street, streetSurface, world) : undefined;
-  const newSim = (seed: number): SimState => createSim({ seed, world, rules, tuning, free: street ? { x: street.start.x, z: street.start.z, heading: street.start.heading, ground, traffic: streetTraffic, solids: streetSolid } : undefined });
+  // The edge of the map: a wall the car cannot pass (`&boundary=0` takes it away, for comparing).
+  const streetBoundary = street?.boundary && new URLSearchParams(window.location.search).get('boundary') !== '0' ? makeBoundary(street.boundary) : undefined;
+  const streetNames = street && streetSurface ? streetNameIndex(street, streetSurface) : null;
+  const newSim = (seed: number): SimState => createSim({ seed, world, rules, tuning, free: street ? { x: street.start.x, z: street.start.z, heading: street.start.heading, ground, traffic: streetTraffic, solids: streetSolid, boundary: streetBoundary } : undefined });
   if (street) {
     byId('startCard').querySelector('.eyebrow')!.textContent = 'Preview · Saskatoon, with traffic';
     byId('startTitle').textContent = 'The real streets, with traffic';
@@ -244,11 +250,13 @@ async function boot(): Promise<void> {
   // Pause: the sim stops, the HUD hides, and the orbit camera takes over until Resume, P or gamepad Start.
   let paused = false;
   const pauseCard = byId('pauseCard');
+  const markCard = byId<HTMLFormElement>('markCard');
   const setPaused = (on: boolean): void => {
     if (on === paused || (on && sim.phase !== 'driving')) return;
     paused = on;
     input.clear();          // no key stays held across the pause
     pauseCard.hidden = !on;
+    if (!on) markCard.hidden = true;
     hud.setVisible(!on);
     touchPad.hidden = on || !touchUI;
     audio.setScene(on ? 'paused' : sim.phase === 'driving' ? 'driving' : 'menu');
@@ -334,6 +342,7 @@ async function boot(): Promise<void> {
       else if (action === 'toggleGear') toggleGear(sim);
       else if (action === 'toggleLowBeam') toggleLowBeam(sim);
       else if (action === 'pause') setPaused(!paused);
+      else if (action === 'mark') openMark();
       else if (action === 'mute') { tuning.audio.mute = tuning.audio.mute === 1 ? 0 : 1; panel.refresh(); panel.save(); }
       else if (paused && action !== 'restart' && action !== 'toggleDebug') return;
       else if (action === 'toggleCamera') setCamera(CAMERA_MODES[(CAMERA_MODES.indexOf(camera) + 1) % CAMERA_MODES.length] ?? 'cockpit');
@@ -342,6 +351,47 @@ async function boot(): Promise<void> {
       else if (action === 'restart' && sim.phase !== 'ready') begin();
     },
   });
+
+  // "Mark this spot": M pauses and asks for a note; the place, heading, camera and note go on a list that the F1
+  // panel shows, ready to copy. The list stays in this browser until cleared.
+  let marks = loadMarks();
+  let pending: { x: number; z: number; h: number; v: number } | null = null;
+  const showMarks = (): void => panel.setMarks(formatMarks(marks), marks.length);
+  const markNote = byId<HTMLInputElement>('markNote');
+  const streetNow = (): string => streetNames?.at(sim.car.x, sim.car.z) ?? '';
+  function openMark(): void {
+    if (paused || sim.phase !== 'driving') return;
+    pending = { x: sim.car.x, z: sim.car.z, h: sim.car.h, v: sim.car.v };
+    setPaused(true);
+    pauseCard.hidden = true;
+    markCard.hidden = false;
+    byId('markWhere').textContent = `Spot ${(marks[marks.length - 1]?.n ?? 0) + 1}${streetNow() ? `, on ${streetNow()}` : ''}: x ${sim.car.x.toFixed(1)}, z ${sim.car.z.toFixed(1)}, ${CAMERA_NAMES[camera]}.`;
+    markNote.value = '';
+    markNote.focus();
+  }
+  markCard.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (pending) {
+      marks.push(makeMark((marks[marks.length - 1]?.n ?? 0) + 1, street ? 'saskatoon' : 'practice', pending, camera, streetNow(), sim.seed, sim.t, markNote.value, new Date().toISOString().slice(0, 16)));
+      saveMarks(marks);
+      showMarks();
+    }
+    pending = null;
+    setPaused(false);
+  });
+  byId('markCancel').addEventListener('click', () => { pending = null; setPaused(false); });
+  markNote.addEventListener('keydown', (e) => { if (e.code === 'Escape') { e.preventDefault(); pending = null; setPaused(false); } });
+  panel.onClearMarks = () => { marks = []; saveMarks(marks); showMarks(); };
+  showMarks();
+
+  /** The HUD's part of a frame: the sim's own readouts, the street-name banner and the warning at the map's edge. */
+  const hudFrame = (hold = false): string | null => {
+    hud.update(sim);
+    const name = sim.phase === 'driving' && streetNames ? streetNames.at(sim.car.x, sim.car.z) : null;
+    hud.street(name, hold);
+    hud.edge(sim.phase === 'driving' && sim.edgeDistance < tuning.driver.edgeWarnM);
+    return name;
+  };
 
   function begin(): void {
     setPaused(false);
@@ -434,6 +484,7 @@ async function boot(): Promise<void> {
     water: street?.water ?? [],
     route: street ? street.route?.line ?? null : townRoute,
     junctions: street?.junctions.map((j) => [j.x, j.z, j.radius] as const),
+    labels: street ? streetNameLabels(street) : undefined,
   });
 
   const bookmark = bookmarkFromUrl();
@@ -480,7 +531,7 @@ async function boot(): Promise<void> {
     const draw = (now: number): void => {
       const frameMs = now - previous;
       previous = now;
-      if (extras.minimap) { hud.update(sim); minimap.draw(sim, true, tuning.render.minimapNear, tuning.render.minimapFar); }
+      if (extras.minimap) minimap.draw(sim, true, tuning.render.minimapNear, tuning.render.minimapFar, hudFrame(true));
       view.draw(sim, options, 0);
       panel.frame(now, frameMs, sim, input.telemetry, view.stats());
       if (++frames === 10) document.body.dataset.shot = 'ready';
@@ -507,9 +558,43 @@ async function boot(): Promise<void> {
     };
   }
 
+  // Filming (`?film=1`, scripts/video.mjs): once the script takes over, the page draws only when asked, one frame
+  // a call, each a fixed step of sim time on from the last, with the car carried along the test route. So a
+  // recording is smooth however slowly the frames are drawn. Nothing of it exists otherwise.
+  let filming = false;
+  if (new URLSearchParams(window.location.search).get('film') === '1') {
+    window.__rts.film = {
+      drive: (kmh, fromMetres) => {
+        if (!street?.route) throw new Error('film: no route on this map');
+        filming = true;
+        follower = new RouteFollower(street.route.line, kmh / 3.6);
+        sim.car.park = false; sim.car.gear = 1;
+        while (follower.travelled < fromMetres && !follower.done) follower.advance(FIXED_DT);
+        Object.assign(sim.car, follower.advance(FIXED_DT));
+      },
+      frame: (ticks, mode, draw) => {
+        filming = true;
+        for (let i = 0; i < ticks && sim.phase === 'driving'; i++) {
+          step(sim, NO_INPUT, FIXED_DT);
+          relay.update(sim);
+          if (follower && !follower.done) Object.assign(sim.car, follower.advance(FIXED_DT));
+        }
+        if (mode && mode !== camera) setCamera(mode as CameraMode);
+        if (draw) {
+          const dt = ticks * FIXED_DT;
+          input.updateHead(dt);
+          minimap.draw(sim, tuning.render.minimap === 1, tuning.render.minimapNear, tuning.render.minimapFar, hudFrame());
+          view.draw(sim, { camera, head: input.headNow }, dt);
+        }
+        return { x: sim.car.x, z: sim.car.z, v: sim.car.v, t: sim.t, phase: sim.phase, events: sim.events.length };
+      },
+    };
+  }
+
   let acc = 0;
   let last = performance.now();
   function frame(now: number): void {
+    if (filming) { requestAnimationFrame(frame); return; }
     const now0 = performance.now();
     const frameMs = now - last;
     const dt = Math.min(0.1, frameMs / 1000);
@@ -530,8 +615,7 @@ async function boot(): Promise<void> {
       if (sim.phase !== 'driving') finish();
       if (follower && !follower.done) Object.assign(sim.car, follower.advance(dt));
     }
-    hud.update(sim);
-    minimap.draw(sim, tuning.render.minimap === 1, tuning.render.minimapNear, tuning.render.minimapFar);
+    minimap.draw(sim, tuning.render.minimap === 1, tuning.render.minimapNear, tuning.render.minimapFar, hudFrame());
     audio.frame(sim, camera === 'cockpit', input.horn && !paused, dt);
     view.draw(sim, benchCamera ? { camera: benchCamera, head: { yaw: 0, pitch: 0 } } : paused ? { camera: 'orbit' } : { camera, head: input.headNow }, dt);
     qualityControl.frame(frameMs);

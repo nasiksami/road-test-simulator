@@ -7,7 +7,7 @@ import { layoutRealTrees } from '../src/render/realTrees';
 import type { TreeSpecies } from '../src/render/treeLayout';
 import { phase0World } from '../src/world';
 import { buildStreetLaneGraph } from '../src/world/streetLaneGraph';
-import { streetFurnitureOf, streetParkedCars } from '../src/world/streetScenery';
+import { STREET_SCENERY, streetFurnitureOf, streetParkedCars } from '../src/world/streetScenery';
 import { buildStreetSurface } from '../src/world/streetSurface';
 import type { StreetWorld } from '../src/world/streetWorld';
 
@@ -145,7 +145,12 @@ describe('what stands along the streets', () => {
     expect(furniture.hydrants.length).toBeGreaterThan(40);
     expect(furniture.poles.length).toBeGreaterThan(100);
     for (const p of [...furniture.lights, ...furniture.hydrants]) expect(surface.inRoad([p.x, p.z])).toBe(false);
-    for (const p of furniture.lights) expect(surface.curbDistance([p.x, p.z])).toBeLessThan(2);
+    // Street lights stand at the curb; the short ones are the park-path lamps the map has (A1), wherever they are.
+    const path = furniture.lights.filter((p) => p.height === STREET_SCENERY.pathLampHeight);
+    expect(path.length).toBeLessThan(40);
+    // The ones the map has stand where the map says, up to STREET_SCENERY.mapLampCurb from a curb.
+    const mapped = (p: { x: number; z: number }): boolean => (world.lamps ?? []).some((m) => Math.hypot(m[0] - p.x, m[1] - p.z) < 3);
+    for (const p of furniture.lights) if (!path.includes(p)) expect(surface.curbDistance([p.x, p.z])).toBeLessThan(mapped(p) ? STREET_SCENERY.mapLampCurb + 0.01 : 2);
   });
 
   it('plants boulevard rows, the map\'s own trees and the parks, never on a road or a drive', () => {

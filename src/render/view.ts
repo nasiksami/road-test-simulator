@@ -17,6 +17,7 @@ import { Environment, HDRI_SIZES } from './environment';
 import { Houses } from './houses';
 import { Trees } from './trees';
 import { Furniture } from './furniture';
+import { Roadside } from './roadside';
 import { LaneOverlay } from './laneOverlay';
 import { AiOverlay } from './aiOverlay';
 import { Parked } from './parked';
@@ -57,6 +58,7 @@ export class View {
   private readonly trees: Trees;
   private readonly signs: Signs;
   private readonly furniture: Furniture;
+  private readonly roadside: Roadside | null;
   private readonly parked: Parked;
   private readonly lanes: LaneOverlay;
   private readonly aiPaths: AiOverlay;
@@ -134,6 +136,8 @@ export class View {
     this.trees = new Trees(world, real ? (species) => layoutRealTrees(real.street, real.surface, species) : undefined);
     this.signs = new Signs(world);
     this.furniture = new Furniture(world, real ? streetFurnitureOf(real.street, real.surface, world.furniturePlan) : undefined);
+    // The real map's name signs and road-closed barriers: one mesh.
+    this.roadside = real ? new Roadside(this.furniture.layout.nameSigns, this.furniture.layout.barriers, world.road.grassHeight) : null;
     this.parked = new Parked(world, streetParked);
     this.traffic = new Traffic(world);
     this.lanes = new LaneOverlay(world);
@@ -143,6 +147,7 @@ export class View {
     this.mirrors = new Mirrors(this.renderer, this.scene);
 
     this.streetScene = street ? new StreetScene(street, streetSurface) : null;
+    if (this.roadside) this.scene.add(this.roadside.group);
     if (this.streetScene) this.scene.add(this.streetScene.group, this.houses.group, this.trees.group, this.furniture.group, this.parked.group, this.traffic.group, this.aiPaths.group);
     else this.scene.add(buildScenery(world), this.houses.group, this.trees.group, this.signs.group, this.furniture.group, this.parked.group, this.traffic.group, this.lanes.group, this.aiPaths.group);
     this.scene.add(this.player.group, this.pedestrian);

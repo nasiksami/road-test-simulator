@@ -1,6 +1,7 @@
 import { record } from '../rules/scoring';
 import type { RuleId } from '../rules/types';
 import { rectanglesOverlap } from '../world/parking';
+import { outsideBoundary } from './boundary';
 import { aiObb, obbOverlap, type Obb } from './traffic';
 import type { SimState } from './types';
 
@@ -15,7 +16,8 @@ import type { SimState } from './types';
    dead. It does not bounce and it does not slide along. It may back away or steer off: a move is refused only if it
    makes a contact that was not there before. The contact is marked once under the rule pack's collision rule. */
 
-export type SolidKind = 'building' | 'pole' | 'sign' | 'tree' | 'fence' | 'parked';
+/** `barrier`: a road-closed barrier at the edge of the map. Solid, but touching it is not a collision to mark. */
+export type SolidKind = 'building' | 'pole' | 'sign' | 'tree' | 'fence' | 'parked' | 'barrier';
 type P2 = [number, number];
 
 export interface Solid {
@@ -117,7 +119,7 @@ export function solidAt(index: SolidIndex, o: Obb): Solid | null {
   return null;
 }
 
-const RULE: Record<SolidKind | 'vehicle', RuleId> = {
+const RULE: Partial<Record<SolidKind | 'vehicle' | 'boundary', RuleId>> = {
   building: 'collision.object', pole: 'collision.object', sign: 'collision.object', tree: 'collision.object', fence: 'collision.object',
   parked: 'collision.parked', vehicle: 'collision.vehicle',
 };
@@ -131,12 +133,15 @@ const REFINE = 5;
 interface Pose { x: number; z: number; h: number }
 
 /** What the player's car would touch standing at `p`: a fixed solid, a parked car, a traffic car; or null. */
-function contactAt(s: SimState, p: Pose, margin = 0): SolidKind | 'vehicle' | null {
+function contactAt(s: SimState, p: Pose, margin = 0): SolidKind | 'vehicle' | 'boundary' | null {
   const o: Obb = { x: p.x, z: p.z, h: p.h, hl: s.world.vehicle.length / 2 + margin, hw: s.world.vehicle.width / 2 + margin };
+  // The edge of the test area: no corner of the car may be beyond it. It is a wall nobody sees, so it is checked
+  // last of the fixed things: a barrier standing in front of it is what the car is said to have met.
   if (s.solids) {
     const hit = solidAt(s.solids, o);
     if (hit) return hit.kind;
   }
+  if (s.boundary && margin === 0 && corners(o).some((q) => outsideBoundary(s.boundary!, q[0], q[1]))) return 'boundary';
   const me = { x: p.x, z: p.z, heading: p.h, length: s.world.vehicle.length + margin * 2, width: s.world.vehicle.width + margin * 2 };
   for (const c of s.parked) {
     if (Math.abs(c.x - p.x) < 6 && Math.abs(c.z - p.z) < 6 && rectanglesOverlap(me, c)) return 'parked';
@@ -166,7 +171,9 @@ export function stopAtSolids(s: SimState, before: Pose, dt: number): void {
     return;
   }
   const speed = Math.hypot(c.v, c.vy);
-  if (s.contactT <= 0) { record(s, RULE[hit]); s.hitN++; s.hitV = speed; }
+  // The edge of the map and its barriers stop the car but are not a collision to mark; the unseen wall is silent too.
+  const rule = RULE[hit];
+  if (s.contactT <= 0) { if (rule) record(s, rule); if (hit !== 'boundary') { s.hitN++; s.hitV = speed; } }
   s.contactT = CONTACT_OVER;
   const dh = Math.atan2(Math.sin(c.h - before.h), Math.cos(c.h - before.h));
   const at = (f: number): Pose => ({ x: before.x + (c.x - before.x) * f, z: before.z + (c.z - before.z) * f, h: before.h + dh * f });
@@ -193,7 +200,7 @@ export function stopAtSolids(s: SimState, before: Pose, dt: number): void {
         const fx = Math.sin(h), fz = -Math.cos(h);
         c.x = x; c.z = z; c.h = h;
         c.v = after * (tx * fx + tz * fz); c.vy = after * (tx * -fz + tz * fx); c.r = 0;
-        s.scrapeV = after;
+        s.scrapeV = hit === 'boundary' ? 0 : after;
         return;
       }
     }

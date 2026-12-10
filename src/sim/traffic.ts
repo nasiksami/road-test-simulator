@@ -467,7 +467,10 @@ export function enterBlock(s: SimState, map: TrafficMap, c: AiCar, ap: Approach,
   const me = aiMover(map, c, ap)!;
   // Ready this long at a stop: past its patience it breaks a stand-off (first stopped, then lowest id).
   const ready = me.stoppedAt !== null ? s.t - (me.stoppedAt + c.stopWait) : 0;
-  const gap = gapFor(c, turn, t, ready);
+  // Held at a line with no stop sign (street worlds: a yield, or yielding to the right), the wait counts the same
+  // way: the longer it has stood, the shorter the gap it takes, so a steady stream cannot hold it for ever.
+  const waited = map.local && !ap.entry.stops ? c.heldT : 0;
+  const gap = gapFor(c, turn, t, Math.max(ready, waited));
   const fifo = ready > c.patience;
   for (const o of s.ai) {
     if (o === c || o.mode !== 'drive') continue;
@@ -1051,11 +1054,18 @@ export function extendRoute(s: SimState, map: TrafficMap, c: AiCar, mayChange = 
     const outs = map.out[last.to]!;
     if (outs.length === 0) return;
     const turns = outs.filter((e) => e.kind === 'turn');
+    // Streets that lead out of the map are closed: no route goes down one while there is another way.
+    const shut = map.local?.closed, open = <T extends LaneEdge>(list: T[]): T[] => { const o = shut ? list.filter((e) => !shut[e.id]) : list; return o.length ? o : list; };
     if (last.kind !== 'lane' || turns.length === 0) {
-      c.route.push(outs.length === 1 ? outs[0]!.id : outs[Math.floor(rng() * outs.length)]!.id);
+      const next = open(outs);
+      c.route.push(next.length === 1 ? next[0]!.id : next[Math.floor(rng() * next.length)]!.id);
       continue;
     }
-    const options: { e: LaneEdge; w: number; plan: { at: number; lane: number } | null }[] = turns.map((e) => ({ e, w: TURN_WEIGHTS[e.turn ?? 'straight'], plan: null }));
+    // A driver is likelier to take the bigger road: the weight of a turn is its own times that of the street it
+    // leads onto.
+    const t = s.tuning.traffic, pull = [1, t.routeCollector, t.routeArterial];
+    const weigh = (e: LaneEdge): number => TURN_WEIGHTS[e.turn ?? 'straight'] * (map.local ? pull[map.local.group[e.id]!]! : 1);
+    const options: { e: LaneEdge; w: number; plan: { at: number; lane: number } | null }[] = open(turns).map((e) => ({ e, w: weigh(e), plan: null }));
     if (map.changes.size > 0 && (mayChange || guard > 0)) {
       const have = new Set(options.map((o) => moveKey(map, o.e)));
       const run = map.runOf.get(last.id);
@@ -1066,9 +1076,9 @@ export function extendRoute(s: SimState, map: TrafficMap, c: AiCar, mayChange = 
         const plan = changePlan(map, c, lane);
         if (!plan) continue;
         for (const e of map.out[edge(map, beside[run]!).to]!) {
-          if (e.kind !== 'turn' || have.has(moveKey(map, e))) continue;
+          if (e.kind !== 'turn' || have.has(moveKey(map, e)) || shut?.[e.id]) continue;
           have.add(moveKey(map, e));
-          options.push({ e, w: TURN_WEIGHTS[e.turn ?? 'straight'] * CHANGE_SHARE, plan });
+          options.push({ e, w: weigh(e) * CHANGE_SHARE, plan });
         }
       }
     }
@@ -1122,22 +1132,53 @@ function changePlan(map: TrafficMap, c: AiCar, lane: number): { at: number; lane
 /** A place for a car to come in, between `min` and `max` metres from the player, `clear` metres from every other
     car and, with `hidden`, where the player cannot see it. A few seeded tries; null if none of them will do. */
 function spawnSpot(s: SimState, map: TrafficMap, min: number, max: number, hidden: boolean, clear: number): number | null {
-  const local = map.local!, px = s.car.x, pz = s.car.z;
-  const near: number[] = [];
+  const local = map.local!, t = s.tuning.traffic, px = s.car.x, pz = s.car.z;
+  // The places in reach, by direction from the player (eight of them), each counting for as much as its kind of
+  // street does: an arterial lane takes more of the new cars than a residential one.
+  const worth = [1, t.spawnCollector, t.spawnArterial];
+  // A lane that runs away from the player counts for less: a car put on it is gone again in seconds, and the
+  // same few places would send a stream of cars through the same junction.
+  const value = (p: SpawnPoint): number => {
+    const d = Math.hypot(p.x - px, p.z - pz) || 1;
+    return worth[p.group]! * ((p.hx * (px - p.x) + p.hz * (pz - p.z)) / d > -0.3 ? 1 : t.spawnLeaving);
+  };
+  const places: number[][] = Array.from({ length: SPAWN_SECTORS }, () => []);
+  const room = new Float64Array(SPAWN_SECTORS), have = new Float64Array(SPAWN_SECTORS);
   for (let cx = Math.floor((px - max) / local.cell); cx <= Math.floor((px + max) / local.cell); cx++) {
     for (let cz = Math.floor((pz - max) / local.cell); cz <= Math.floor((pz + max) / local.cell); cz++) {
       for (const i of local.cells.get(cellKey(cx, cz)) ?? []) {
         const p = local.spawns[i]!, d = Math.hypot(p.x - px, p.z - pz);
-        if (d >= min && d <= max) near.push(i);
+        if (d < min || d > max) continue;
+        const k = spawnSector(p.x - px, p.z - pz);
+        places[k]!.push(i);
+        room[k]! += value(p);
       }
     }
   }
-  if (near.length === 0) return null;
-  for (let tries = 0; tries < 8; tries++) {
-    const i = near[Math.floor(s.aiRng() * near.length)]!;
-    if (spotFree(s, map, local.spawns[i]!, hidden, clear)) return i;
+  const total = room.reduce((a, b) => a + b, 0);
+  if (total === 0) return null;
+  let cars = 1;
+  for (const o of s.ai) {
+    if (o.mode !== 'drive' || Math.hypot(o.x - px, o.z - pz) > max) continue;
+    have[spawnSector(o.x - px, o.z - pz)]!++;
+    cars++;
+  }
+  // The direction shortest of its share of the cars first. A few seeded tries in each of the neediest four.
+  const order = [...places.keys()].filter((k) => places[k]!.length > 0).sort((a, b) => (room[b]! / total) * cars - have[b]! - ((room[a]! / total) * cars - have[a]!) || a - b);
+  for (const k of order.slice(0, 4)) {
+    for (let tries = 0; tries < 6; tries++) {
+      let r = s.aiRng() * room[k]!, pick = places[k]![0]!;
+      for (const i of places[k]!) { pick = i; r -= value(local.spawns[i]!); if (r < 0) break; }
+      if (spotFree(s, map, local.spawns[pick]!, hidden, clear)) return pick;
+    }
   }
   return null;
+}
+
+const SPAWN_SECTORS = 8;
+/** Which of eight directions (0 = north, clockwise) a step of (dx, dz) lies in. */
+function spawnSector(dx: number, dz: number): number {
+  return ((Math.round(Math.atan2(dx, -dz) / (Math.PI / 4)) % SPAWN_SECTORS) + SPAWN_SECTORS) % SPAWN_SECTORS;
 }
 
 function spotFree(s: SimState, map: TrafficMap, p: SpawnPoint, hidden: boolean, clear: number): boolean {
